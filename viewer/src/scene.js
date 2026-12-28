@@ -4,8 +4,11 @@ import { Exhausts } from './exhaust.js';
 import { frameAt, sampleTrack } from './recording.js';
 import { createShip } from './ships.js';
 
-const BOID_SIZE = 2; // metres, along its longest side
-const MIN_BOID_PIXELS = 14; // distant boids are enlarged to stay visible
+const FREE_SIZE = 2; // metres, along the longest side, for boids without a ship
+const TYPICAL_SHIP_SIZE = 4;
+// Distant boids are enlarged to stay visible. One of typical size gets this many
+// pixels, and others keep their size relative to it.
+const MIN_BOID_PIXELS = 14;
 
 // Draws one recording, and owns the playback clock and the camera.
 export class FlockScene {
@@ -19,7 +22,7 @@ export class FlockScene {
     this.playing = false;
     this.speed = 1;
     this.attached = null;
-    this.chaseDistance = 4 * BOID_SIZE;
+    this.chaseLengths = 4; // distance behind a boid, in lengths of that boid
     this.state = {
       position: [0, 0, 0], velocity: [0, 0, 0],
       forward: [0, 0, 1], up: [0, 1, 0], thrust: 0,
@@ -57,10 +60,10 @@ export class FlockScene {
     this.onWheel = (event) => {
       if (this.attached === null) return;
       event.preventDefault();
-      this.chaseDistance = THREE.MathUtils.clamp(
-        this.chaseDistance * Math.exp(event.deltaY * 0.001),
-        1.5 * BOID_SIZE,
-        1e6,
+      this.chaseLengths = THREE.MathUtils.clamp(
+        this.chaseLengths * Math.exp(event.deltaY * 0.001),
+        1.5,
+        5e5,
       );
     };
     this.renderer.domElement.addEventListener('wheel', this.onWheel, {
@@ -76,9 +79,13 @@ export class FlockScene {
   }
 
   addBoids() {
+    this.sizes = new Map(); // of each boid along its longest side, in metres
     this.fleets = this.recording.teams.map((team) => {
       const boids = this.recording.boids.filter((boid) => boid.team === team);
-      const { geometry, materials, nozzles, highlight } = createShip(team);
+      const { geometry, reach, materials, nozzles, highlight } = createShip(team);
+      for (const boid of boids) {
+        this.sizes.set(boid, boid.radius ? boid.radius / reach : FREE_SIZE);
+      }
       const mesh = new THREE.InstancedMesh(geometry, materials, boids.length);
       mesh.frustumCulled = false;
       const exhausts = new Exhausts(nozzles, boids.length);
@@ -175,7 +182,7 @@ export class FlockScene {
     const distance = Math.max(
       size.y / 2 / slope,
       size.x / 2 / (slope * this.camera.aspect),
-      5 * BOID_SIZE,
+      5 * Math.max(FREE_SIZE, ...this.sizes.values()),
     );
     this.camera.up.set(0, 1, 0);
     this.camera.position.set(
@@ -220,14 +227,15 @@ export class FlockScene {
     const { times, boids } = this.recording;
     sampleTrack(boids[this.attached], times, this.time, this.state);
     const position = new THREE.Vector3(...this.state.position);
+    const distance = this.chaseLengths * this.sizes.get(boids[this.attached]);
     this.findAxes();
     this.camera.position
       .copy(position)
-      .addScaledVector(this.forward, -this.chaseDistance)
-      .addScaledVector(this.up, 0.3 * this.chaseDistance);
+      .addScaledVector(this.forward, -distance)
+      .addScaledVector(this.up, 0.3 * distance);
     this.camera.up.copy(this.up);
     this.camera.lookAt(
-      position.addScaledVector(this.forward, this.chaseDistance),
+      position.addScaledVector(this.forward, distance),
     );
   }
 
@@ -280,11 +288,11 @@ export class FlockScene {
         position.fromArray(this.state.position);
         this.findAxes();
         const distance = position.distanceTo(this.camera.position);
-        scale.setScalar(
-          present
-            ? Math.max(BOID_SIZE, MIN_BOID_PIXELS * metresPerPixel * distance)
-            : 0,
+        const typical = boid.radius ? TYPICAL_SHIP_SIZE : FREE_SIZE;
+        const enlarge = Math.max(
+          1, (MIN_BOID_PIXELS * metresPerPixel * distance) / typical,
         );
+        scale.setScalar(present ? this.sizes.get(boid) * enlarge : 0);
         matrix
           .makeBasis(this.right, this.up, this.forward)
           .scale(scale)

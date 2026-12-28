@@ -1,5 +1,15 @@
 package Flock.Behaviours.Avoidance is
 
+   function Steer_Clear
+     (Position      : Flock.Vectors.Vector_3;
+      Velocity      : Flock.Vectors.Vector_3;
+      Safe_Distance : Positive_Real;
+      Look_Ahead    : Positive_Real)
+      return Flock.Vectors.Vector_3;
+   --  The acceleration that a boid needs to pass something at
+   --  Safe_Distance, or Zero if it will do so anyway in the next Look_Ahead
+   --  seconds. Position and Velocity are those of the boid relative to it.
+
    type Avoidance_Behaviour is new Behaviour_Interface with
       record
          Look_Ahead : Positive_Real;

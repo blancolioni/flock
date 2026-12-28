@@ -39,6 +39,7 @@ package body Flock.Worlds is
    is
    begin
       World.Boids.Append (Boid);
+      World.Largest := Real'Max (@, Boid.Radius);
    end Add_Boid;
 
    ------------------
@@ -205,6 +206,47 @@ package body Flock.Worlds is
       end loop;
    end For_Each_Teammate;
 
+   ----------------
+   -- Move_Apart --
+   ----------------
+
+   procedure Move_Apart
+     (World : in out World_Type;
+      Gap   : Non_Negative_Real)
+   is
+      use Flock.Vectors;
+
+      Slack : Positive_Real := 1.0E-3;
+      --  Going a little further than needed, and more so each time round,
+      --  makes this finish soon even in a crowd
+      Moved : Boolean := True;
+   begin
+      while Moved loop
+         Moved := False;
+         for I in 1 .. World.Boids.Last_Index loop
+            for J in I + 1 .. World.Boids.Last_Index loop
+               declare
+                  A      : Flock.Boids.Boid_Type renames World.Boids (I);
+                  B      : Flock.Boids.Boid_Type renames World.Boids (J);
+                  Offset : constant Vector_3 := B.Position - A.Position;
+                  Wanted : constant Real := A.Radius + B.Radius + Gap;
+                  Push   : constant Vector_3 :=
+                             (if Offset = Zero then (1.0, 0.0, 0.0)
+                              else Normalise (Offset))
+                             * ((Wanted - Norm (Offset)) / 2.0 + Slack);
+               begin
+                  if Norm (Offset) < Wanted then
+                     A.Position := @ - Push;
+                     B.Position := @ + Push;
+                     Moved := True;
+                  end if;
+               end;
+            end loop;
+         end loop;
+         Slack := @ * 1.2;
+      end loop;
+   end Move_Apart;
+
    --------------------
    -- Move_Obstacles --
    --------------------
@@ -297,6 +339,7 @@ package body Flock.Worlds is
       for Boid of World.Boids loop
          if Boid.Team = Team then
             Flock.Boids.Board (Boid, Ship);
+            World.Largest := Real'Max (@, Boid.Radius);
          end if;
       end loop;
    end Set_Ship;

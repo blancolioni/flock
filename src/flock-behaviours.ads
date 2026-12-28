@@ -3,6 +3,7 @@ with Flock.Vectors;
 with Flock.Worlds;
 
 private with Ada.Containers.Indefinite_Holders;
+private with Ada.Containers.Ordered_Maps;
 private with Ada.Containers.Vectors;
 
 package Flock.Behaviours is
@@ -40,6 +41,24 @@ package Flock.Behaviours is
    --  ask for, up to the boid's maximum. Later ones share what is left, and
    --  cannot push against the earlier ones.
 
+   type Team_Behaviours is tagged private;
+   --  A list of behaviours for each team. Teams without one of their own do
+   --  nothing.
+
+   procedure Set_Team
+     (Teams : in out Team_Behaviours;
+      Team  : Team_Id;
+      List  : Behaviour_List'Class);
+   --  Give Team its own list, in place of any earlier one
+
+   function Total_Force
+     (Teams   : Team_Behaviours;
+      Boid    : Flock.Boids.Boid_Type;
+      Gravity : Flock.Vectors.Vector_3;
+      World   : Flock.Worlds.World_Type'Class)
+      return Flock.Vectors.Vector_3;
+   --  The total force from the list of the boid's team
+
 private
 
    package Behaviour_Holders is
@@ -58,6 +77,14 @@ private
    type Behaviour_List is tagged
       record
          Items : Weighted_Behaviour_Vectors.Vector;
+      end record;
+
+   package Team_Maps is
+     new Ada.Containers.Ordered_Maps (Team_Id, Behaviour_List);
+
+   type Team_Behaviours is tagged
+      record
+         Lists : Team_Maps.Map;
       end record;
 
 end Flock.Behaviours;

@@ -37,6 +37,12 @@ package Flock.Worlds is
       Ship  : Flock.Ships.Ship_Type);
    --  Put every boid now in Team in a ship, with Classic flight
 
+   procedure Move_Apart
+     (World : in out World_Type;
+      Gap   : Non_Negative_Real);
+   --  Move boids that are closer together than Gap, measured between their
+   --  surfaces, until none are. For use before a run.
+
    procedure Set_Route
      (World : in out World_Type;
       Team  : Team_Id;
@@ -78,6 +84,9 @@ package Flock.Worlds is
    function Boids
      (World : World_Type)
       return Flock.Boids.Boid_Vectors.Vector;
+
+   function Largest_Radius (World : World_Type) return Non_Negative_Real;
+   --  At least the radius of every boid in the world
 
    procedure For_Each_Neighbour
      (World   : World_Type;
@@ -172,6 +181,7 @@ private
          Obstacles  : Flock.Obstacles.Obstacle_Vectors.Vector;
          Journeys   : Journey_Maps.Map;
          Touching   : Boid_Pair_Sets.Set;
+         Largest    : Non_Negative_Real := 0.0;
          Lost       : Natural           := 0;
          Contacts   : Natural           := 0;
          Step_Count : Natural           := 0;
@@ -213,6 +223,9 @@ private
      (World : World_Type)
       return Flock.Boids.Boid_Vectors.Vector
    is (World.Boids);
+
+   function Largest_Radius (World : World_Type) return Non_Negative_Real
+   is (World.Largest);
 
    function Obstacles
      (World : World_Type)

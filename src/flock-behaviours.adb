@@ -1,4 +1,3 @@
-with Ada.Containers.Ordered_Maps;
 with Ada.Numerics.Generic_Elementary_Functions;
 
 package body Flock.Behaviours is
@@ -70,6 +69,19 @@ package body Flock.Behaviours is
             Priority  => Priority));
    end Append;
 
+   --------------
+   -- Set_Team --
+   --------------
+
+   procedure Set_Team
+     (Teams : in out Team_Behaviours;
+      Team  : Team_Id;
+      List  : Behaviour_List'Class)
+   is
+   begin
+      Teams.Lists.Include (Team, Behaviour_List (List));
+   end Set_Team;
+
    -----------------
    -- Total_Force --
    -----------------
@@ -107,5 +119,20 @@ package body Flock.Behaviours is
       end loop;
       return Result;
    end Total_Force;
+
+   -----------------
+   -- Total_Force --
+   -----------------
+
+   function Total_Force
+     (Teams   : Team_Behaviours;
+      Boid    : Flock.Boids.Boid_Type;
+      Gravity : Flock.Vectors.Vector_3;
+      World   : Flock.Worlds.World_Type'Class)
+      return Flock.Vectors.Vector_3
+   is (if Teams.Lists.Contains (Boid.Team)
+       then Teams.Lists.Constant_Reference (Boid.Team)
+              .Total_Force (Boid, Gravity, World)
+       else Flock.Vectors.Zero);
 
 end Flock.Behaviours;

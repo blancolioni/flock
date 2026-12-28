@@ -66,6 +66,7 @@ export const shipName = (team) => shipOf(team).name;
 
 // The ship that a team flies, facing +z, with a longest side of one unit.
 // `highlight` is the team's colour: change it to repaint the whole team.
+// `reach` is the distance from its centre to its furthest point.
 export function createShip(team) {
   const ship = shipOf(team);
   const model = parseOoliteModel(ship.model);
@@ -80,10 +81,15 @@ export function createShip(team) {
   const size = geometry.boundingBox.getSize(new THREE.Vector3());
   const scale = 1 / Math.max(size.x, size.y, size.z);
   geometry.scale(scale, scale, scale);
+  let reach = 0;
+  for (let i = 0; i < model.positions.length; i += 3) {
+    reach = Math.max(reach, scale * Math.hypot(...model.positions.slice(i, i + 3)));
+  }
 
   const highlight = new THREE.Color();
   return {
     geometry,
+    reach,
     highlight,
     materials: model.groups.map(({ name }) => paint(ship.materials[name], highlight)),
     nozzles: ship.exhausts.map((exhaust) => {

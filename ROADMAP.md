@@ -14,7 +14,7 @@ in December 2026, and the milestones are new.
 - A boid decides what to do from the present state of the world only. All
   boids decide before any of them moves.
 - Each behaviour is a separate package that turns the state of the world into
-  a force. A scenario chooses its behaviours and their weights.
+  a force. A scenario chooses the behaviours of each team and their weights.
 - Gravity and drag act on free boids whatever they decide, and are not limited
   by their thrust. They do not affect boids that fly ships.
 - Obstacles move at constant velocity. A boid that hits one is lost.
@@ -35,6 +35,7 @@ that measure whether the flock does what it should.
   `--neighbours`)
 - Milestone 3, priorities (`--no-priorities` turns them off)
 - Milestone 4, classic flight (`--flight=free` turns it off)
+- Milestone 5, teams that differ (`--teams-alike` turns it off)
 
 ## Milestones
 
@@ -85,16 +86,23 @@ we found:
 - Ships must ignore tiny sideways corrections. Otherwise a settled flock never
   stops rolling. If they ignore too much, the flock loses its common direction.
 
-### 5. Teams that differ
+### 5. Teams that differ (done)
 
-Each team has its own behaviours and limits. At present all boids share one
-list of behaviours, and teams differ only in their route and in whom they
-align and group with.
+Each team has its own list of behaviours, as well as its own ship. Ships are now
+their actual size, on the same scale of 1 to 25 as their speeds. What we found:
+
+- Teams spread out along the tour: in the time that Cobras reach 8 waypoints,
+  Thargoids reach 11.
+- Size matters. Ships that keep a distance between their centres are too close
+  together, so they now keep it between their hulls.
+- Keeping a distance is not enough when large ships meet at speed. Teams flew
+  right through each other until ships looked ahead for collisions with other
+  ships, as they do for obstacles.
 
 ### 6. Predators and prey
 
 One team hunts and another flees, and alarm spreads through the flock. This
-needs milestone 5.
+uses the separate behaviours of milestone 5.
 
 ### 7. Newtonian flight
 

@@ -26,8 +26,12 @@ export function parseRecording(text) {
   const obstacles = buildTracks(frames, 'obstacles');
 
   const teamOf = new Map();
+  const radiusOf = new Map();
   for (const frame of frames) {
-    for (const boid of frame.boids) teamOf.set(boid.id, boid.team);
+    for (const boid of frame.boids) {
+      teamOf.set(boid.id, boid.team);
+      radiusOf.set(boid.id, boid.radius);
+    }
   }
   const properties = new Map(data.obstacles.map((o) => [o.id, o]));
 
@@ -46,6 +50,7 @@ export function parseRecording(text) {
       ...track,
       name: `Boid ${track.id}`,
       team: teamOf.get(track.id),
+      radius: radiusOf.get(track.id), // only ships have one
       ups: track.ups ?? findUps(track),
       thrusts: track.forwards
         ? findEngineThrusts(track, times)

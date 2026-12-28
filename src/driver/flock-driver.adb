@@ -32,6 +32,7 @@ procedure Flock.Driver is
    Flight      : aliased GNAT.Strings.String_Access;
    No_Avoid    : aliased Boolean := False;
    No_Priority : aliased Boolean := False;
+   Teams_Alike : aliased Boolean := False;
 
    procedure Load_Options;
 
@@ -59,7 +60,8 @@ procedure Flock.Driver is
 
    procedure Run
      (World               : in out Flock.Worlds.World_Type;
-      Behaviours          : Flock.Behaviours.Behaviour_List;
+      Behaviours          : not null access
+        function (Team : Team_Id) return Flock.Behaviours.Behaviour_List;
       Default_Time_Step   : Positive_Real;
       Default_Step_Count  : Natural;
       Default_Frame_Every : Positive;
@@ -75,6 +77,41 @@ procedure Flock.Driver is
       return Flock.Boids.Senses_Type;
 
    function Chosen_Ships (Has_Gravity : Boolean) return Boolean;
+
+   function Chosen_Character
+     (Team : Team_Id)
+      return Flock.Scenarios.Character_Type
+   is (if not Chosen_Ships (Has_Gravity => False)
+       then Flock.Scenarios.Plain
+       else Flock.Scenarios.Team_Character (if Teams_Alike then 1 else Team));
+
+   function Flock_Behaviours
+     (Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List
+   is (if Cruise.all = ""
+       then Flock.Scenarios.Flocking_Behaviours (Chosen_Character (Team))
+       else Flock.Scenarios.Cruising_Behaviours
+              (To_Positive_Real
+                 ("--cruise-speed", Cruise.all, Default => 1.0),
+               Chosen_Character (Team)));
+
+   function Tour_Behaviours
+     (Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List
+   is (Flock.Scenarios.Tour_Behaviours
+         (Prioritise => not No_Priority,
+          Character  => Chosen_Character (Team)));
+
+   function Planet_Behaviours
+     (Unused_Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List
+   is (Flock.Scenarios.Planet_Behaviours
+         (Avoid_Obstacles => not No_Avoid,
+          Prioritise      => not No_Priority));
+
+   function No_Behaviours
+     (Unused_Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List;
 
    Ship_Frame_Every : constant := 5;
    --  A ship can roll a long way in ten steps
@@ -201,8 +238,26 @@ procedure Flock.Driver is
         (Config, No_Priority'Access,
          Long_Switch => "--no-priorities",
          Help        => "Do not put avoiding obstacles first");
+      Define_Switch
+        (Config, Teams_Alike'Access,
+         Long_Switch => "--teams-alike",
+         Help        => "Make all teams behave like team 1");
       Getopt (Config);
    end Load_Options;
+
+   -------------------
+   -- No_Behaviours --
+   -------------------
+
+   function No_Behaviours
+     (Unused_Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List
+   is
+   begin
+      return List : Flock.Behaviours.Behaviour_List do
+         null;
+      end return;
+   end No_Behaviours;
 
    ------------
    -- Report --
@@ -230,7 +285,8 @@ procedure Flock.Driver is
 
    procedure Run
      (World               : in out Flock.Worlds.World_Type;
-      Behaviours          : Flock.Behaviours.Behaviour_List;
+      Behaviours          : not null access
+        function (Team : Team_Id) return Flock.Behaviours.Behaviour_List;
       Default_Time_Step   : Positive_Real;
       Default_Step_Count  : Natural;
       Default_Frame_Every : Positive;
@@ -251,15 +307,19 @@ procedure Flock.Driver is
                    ("--frame-every", Frame_Every.all,
                     (if Ships then Ship_Frame_Every
                      else Default_Frame_Every), 1);
+      Teams  : Flock.Behaviours.Team_Behaviours;
       Writer : Flock.Output.Json.Json_Writer;
    begin
+      for Team in 1 .. Team_Id (Chosen_Team_Count) loop
+         Teams.Set_Team (Team, Behaviours (Team));
+      end loop;
       World.Set_Senses (Chosen_Senses (World.Boids.First_Element.Senses));
       if Ships then
          Flock.Scenarios.Set_All_Ships (World);
       end if;
       Writer.Create (Path);
       Report ("Start", World);
-      Flock.Simulation.Run (World, Behaviours, Writer, Dt, Steps, Every);
+      Flock.Simulation.Run (World, Teams, Writer, Dt, Steps, Every);
       Report ("End", World);
       Ada.Text_IO.Put_Line ("Wrote " & Path);
    end Run;
@@ -319,10 +379,7 @@ begin
                      (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
       begin
          Run (World,
-              (if Cruise.all = "" then Flock.Scenarios.Flocking_Behaviours
-               else Flock.Scenarios.Cruising_Behaviours
-                      (To_Positive_Real
-                         ("--cruise-speed", Cruise.all, Default => 1.0))),
+              Flock_Behaviours'Access,
               Default_Time_Step   => 0.1,
               Default_Step_Count  => 1_200,
               Default_Frame_Every => 10);
@@ -334,8 +391,7 @@ begin
                      (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
       begin
          Run (World,
-              Flock.Scenarios.Tour_Behaviours
-                (Prioritise => not No_Priority),
+              Tour_Behaviours'Access,
               Default_Time_Step   => 0.1,
               Default_Step_Count  => 3_000,
               Default_Frame_Every => 10);
@@ -347,8 +403,7 @@ begin
                      (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
       begin
          Run (World,
-              Flock.Scenarios.Tour_Behaviours
-                (Prioritise => not No_Priority),
+              Tour_Behaviours'Access,
               Default_Time_Step   => 0.1,
               Default_Step_Count  => 1_200,
               Default_Frame_Every => 10);
@@ -360,9 +415,7 @@ begin
                      (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
       begin
          Run (World,
-              Flock.Scenarios.Planet_Behaviours
-                (Avoid_Obstacles => not No_Avoid,
-                 Prioritise      => not No_Priority),
+              Planet_Behaviours'Access,
               Default_Time_Step   => 0.1,
               Default_Step_Count  => 1_800,
               Default_Frame_Every => 10,
@@ -370,11 +423,9 @@ begin
       end;
    elsif Scenario.all = "orbit" then
       declare
-         World         : Flock.Worlds.World_Type :=
-                           Flock.Scenarios.Circular_Orbit;
-         No_Behaviours : Flock.Behaviours.Behaviour_List;
+         World : Flock.Worlds.World_Type := Flock.Scenarios.Circular_Orbit;
       begin
-         Run (World, No_Behaviours,
+         Run (World, No_Behaviours'Access,
               Default_Time_Step   => 1.0,
               Default_Step_Count  => 15_000,
               Default_Frame_Every => 100,

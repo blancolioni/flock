@@ -8,6 +8,7 @@ with Flock.Behaviours.Cohesion;
 with Flock.Behaviours.Cruising;
 with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
+with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
 with Flock.Boids;
 with Flock.Gravity;
@@ -72,6 +73,9 @@ procedure Flock_Tests is
    procedure Test_Priorities;
    procedure Test_Ships;
    procedure Test_Ships_In_World;
+   procedure Test_Teams_That_Differ;
+   procedure Test_Ship_Sizes;
+   procedure Test_Ship_Characters;
    procedure Test_Ship_Flock;
    procedure Test_Ship_Rock;
    procedure Test_Ship_Tour;
@@ -80,15 +84,17 @@ procedure Flock_Tests is
 
    type Rock_Result is
       record
-         Lost, Splits, Rejoined, Arrived : Natural := 0;
+         Lost, Contacts, Splits, Rejoined, Arrived : Natural := 0;
       end record;
 
    function Fly_Past_Rock
      (Senses     : Flock.Boids.Senses_Type;
       Prioritise : Boolean;
-      In_Ships   : Boolean := False)
+      Ships_Of   : Team_Id'Base := 0;
+      Runs       : Positive := Rock_Runs)
       return Rock_Result;
-   --  Totals over Rock_Runs runs. Splits counts the runs with separate groups
+   --  Totals over Runs runs. The boids fly like team Ships_Of, or are free
+   --  boids if that is zero. Splits counts the runs with separate groups
    --  behind the rock, and Rejoined those that end as one group.
 
    function Empty_World return Flock.Worlds.World_Type
@@ -128,24 +134,29 @@ procedure Flock_Tests is
    function Fly_Past_Rock
      (Senses     : Flock.Boids.Senses_Type;
       Prioritise : Boolean;
-      In_Ships   : Boolean := False)
+      Ships_Of   : Team_Id'Base := 0;
+      Runs       : Positive := Rock_Runs)
       return Rock_Result
    is
       Boid_Count : constant := 50;
-      Gap        : constant := 20.0;
+      Gap        : constant Real := (if Ships_Of = 0 then 20.0 else 30.0);
       Behaviours : constant Flock.Behaviours.Behaviour_List :=
-                     Flock.Scenarios.Tour_Behaviours (Prioritise);
+                     Flock.Scenarios.Tour_Behaviours
+                       (Prioritise,
+                        (if Ships_Of = 0 then Flock.Scenarios.Plain
+                         else Flock.Scenarios.Team_Character (Ships_Of)));
    begin
       return Result : Rock_Result do
-         for Seed in 1 .. Rock_Runs loop
+         for Seed in 1 .. Runs loop
             declare
                World : Flock.Worlds.World_Type :=
                          Flock.Scenarios.Rock_Encounter (Boid_Count, 1, Seed);
                Split : Boolean := False;
             begin
                World.Set_Senses (Senses);
-               if In_Ships then
-                  Flock.Scenarios.Set_All_Ships (World);
+               if Ships_Of /= 0 then
+                  World.Set_Ship (1, Flock.Ships.Team_Ship (Ships_Of));
+                  World.Move_Apart (4.0);
                end if;
                for Step in 1 .. 1_200 loop
                   Flock.Simulation.Step (World, Behaviours, 0.1);
@@ -158,6 +169,7 @@ procedure Flock_Tests is
                   end if;
                end loop;
                Result.Lost := @ + World.Lost_Count;
+               Result.Contacts := @ + World.Contact_Count;
                Result.Splits := @ + Boolean'Pos (Split);
                Result.Rejoined := @
                  + Boolean'Pos (Flock.Metrics.Group_Count (World, Gap) = 1);
@@ -296,7 +308,7 @@ procedure Flock_Tests is
 
    procedure Test_Behaviours is
       Separation : constant Flock.Behaviours.Separation.Separation_Behaviour
-        := (Radius => 10.0);
+        := (Radius => 10.0, others => <>);
       Alignment  : constant Flock.Behaviours.Alignment.Alignment_Behaviour
         := (Radius => 10.0, Response_Time => 2.0);
       Cohesion   : constant Flock.Behaviours.Cohesion.Cohesion_Behaviour
@@ -951,7 +963,7 @@ procedure Flock_Tests is
       Cohesion   : constant Flock.Behaviours.Cohesion.Cohesion_Behaviour
         := (Radius => 50.0, Response_Time => 1.0);
       Separation : constant Flock.Behaviours.Separation.Separation_Behaviour
-        := (Radius => 50.0);
+        := (Radius => 50.0, others => <>);
 
       Forward : constant Vector_3 := (1.0, 0.0, 0.0);
       World   : Flock.Worlds.World_Type := Empty_World;
@@ -1009,13 +1021,43 @@ procedure Flock_Tests is
    -- Test_Simultaneous_Update --
    ------------------------------
 
+   --------------------------
+   -- Test_Ship_Characters --
+   --------------------------
+
+   procedure Test_Ship_Characters is
+   begin
+      for Team in Team_Id range 1 .. 4 loop
+         declare
+            Runs   : constant := 2;
+            Result : constant Rock_Result :=
+                       Fly_Past_Rock
+                         (Flock.Scenarios.Natural_Senses,
+                          Prioritise => True,
+                          Ships_Of   => Team,
+                          Runs       => Runs);
+         begin
+            Ada.Text_IO.Put_Line
+              ("     ship" & Team'Image & ": lost" & Result.Lost'Image
+               & ", touched" & Result.Contacts'Image
+               & ", split" & Result.Splits'Image
+               & ", rejoined" & Result.Rejoined'Image);
+            Check ("flock of ship" & Team'Image & " passes the rock safely",
+                   Result.Lost = 0 and then Result.Contacts = 0);
+            Check ("flock of ship" & Team'Image & " joins up and arrives",
+                   Result.Rejoined = Runs and then Result.Arrived = Runs);
+         end;
+      end loop;
+   end Test_Ship_Characters;
+
    ---------------------
    -- Test_Ship_Flock --
    ---------------------
 
    procedure Test_Ship_Flock is
       Behaviours : constant Flock.Behaviours.Behaviour_List :=
-                     Flock.Scenarios.Flocking_Behaviours;
+                     Flock.Scenarios.Flocking_Behaviours
+                       (Flock.Scenarios.Team_Character (1));
       World      : Flock.Worlds.World_Type :=
                      Flock.Scenarios.Random_Flock (50, 1, 1);
       Again      : Flock.Worlds.World_Type :=
@@ -1036,7 +1078,7 @@ procedure Flock_Tests is
       Ada.Text_IO.Put_Line ("     mean roll rate once settled:" & Roll'Image);
       Check ("ships form a flock",
              Flock.Metrics.Polarisation (World) > 0.95
-             and then Flock.Metrics.Group_Count (World, 20.0) = 1);
+             and then Flock.Metrics.Group_Count (World, 30.0) = 1);
       Check ("ships do not touch", World.Contact_Count = 0);
       Check ("ships in a settled flock hardly roll", Roll < 0.3);
       Check ("ships are repeatable", World.Boids = Again.Boids);
@@ -1051,7 +1093,7 @@ procedure Flock_Tests is
                  Fly_Past_Rock
                    (Flock.Scenarios.Natural_Senses,
                     Prioritise => True,
-                    In_Ships   => True);
+                    Ships_Of   => 1);
    begin
       Ada.Text_IO.Put_Line
         ("     lost" & Result.Lost'Image
@@ -1064,16 +1106,100 @@ procedure Flock_Tests is
       Check ("ships reach their goal", Result.Arrived = Rock_Runs);
    end Test_Ship_Rock;
 
+   ---------------------
+   -- Test_Ship_Sizes --
+   ---------------------
+
+   procedure Test_Ship_Sizes is
+      Separation : constant Flock.Behaviours.Separation.Separation_Behaviour
+        := (Radius => 10.0, Between_Hulls => True);
+      Passing    : constant Flock.Behaviours.Passing.Passing_Behaviour :=
+                     (Look_Ahead => 4.0, Clearance => 1.0,
+                      Max_Range  => 50.0);
+
+      function Force
+        (Behaviour : Flock.Behaviours.Behaviour_Interface'Class;
+         Position  : Vector_3;
+         Velocity  : Vector_3 := Zero)
+         return Vector_3;
+      --  Force on a boid of radius 1 at the origin, moving at 5 m/s along
+      --  +X, from one of radius 3
+
+      -----------
+      -- Force --
+      -----------
+
+      function Force
+        (Behaviour : Flock.Behaviours.Behaviour_Interface'Class;
+         Position  : Vector_3;
+         Velocity  : Vector_3 := Zero)
+         return Vector_3
+      is
+         Boid  : constant Flock.Boids.Boid_Type :=
+                   (New_Boid (1, Zero, (5.0, 0.0, 0.0))
+                    with delta Radius => 1.0);
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Add_Boid (Boid);
+         World.Add_Boid
+           ((New_Boid (2, Position, Velocity, Team => 2)
+             with delta Radius => 3.0));
+         return Behaviour.Force (Boid, Zero, World);
+      end Force;
+
+   begin
+      Check ("ships have the size of the Oolite models, scaled",
+             Close (Flock.Ships.Cobra_Mark_III.Radius, 2.908)
+             and then Close (Flock.Ships.Thargoid.Radius, 3.446));
+
+      Check ("separation between hulls",
+             Close (Force (Separation, (9.0, 0.0, 0.0)), (-0.5, 0.0, 0.0))
+             and then Close (Force (Separation, (13.0, 0.0, 0.0)),
+                             (-0.1, 0.0, 0.0))
+             and then Force (Separation, (14.1, 0.0, 0.0)) = Zero);
+      Check ("separation is full, and no more, for overlapping ships",
+             Close (Force (Separation, (2.0, 0.0, 0.0)), (-1.0, 0.0, 0.0)));
+
+      --  Misses by 3 m in 2 s and wants 1 + 3 + 1: a = 2 * 2 / 2 ** 2
+      Check ("ships steer clear of a coming collision",
+             Close (Force (Passing, (20.0, 3.0, 0.0), (-5.0, 0.0, 0.0)),
+                    (0.0, -1.0, 0.0)));
+      Check ("ships that will miss are left alone",
+             Force (Passing, (20.0, 5.1, 0.0), (-5.0, 0.0, 0.0)) = Zero);
+      Check ("ships moving together are left alone",
+             Force (Passing, (6.0, 0.0, 0.0), (5.0, 0.0, 0.0)) = Zero);
+
+      declare
+         World : Flock.Worlds.World_Type :=
+                   Flock.Scenarios.Random_Flock (100, 4, 1);
+      begin
+         World.Add_Boid
+           (New_Boid (999, World.Boids.First_Element.Position));
+         Flock.Scenarios.Set_All_Ships (World);
+         Check ("ships do not start too close together",
+                (for all A of World.Boids =>
+                   (for all B of World.Boids =>
+                      A.Id = B.Id
+                      or else Norm (A.Position - B.Position)
+                              >= A.Radius + B.Radius + 4.0)));
+      end;
+   end Test_Ship_Sizes;
+
    --------------------
    -- Test_Ship_Tour --
    --------------------
 
    procedure Test_Ship_Tour is
-      Behaviours : constant Flock.Behaviours.Behaviour_List :=
-                     Flock.Scenarios.Tour_Behaviours;
+      Behaviours : Flock.Behaviours.Team_Behaviours;
       World      : Flock.Worlds.World_Type :=
                      Flock.Scenarios.Grand_Tour (60, 4, 1);
    begin
+      for Team in Team_Id range 1 .. 4 loop
+         Behaviours.Set_Team
+           (Team,
+            Flock.Scenarios.Tour_Behaviours
+              (Character => Flock.Scenarios.Team_Character (Team)));
+      end loop;
       Flock.Scenarios.Set_All_Ships (World);
       for Step in 1 .. 3_000 loop
          Flock.Simulation.Step (World, Behaviours, 0.1);
@@ -1083,6 +1209,10 @@ procedure Flock_Tests is
                 World.Reached_Count (Team)
                   > Flock.Scenarios.Tour_Waypoint_Count));
       Check ("no ships are lost on the tour", World.Lost_Count = 0);
+      Check ("teams pass each other without touching",
+             World.Contact_Count = 0);
+      Check ("Thargoids fly further than Cobras",
+             World.Reached_Count (4) > World.Reached_Count (1));
    end Test_Ship_Tour;
 
    ----------------
@@ -1370,6 +1500,36 @@ procedure Flock_Tests is
              Close (Boid.Velocity, (1.0, 0.0, -10.0)));
    end Test_Update;
 
+   ----------------------------
+   -- Test_Teams_That_Differ --
+   ----------------------------
+
+   procedure Test_Teams_That_Differ is
+      Slow, Fast : Flock.Behaviours.Behaviour_List;
+      Teams      : Flock.Behaviours.Team_Behaviours;
+      World      : Flock.Worlds.World_Type := Empty_World;
+   begin
+      Slow.Append
+        (Flock.Behaviours.Cruising.Cruising_Behaviour'(1.0, 1.0), 1.0);
+      Fast.Append
+        (Flock.Behaviours.Cruising.Cruising_Behaviour'(9.0, 1.0), 1.0);
+      Teams.Set_Team (1, Slow);
+      Teams.Set_Team (2, Slow);
+      Teams.Set_Team (2, Fast);
+      for Team in Team_Id range 1 .. 3 loop
+         World.Add_Boid
+           (New_Boid (Boid_Id (Team), (Real (Team) * 100.0, 0.0, 0.0),
+                      (3.0, 0.0, 0.0), Team));
+      end loop;
+      Flock.Simulation.Step (World, Teams, 0.5);
+      Check ("each team has its own behaviours",
+             Close (World.Boids.Element (1).Velocity, (2.0, 0.0, 0.0))
+             and then Close (World.Boids.Element (2).Velocity,
+                             (6.0, 0.0, 0.0)));
+      Check ("a team without behaviours drifts",
+             Close (World.Boids.Element (3).Velocity, (3.0, 0.0, 0.0)));
+   end Test_Teams_That_Differ;
+
    ------------------
    -- Test_Vectors --
    ------------------
@@ -1470,6 +1630,15 @@ begin
    end if;
    if Chosen ("ships_in_world") then
       Test_Ships_In_World;
+   end if;
+   if Chosen ("teams_that_differ") then
+      Test_Teams_That_Differ;
+   end if;
+   if Chosen ("ship_sizes") then
+      Test_Ship_Sizes;
+   end if;
+   if Chosen ("ship_characters") then
+      Test_Ship_Characters;
    end if;
    if Chosen ("ship_flock") then
       Test_Ship_Flock;

@@ -2,7 +2,10 @@ package Flock.Behaviours.Separation is
 
    type Separation_Behaviour is new Behaviour_Interface with
       record
-         Radius : Positive_Real;
+         Radius        : Positive_Real;
+         Between_Hulls : Boolean := False;
+         --  Whether distances are between the surfaces of the boids, and not
+         --  their centres
       end record;
    --  Steer away from every boid within Radius, whatever its team.
    --  Each one contributes an acceleration of 1 m/s^2 at zero distance,

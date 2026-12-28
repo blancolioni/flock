@@ -34,7 +34,8 @@ package body Flock.Output.Json is
    is (case Boid.Flight is
           when Flock.Boids.Free    => "",
           when Flock.Boids.Classic =>
-             ", ""forward"": " & Direction_To_Json (Boid.Attitude.Forward)
+             ", ""radius"": " & To_Json (Boid.Radius)
+             & ", ""forward"": " & Direction_To_Json (Boid.Attitude.Forward)
              & ", ""up"": " & Direction_To_Json (Boid.Attitude.Up));
 
    function To_Json (Boid : Flock.Boids.Boid_Type) return String

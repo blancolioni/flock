@@ -36,12 +36,24 @@ package body Flock.Behaviours.Separation is
                   (if Distance > 0.0 then -Normalise (Offset)
                    elsif Boid.Id < Neighbour.Id then (1.0, 0.0, 0.0)
                    else (-1.0, 0.0, 0.0));
+         Gap  : constant Non_Negative_Real :=
+                  (if Behaviour.Between_Hulls
+                   then Real'Max
+                          (0.0, Distance - Boid.Radius - Neighbour.Radius)
+                   else Distance);
       begin
-         Acceleration := @ + Away * (1.0 - Distance / Behaviour.Radius);
+         if Gap <= Behaviour.Radius then
+            Acceleration := @ + Away * (1.0 - Gap / Behaviour.Radius);
+         end if;
       end Add;
 
    begin
-      World.For_Each_Neighbour (Boid, Behaviour.Radius, Add'Access);
+      World.For_Each_Neighbour
+        (Boid,
+         Behaviour.Radius
+         + (if Behaviour.Between_Hulls
+            then Boid.Radius + World.Largest_Radius else 0.0),
+         Add'Access);
       return Acceleration * Boid.Mass;
    end Force;
 

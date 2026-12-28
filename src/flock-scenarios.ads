@@ -19,8 +19,35 @@ package Flock.Scenarios is
    --  have nothing to bring them back together.
 
    procedure Set_All_Ships (World : in out Flock.Worlds.World_Type);
-   --  Put each team in its own kind of ship. The scenarios below have free
-   --  boids to start with. This suits those without gravity.
+   --  Put each team in its own kind of ship, and move apart any that would
+   --  overlap. The scenarios below have free boids to start with. This suits
+   --  those without gravity.
+
+   type Character_Type is
+      record
+         Gap           : Positive_Real     := 10.0;
+         --  How close others may come before the boid moves away
+         Separation    : Non_Negative_Real := 4.0;
+         Alignment     : Non_Negative_Real := 1.0;
+         Cohesion      : Non_Negative_Real := 1.0;
+         --  Weights of these behaviours
+         Speed         : Positive_Real     := 8.0;
+         --  When flying to a goal
+         Real_Size     : Boolean           := False;
+         --  Whether the size of boids matters, as it does for ships. If so,
+         --  Gap is between their surfaces and not their centres, and they
+         --  steer around others that they would hit.
+      end record;
+   --  How a team flies
+
+   Plain : constant Character_Type := (others => <>);
+
+   function Team_Character (Team : Team_Id) return Character_Type;
+   --  A character that suits the ship that Team flies:
+   --  1. Cobras fly in a loose, unhurried convoy.
+   --  2. Fers-de-Lance keep their distance.
+   --  3. Vipers fly fast in close formation.
+   --  4. Thargoids are the fastest, in a crowded swarm.
 
    function Circular_Orbit return Flock.Worlds.World_Type;
    --  A single boid in a circular orbit around an asteroid at the origin.
@@ -36,11 +63,14 @@ package Flock.Scenarios is
    --  Boids in empty space, with random positions and velocities.
    --  The same arguments always give the same world.
 
-   function Flocking_Behaviours return Flock.Behaviours.Behaviour_List;
+   function Flocking_Behaviours
+     (Character : Character_Type := Plain)
+      return Flock.Behaviours.Behaviour_List;
    --  Separation, alignment and cohesion, tuned for Random_Flock
 
    function Cruising_Behaviours
-     (Speed : Positive_Real)
+     (Speed     : Positive_Real;
+      Character : Character_Type := Plain)
       return Flock.Behaviours.Behaviour_List;
    --  Flocking_Behaviours, while keeping to a cruising speed
 
@@ -57,7 +87,8 @@ package Flock.Scenarios is
    --  Natural_Senses.
 
    function Tour_Behaviours
-     (Prioritise : Boolean := True)
+     (Prioritise : Boolean        := True;
+      Character  : Character_Type := Plain)
       return Flock.Behaviours.Behaviour_List;
    --  Flocking_Behaviours, following a route and avoiding obstacles.
    --  Avoiding obstacles comes first if Prioritise is True.

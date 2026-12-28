@@ -3,13 +3,22 @@ with Flock.Vectors;
 
 package body Flock.Simulation is
 
+   procedure Step
+     (World     : in out Flock.Worlds.World_Type'Class;
+      Force     : not null access
+        function (Boid    : Flock.Boids.Boid_Type;
+                  Gravity : Flock.Vectors.Vector_3)
+                  return Flock.Vectors.Vector_3;
+      Time_Step : Positive_Real);
+   --  Ask every boid for its Force, and then move them
+
    ---------
    -- Run --
    ---------
 
    procedure Run
      (World       : in out Flock.Worlds.World_Type'Class;
-      Behaviours  : Flock.Behaviours.Behaviour_List;
+      Behaviours  : Flock.Behaviours.Team_Behaviours;
       Writer      : in out Flock.Output.Writer_Interface'Class;
       Time_Step   : Positive_Real;
       Step_Count  : Natural;
@@ -36,15 +45,51 @@ package body Flock.Simulation is
       Behaviours : Flock.Behaviours.Behaviour_List;
       Time_Step  : Positive_Real)
    is
+      function Force
+        (Boid    : Flock.Boids.Boid_Type;
+         Gravity : Flock.Vectors.Vector_3)
+         return Flock.Vectors.Vector_3
+      is (Behaviours.Total_Force (Boid, Gravity, World));
+   begin
+      Step (World, Force'Access, Time_Step);
+   end Step;
+
+   ----------
+   -- Step --
+   ----------
+
+   procedure Step
+     (World      : in out Flock.Worlds.World_Type'Class;
+      Behaviours : Flock.Behaviours.Team_Behaviours;
+      Time_Step  : Positive_Real)
+   is
+      function Force
+        (Boid    : Flock.Boids.Boid_Type;
+         Gravity : Flock.Vectors.Vector_3)
+         return Flock.Vectors.Vector_3
+      is (Behaviours.Total_Force (Boid, Gravity, World));
+   begin
+      Step (World, Force'Access, Time_Step);
+   end Step;
+
+   ----------
+   -- Step --
+   ----------
+
+   procedure Step
+     (World     : in out Flock.Worlds.World_Type'Class;
+      Force     : not null access
+        function (Boid    : Flock.Boids.Boid_Type;
+                  Gravity : Flock.Vectors.Vector_3)
+                  return Flock.Vectors.Vector_3;
+      Time_Step : Positive_Real)
+   is
       Boids  : constant Flock.Boids.Boid_Vectors.Vector := World.Boids;
       Forces : Flock.Vectors.Vector_Array (1 .. Boids.Last_Index);
    begin
       for I in Forces'Range loop
          Forces (I) :=
-           Behaviours.Total_Force
-             (Boid    => Boids (I),
-              Gravity => World.Gravity_At (Boids (I).Position),
-              World   => World);
+           Force (Boids (I), World.Gravity_At (Boids (I).Position));
       end loop;
       World.Step (Forces, Time_Step);
    end Step;

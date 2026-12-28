@@ -7,12 +7,15 @@ package Flock.Ships is
    --  Gravity and air have no effect.
 
    Scale : constant := 25.0;
-   --  Speeds and accelerations are those of Oolite divided by this, to suit
-   --  flocks that fly at about 10 m/s and 10 m apart. Turn rates are the
-   --  same as in Oolite.
+   --  Sizes, speeds and accelerations are those of Oolite divided by this,
+   --  to suit flocks that fly at about 10 m/s and 10 m apart. Turn rates are
+   --  the same as in Oolite. Ships are therefore as large as they should be
+   --  for their speed.
 
    type Ship_Type is
       record
+         Radius             : Positive_Real;
+         --  Of the sphere that just holds the whole ship
          Min_Speed          : Non_Negative_Real := 0.0;
          Max_Speed          : Positive_Real;
          Acceleration       : Positive_Real;
@@ -83,28 +86,30 @@ package Flock.Ships is
 private
 
    function From_Oolite
-     (Speed, Thrust, Roll, Pitch : Positive_Real)
+     (Reach, Speed, Thrust, Roll, Pitch : Positive_Real)
       return Ship_Type
-   is (Min_Speed          => 0.0,
+   is (Radius             => Reach / Scale,
+       Min_Speed          => 0.0,
        Max_Speed          => Speed / Scale,
        Acceleration       => 5.0 * Thrust / Scale,
        Max_Roll_Rate      => Roll,
        Max_Pitch_Rate     => Pitch,
        Roll_Acceleration  => 2.0 * Roll,
        Pitch_Acceleration => 2.0 * Pitch);
-   --  The arguments are max_flight_speed, thrust, max_flight_roll and
-   --  max_flight_pitch from Oolite's shipdata.plist. As in Oolite,
-   --  acceleration is five times thrust, and the player's ship takes half a
-   --  second to reach its full turn rate.
+   --  Reach is the distance from the centre of Oolite's model to its furthest
+   --  point. The other arguments are max_flight_speed, thrust,
+   --  max_flight_roll and max_flight_pitch from Oolite's shipdata.plist. As
+   --  in Oolite, acceleration is five times thrust, and the player's ship
+   --  takes half a second to reach its full turn rate.
 
    Cobra_Mark_III : constant Ship_Type :=
-                      From_Oolite (350.0, 32.0, 2.0, 1.0);
+                      From_Oolite (72.70, 350.0, 32.0, 2.0, 1.0);
    Fer_De_Lance   : constant Ship_Type :=
-                      From_Oolite (300.0, 36.0, 3.6, 1.0);
+                      From_Oolite (47.75, 300.0, 36.0, 3.6, 1.0);
    Viper          : constant Ship_Type :=
-                      From_Oolite (320.0, 32.0, 2.8, 1.8);
+                      From_Oolite (35.06, 320.0, 32.0, 2.8, 1.8);
    Thargoid       : constant Ship_Type :=
-                      From_Oolite (500.0, 50.0, 2.0, 1.0);
+                      From_Oolite (86.15, 500.0, 50.0, 2.0, 1.0);
 
    function Team_Ship (Team : Team_Id) return Ship_Type
    is (case Team mod 4 is

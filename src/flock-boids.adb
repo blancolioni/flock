@@ -34,6 +34,7 @@ package body Flock.Boids is
    begin
       Boid.Flight := Classic;
       Boid.Ship := Ship;
+      Boid.Radius := Ship.Radius;
       Boid.Max_Thrust := Boid.Mass * Ship.Acceleration;
       Boid.Attitude := Flock.Ships.Level (Boid.Velocity);
       Boid.Velocity := Boid.Attitude.Forward * Speed;

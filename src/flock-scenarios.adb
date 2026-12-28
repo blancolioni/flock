@@ -7,6 +7,7 @@ with Flock.Behaviours.Cohesion;
 with Flock.Behaviours.Cruising;
 with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
+with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
 with Flock.Gravity;
 with Flock.Routes;
@@ -111,11 +112,14 @@ package body Flock.Scenarios is
    -------------------------
 
    function Cruising_Behaviours
-     (Speed : Positive_Real)
+     (Speed     : Positive_Real;
+      Character : Character_Type := Plain)
       return Flock.Behaviours.Behaviour_List
    is
    begin
-      return List : Flock.Behaviours.Behaviour_List := Flocking_Behaviours do
+      return List : Flock.Behaviours.Behaviour_List :=
+        Flocking_Behaviours (Character)
+      do
          List.Append
            (Flock.Behaviours.Cruising.Cruising_Behaviour'
               (Speed => Speed, Response_Time => 5.0),
@@ -127,21 +131,32 @@ package body Flock.Scenarios is
    -- Flocking_Behaviours --
    -------------------------
 
-   function Flocking_Behaviours return Flock.Behaviours.Behaviour_List is
+   function Flocking_Behaviours
+     (Character : Character_Type := Plain)
+      return Flock.Behaviours.Behaviour_List
+   is
    begin
       return List : Flock.Behaviours.Behaviour_List do
          List.Append
            (Flock.Behaviours.Separation.Separation_Behaviour'
-              (Radius => 10.0),
-            Weight => 4.0);
+              (Radius        => Character.Gap,
+               Between_Hulls => Character.Real_Size),
+            Weight => Character.Separation);
          List.Append
            (Flock.Behaviours.Alignment.Alignment_Behaviour'
               (Radius => 50.0, Response_Time => 2.0),
-            Weight => 1.0);
+            Weight => Character.Alignment);
          List.Append
            (Flock.Behaviours.Cohesion.Cohesion_Behaviour'
               (Radius => 50.0, Response_Time => 10.0),
-            Weight => 1.0);
+            Weight => Character.Cohesion);
+         if Character.Real_Size then
+            List.Append
+              (Flock.Behaviours.Passing.Passing_Behaviour'
+                 (Look_Ahead => 4.0, Clearance => 2.0, Max_Range => 100.0),
+               Weight   => 1.0,
+               Priority => 2);
+         end if;
       end return;
    end Flocking_Behaviours;
 
@@ -380,21 +395,42 @@ package body Flock.Scenarios is
       for Team in 1 .. Last loop
          World.Set_Ship (Team, Flock.Ships.Team_Ship (Team));
       end loop;
+      World.Move_Apart (Gap => 4.0);
    end Set_All_Ships;
+
+   --------------------
+   -- Team_Character --
+   --------------------
+
+   function Team_Character (Team : Team_Id) return Character_Type
+   is (case Team mod 4 is
+          when 1      =>
+            (Real_Size => True, others => <>),
+          when 2      =>
+            (Real_Size => True, Gap => 16.0, others => <>),
+          when 3      =>
+            (Real_Size => True, Gap => 6.0, Alignment => 2.0,
+             Speed => 10.0, others => <>),
+          when others =>
+            (Real_Size => True, Gap => 6.0, Alignment => 0.5,
+             Cohesion => 2.0, Speed => 12.0, others => <>));
 
    ---------------------
    -- Tour_Behaviours --
    ---------------------
 
    function Tour_Behaviours
-     (Prioritise : Boolean := True)
+     (Prioritise : Boolean        := True;
+      Character  : Character_Type := Plain)
       return Flock.Behaviours.Behaviour_List
    is
    begin
-      return List : Flock.Behaviours.Behaviour_List := Flocking_Behaviours do
+      return List : Flock.Behaviours.Behaviour_List :=
+        Flocking_Behaviours (Character)
+      do
          List.Append
            (Flock.Behaviours.Goals.Goal_Behaviour'
-              (Speed            => 8.0,
+              (Speed            => Character.Speed,
                Slowing_Distance => 20.0,
                Response_Time    => 5.0),
             Weight => 1.0);

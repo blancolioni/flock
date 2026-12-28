@@ -100,12 +100,14 @@ test('thrust is what gravity does not explain, except braking', () => {
 });
 
 test('ships use the attitude in the file, and only glow when gaining speed', () => {
-  const ship = (velocity, forward, up) => ({ ...boid(1, [0, 0, 0], velocity), forward, up });
+  const ship = (velocity, forward, up) =>
+    ({ ...boid(1, [0, 0, 0], velocity), radius: 2.9, forward, up });
   const r = parseRecording(file([
     { boids: [ship([0, 0, 0], [1, 0, 0], [0, 0, 1])] },
     { boids: [ship([0, 6, 0], [0, 1, 0], [0, 0, 1])] },
     { boids: [ship([6, 0, 0], [1, 0, 0], [0, 1, 0])] },
   ]));
+  assert.equal(r.boids[0].radius, 2.9);
   const at = (time) => {
     const out = { position: [], velocity: [], forward: [], up: [] };
     sampleTrack(r.boids[0], r.times, time, out);

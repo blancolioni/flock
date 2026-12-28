@@ -51,8 +51,8 @@ package Flock.Boids is
    procedure Board
      (Boid : in out Boid_Type;
       Ship : Flock.Ships.Ship_Type);
-   --  Switch Boid to Classic flight in Ship. It keeps its velocity, within
-   --  the limits of the ship.
+   --  Switch Boid to Classic flight in Ship. It gets the size of the ship,
+   --  and keeps its velocity, within the limits of the ship.
 
    procedure Update
      (Boid      : in out Boid_Type;

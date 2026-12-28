@@ -11,9 +11,15 @@ package Flock.Simulation is
    --  Every boid chooses its force from the same state of the world, before
    --  any boid moves.
 
+   procedure Step
+     (World      : in out Flock.Worlds.World_Type'Class;
+      Behaviours : Flock.Behaviours.Team_Behaviours;
+      Time_Step  : Positive_Real);
+   --  The same, where each team has its own behaviours
+
    procedure Run
      (World       : in out Flock.Worlds.World_Type'Class;
-      Behaviours  : Flock.Behaviours.Behaviour_List;
+      Behaviours  : Flock.Behaviours.Team_Behaviours;
       Writer      : in out Flock.Output.Writer_Interface'Class;
       Time_Step   : Positive_Real;
       Step_Count  : Natural;
