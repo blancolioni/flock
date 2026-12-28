@@ -1,0 +1,143 @@
+import { memo, useEffect, useRef, useState } from 'react';
+import { frameAt } from './recording.js';
+import { FlockScene } from './scene.js';
+
+const PALETTE = [
+  '#4cc9f0', '#f9844a', '#90be6d', '#f15bb5',
+  '#f9c74f', '#9b7bff', '#ff5d5d', '#2ec4b6',
+];
+const SPEEDS = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+
+// Start at a speed that plays the whole file in two minutes or less.
+function defaultSpeed(times) {
+  const duration = times[times.length - 1] - times[0];
+  return Math.max(1, SPEEDS.find((s) => duration / s <= 120) ?? SPEEDS.at(-1));
+}
+
+export default function Player({ recording, name }) {
+  const { times, teams, boids, bounds } = recording;
+  const container = useRef(null);
+  const scene = useRef(null);
+  const [time, setTime] = useState(times[0]);
+  const [playing, setPlaying] = useState(true);
+  const [speed, setSpeed] = useState(() => defaultSpeed(times));
+  const [attached, setAttached] = useState(null);
+  const [colours, setColours] = useState(() =>
+    Object.fromEntries(teams.map((t, i) => [t, PALETTE[i % PALETTE.length]])),
+  );
+
+  useEffect(() => {
+    scene.current = new FlockScene(
+      container.current, recording, setTime, () => setPlaying(false),
+    );
+    return () => scene.current.dispose();
+  }, [recording]);
+  useEffect(() => scene.current.setTeamColours(colours), [recording, colours]);
+  useEffect(() => scene.current.setPlaying(playing), [recording, playing]);
+  useEffect(() => { scene.current.speed = speed; }, [recording, speed]);
+  useEffect(() => scene.current.attach(attached), [recording, attached]);
+
+  const frame = frameAt(times, time);
+  return (
+    <div className="player">
+      <div className="view" ref={container} />
+
+      <aside className="panel">
+        <h1 title={name}>{name}</h1>
+        <dl>
+          <dt>Boids</dt><dd>{boids.length - recording.lost[frame]}</dd>
+          <dt>Lost</dt><dd>{recording.lost[frame]}</dd>
+          <dt>Contacts</dt><dd>{recording.contacts[frame]}</dd>
+          {['x', 'y', 'z'].map((axis, i) => (
+            <Range key={axis} axis={axis} min={bounds.min[i]} max={bounds.max[i]} />
+          ))}
+        </dl>
+
+        <h2>Teams</h2>
+        {teams.map((team) => (
+          <label className="team" key={team}>
+            <input
+              type="color"
+              value={colours[team]}
+              onChange={(e) => setColours({ ...colours, [team]: e.target.value })}
+            />
+            Team {team}
+          </label>
+        ))}
+
+        <h2>Camera</h2>
+        <button
+          className="choice"
+          aria-pressed={attached === null}
+          onClick={() => {
+            if (attached === null) scene.current.resetView();
+            setAttached(null);
+          }}
+        >
+          Overview
+        </button>
+        <BoidList
+          boids={boids}
+          frame={frame}
+          colours={colours}
+          attached={attached}
+          onAttach={setAttached}
+        />
+      </aside>
+
+      <footer className="controls">
+        <button onClick={() => setPlaying(!playing)}>
+          {playing ? 'Pause' : 'Play'}
+        </button>
+        <input
+          type="range"
+          aria-label="Time"
+          min={times[0]}
+          max={times[times.length - 1]}
+          step="any"
+          value={time}
+          onChange={(e) => scene.current.setTime(Number(e.target.value))}
+        />
+        <output>
+          {time.toFixed(1)} / {times[times.length - 1].toFixed(1)} s
+        </output>
+        <select
+          aria-label="Speed"
+          value={speed}
+          onChange={(e) => setSpeed(Number(e.target.value))}
+        >
+          {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
+        </select>
+      </footer>
+    </div>
+  );
+}
+
+function Range({ axis, min, max }) {
+  return (
+    <>
+      <dt>{axis}</dt>
+      <dd>{min.toFixed(1)} to {max.toFixed(1)} m</dd>
+    </>
+  );
+}
+
+// Memoised, because the player renders again on every animation frame.
+const BoidList = memo(function BoidList({ boids, frame, colours, attached, onAttach }) {
+  return (
+    <div className="boids">
+      {boids.map((boid, index) => (
+        <button
+          key={boid.id}
+          className="choice"
+          aria-pressed={attached === index}
+          onClick={() => onAttach(index)}
+        >
+          <span className="dot" style={{ background: colours[boid.team] }} />
+          {boid.name}
+          {frame > boid.last && <span className="lost">lost</span>}
+        </button>
+      ))}
+    </div>
+  );
+});

@@ -1,0 +1,74 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { frameAt, parseRecording, sampleTrack } from '../src/recording.js';
+
+const boid = (id, position, velocity, team = 1) => ({ id, team, position, velocity });
+const file = (frames, obstacles = []) =>
+  JSON.stringify({
+    format: 'flock-2',
+    obstacles,
+    frames: frames.map((frame, i) => ({
+      step: i, time: i * 2, lost: 0, contacts: 0, obstacles: [], ...frame,
+    })),
+  });
+const sample = (recording, index, time) => {
+  const out = { position: [], velocity: [] };
+  const present = sampleTrack(recording.boids[index], recording.times, time, out);
+  return { present, ...out };
+};
+
+test('names boids and collects teams', () => {
+  const r = parseRecording(file([
+    { boids: [boid(2, [0, 0, 0], [0, 0, 0], 2), boid(1, [0, 0, 0], [0, 0, 0], 1)] },
+  ]));
+  assert.deepEqual(r.boids.map((b) => b.name), ['Boid 1', 'Boid 2']);
+  assert.deepEqual(r.teams, [1, 2]);
+});
+
+test('bounds cover all frames and whole obstacles', () => {
+  const r = parseRecording(file(
+    [
+      { boids: [boid(1, [-5, 0, 1], [0, 0, 0])] },
+      {
+        boids: [boid(1, [3, 40, 2], [0, 0, 0])],
+        obstacles: [{ id: 1, position: [0, 0, 0], velocity: [0, 0, 0] }],
+      },
+    ],
+    [{ id: 1, radius: 10, mu: 0, atmosphere: null }],
+  ));
+  assert.deepEqual(r.bounds, { min: [-10, -10, -10], max: [10, 40, 10] });
+});
+
+test('finds the frame for a time', () => {
+  const times = [0, 2, 4];
+  assert.deepEqual([-1, 0, 1.9, 2, 4, 9].map((t) => frameAt(times, t)), [0, 0, 0, 1, 2, 2]);
+});
+
+test('interpolates along a curve through both frames', () => {
+  // x = t^2, which a cubic reproduces exactly
+  const r = parseRecording(file([
+    { boids: [boid(1, [0, 0, 0], [0, 0, 0])] },
+    { boids: [boid(1, [4, 0, 0], [4, 0, 0])] },
+  ]));
+  assert.equal(sample(r, 0, 0).position[0], 0);
+  assert.equal(sample(r, 0, 1).position[0], 1);
+  assert.equal(sample(r, 0, 1).velocity[0], 2);
+  assert.equal(sample(r, 0, 2).position[0], 4);
+});
+
+test('a lost boid disappears and keeps its last state', () => {
+  const r = parseRecording(file([
+    { boids: [boid(1, [1, 0, 0], [3, 0, 0])] },
+    { boids: [] },
+    { boids: [] },
+  ]));
+  assert.deepEqual(sample(r, 0, 1), { present: true, position: [4, 0, 0], velocity: [3, 0, 0] });
+  assert.deepEqual(sample(r, 0, 3), { present: false, position: [1, 0, 0], velocity: [3, 0, 0] });
+});
+
+test('rejects files it cannot show', () => {
+  assert.throws(() => parseRecording('nope'), /valid JSON/);
+  assert.throws(() => parseRecording('{"format": "flock-1"}'), /flock-1/);
+  assert.throws(() => parseRecording('null'), /no format/);
+  assert.throws(() => parseRecording(file([])), /no frames/);
+});

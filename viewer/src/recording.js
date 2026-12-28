@@ -1,0 +1,148 @@
+// Reads the JSON written by flock-driver into compact arrays, and works out
+// where everything is at any time. Does not depend on React or three.js.
+
+const FORMAT = 'flock-2';
+const STRIDE = 6; // position x, y, z, velocity x, y, z
+
+export function parseRecording(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('This is not a valid JSON file.');
+  }
+  if (data?.format !== FORMAT) {
+    throw new Error(
+      `Expected a "${FORMAT}" file, but found "${data?.format ?? 'no format'}".`,
+    );
+  }
+  const frames = data.frames;
+  if (!Array.isArray(frames) || frames.length === 0) {
+    throw new Error('This file has no frames.');
+  }
+
+  const times = Float64Array.from(frames, (frame) => frame.time);
+  const boids = buildTracks(frames, 'boids');
+  const obstacles = buildTracks(frames, 'obstacles');
+
+  const teamOf = new Map();
+  for (const frame of frames) {
+    for (const boid of frame.boids) teamOf.set(boid.id, boid.team);
+  }
+  const properties = new Map(data.obstacles.map((o) => [o.id, o]));
+
+  const recording = {
+    times,
+    boids: boids.map((track) => ({
+      ...track,
+      name: `Boid ${track.id}`,
+      team: teamOf.get(track.id),
+    })),
+    obstacles: obstacles.map((track) => ({
+      ...track,
+      radius: properties.get(track.id).radius,
+      atmosphere: properties.get(track.id).atmosphere,
+    })),
+    lost: frames.map((frame) => frame.lost),
+    contacts: frames.map((frame) => frame.contacts),
+  };
+  recording.teams = [...new Set(recording.boids.map((b) => b.team))].sort(
+    (a, b) => a - b,
+  );
+  recording.bounds = findBounds(recording);
+  return recording;
+}
+
+// One track per id: its state in every frame, NaN where it is absent.
+function buildTracks(frames, key) {
+  const tracks = new Map();
+  frames.forEach((frame, index) => {
+    for (const item of frame[key]) {
+      let track = tracks.get(item.id);
+      if (!track) {
+        track = {
+          id: item.id,
+          first: index,
+          last: index,
+          states: new Float32Array(frames.length * STRIDE).fill(NaN),
+        };
+        tracks.set(item.id, track);
+      }
+      track.states.set(item.position, index * STRIDE);
+      track.states.set(item.velocity, index * STRIDE + 3);
+      track.last = index;
+    }
+  });
+  return [...tracks.values()].sort((a, b) => a.id - b.id);
+}
+
+// The box around every boid and every whole obstacle, over all frames.
+function findBounds({ boids, obstacles }) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const track of [...boids, ...obstacles]) {
+    const radius = track.radius ?? 0;
+    for (let frame = track.first; frame <= track.last; frame++) {
+      for (let axis = 0; axis < 3; axis++) {
+        const value = track.states[frame * STRIDE + axis];
+        if (value - radius < min[axis]) min[axis] = value - radius;
+        if (value + radius > max[axis]) max[axis] = value + radius;
+      }
+    }
+  }
+  if (min[0] > max[0]) throw new Error('This file has no boids or obstacles.');
+  return { min, max };
+}
+
+// The last frame at or before the time.
+export function frameAt(times, time) {
+  let low = 0;
+  let high = times.length - 1;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (times[middle] <= time) low = middle;
+    else high = middle - 1;
+  }
+  return low;
+}
+
+// Writes the position and velocity at the given time to `out`, and returns
+// whether the item exists then. A lost item keeps its last known state.
+// Between frames, a cubic curve matches position and velocity at both ends.
+export function sampleTrack(track, times, time, out) {
+  const { states } = track;
+  const now = frameAt(times, time);
+  const frame = Math.min(Math.max(now, track.first), track.last);
+  const a = frame * STRIDE;
+  const present = now >= track.first && now <= track.last;
+
+  if (!present || frame === track.last || time <= times[frame]) {
+    // Lost at some point before the next frame: carry on in a straight line
+    const elapsed =
+      present && frame + 1 < times.length ? Math.max(time - times[frame], 0) : 0;
+    for (let i = 0; i < 3; i++) {
+      out.position[i] = states[a + i] + states[a + 3 + i] * elapsed;
+      out.velocity[i] = states[a + 3 + i];
+    }
+    return present;
+  }
+
+  const b = a + STRIDE;
+  const h = times[frame + 1] - times[frame];
+  const s = (time - times[frame]) / h;
+  const s2 = s * s;
+  const s3 = s2 * s;
+  for (let i = 0; i < 3; i++) {
+    const p0 = states[a + i];
+    const p1 = states[b + i];
+    const v0 = states[a + 3 + i];
+    const v1 = states[b + 3 + i];
+    out.position[i] =
+      (2 * s3 - 3 * s2 + 1) * p0 +
+      (s3 - 2 * s2 + s) * h * v0 +
+      (3 * s2 - 2 * s3) * p1 +
+      (s3 - s2) * h * v1;
+    out.velocity[i] = v0 + (v1 - v0) * s;
+  }
+  return true;
+}

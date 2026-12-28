@@ -7,3 +7,7 @@
 /tests/alire/
 /tests/config/
 *.json
+!/viewer/package.json
+!/viewer/package-lock.json
+/viewer/node_modules/
+/viewer/dist/

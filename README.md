@@ -60,3 +60,15 @@ One JSON document, with one frame per line:
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
 parameter (G times mass) in m^3/s^2. `lost` and `contacts` are running totals.
 Lost boids no longer appear in `boids`.
+
+## Viewer
+
+A web page that animates the JSON output. It needs Node.js 18 or later.
+
+    cd viewer
+    npm install
+    npm run dev
+
+Open the address it prints, and drag a JSON file onto the page. The camera
+starts on the maximum z side, looking at everything; drag to turn it and scroll
+to zoom. Choose a boid in the panel to follow it.
