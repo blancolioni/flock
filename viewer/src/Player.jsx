@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { frameAt } from './recording.js';
 import { FlockScene } from './scene.js';
+import { shipName } from './ships.js';
 
 const PALETTE = [
   '#4cc9f0', '#f9844a', '#90be6d', '#f15bb5',
@@ -62,7 +63,10 @@ export default function Player({ recording, name }) {
               value={colours[team]}
               onChange={(e) => setColours({ ...colours, [team]: e.target.value })}
             />
-            Team {team}
+            <span>
+              Team {team}
+              <small>{shipName(team)}</small>
+            </span>
             {goals.has(team) && (
               <span className="reached">{goals.get(team)} reached</span>
             )}

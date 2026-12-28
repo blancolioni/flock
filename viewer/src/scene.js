@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createCobra } from './cobra.js';
 import { Exhausts } from './exhaust.js';
 import { frameAt, sampleTrack } from './recording.js';
+import { createShip } from './ships.js';
 
-const BOID_WIDTH = 2; // metres
+const BOID_SIZE = 2; // metres, along its longest side
 const MIN_BOID_PIXELS = 14; // distant boids are enlarged to stay visible
 
 // Draws one recording, and owns the playback clock and the camera.
@@ -19,7 +19,7 @@ export class FlockScene {
     this.playing = false;
     this.speed = 1;
     this.attached = null;
-    this.chaseDistance = 4 * BOID_WIDTH;
+    this.chaseDistance = 4 * BOID_SIZE;
     this.state = { position: [0, 0, 0], velocity: [0, 0, 0], up: [0, 1, 0], thrust: 0 };
     this.right = new THREE.Vector3();
     this.up = new THREE.Vector3();
@@ -56,7 +56,7 @@ export class FlockScene {
       event.preventDefault();
       this.chaseDistance = THREE.MathUtils.clamp(
         this.chaseDistance * Math.exp(event.deltaY * 0.001),
-        1.5 * BOID_WIDTH,
+        1.5 * BOID_SIZE,
         1e6,
       );
     };
@@ -73,17 +73,15 @@ export class FlockScene {
   }
 
   addBoids() {
-    const { geometry, materials, nozzles } = createCobra();
-    this.boidMesh = new THREE.InstancedMesh(
-      geometry,
-      materials,
-      Math.max(this.recording.boids.length, 1),
-    );
-    this.boidMesh.count = this.recording.boids.length;
-    this.boidMesh.frustumCulled = false;
-    this.scene.add(this.boidMesh);
-    this.exhausts = new Exhausts(nozzles, this.recording.boids.length);
-    this.scene.add(this.exhausts.mesh);
+    this.fleets = this.recording.teams.map((team) => {
+      const boids = this.recording.boids.filter((boid) => boid.team === team);
+      const { geometry, materials, nozzles, highlight } = createShip(team);
+      const mesh = new THREE.InstancedMesh(geometry, materials, boids.length);
+      mesh.frustumCulled = false;
+      const exhausts = new Exhausts(nozzles, boids.length);
+      this.scene.add(mesh, exhausts.mesh);
+      return { team, boids, mesh, exhausts, highlight };
+    });
   }
 
   addObstacles() {
@@ -140,14 +138,10 @@ export class FlockScene {
   }
 
   setTeamColours(colours) {
-    const colour = new THREE.Color();
-    this.recording.boids.forEach((boid, index) => {
-      this.boidMesh.setColorAt(index, colour.set(colours[boid.team]));
-    });
+    for (const { team, highlight } of this.fleets) highlight.set(colours[team]);
     for (const [team, mesh] of this.goalMeshes) {
       mesh.material.color.set(colours[team]);
     }
-    if (this.boidMesh.instanceColor) this.boidMesh.instanceColor.needsUpdate = true;
   }
 
   setTime(time) {
@@ -178,7 +172,7 @@ export class FlockScene {
     const distance = Math.max(
       size.y / 2 / slope,
       size.x / 2 / (slope * this.camera.aspect),
-      5 * BOID_WIDTH,
+      5 * BOID_SIZE,
     );
     this.camera.up.set(0, 1, 0);
     this.camera.position.set(
@@ -271,28 +265,33 @@ export class FlockScene {
   }
 
   updateBoids() {
-    const { times, boids } = this.recording;
+    const { times } = this.recording;
     const slope = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const metresPerPixel = (2 * slope) / this.container.clientHeight;
     const matrix = new THREE.Matrix4();
     const position = new THREE.Vector3();
-    boids.forEach((boid, index) => {
-      const present = sampleTrack(boid, times, this.time, this.state);
-      position.fromArray(this.state.position);
-      this.findAxes();
-      const distance = position.distanceTo(this.camera.position);
-      const width = present
-        ? Math.max(BOID_WIDTH, MIN_BOID_PIXELS * metresPerPixel * distance)
-        : 0;
-      matrix
-        .makeBasis(this.right, this.up, this.forward)
-        .scale(new THREE.Vector3(width, width, width))
-        .setPosition(position);
-      this.boidMesh.setMatrixAt(index, matrix);
-      this.exhausts.set(index, matrix, this.state.thrust);
-    });
-    this.boidMesh.instanceMatrix.needsUpdate = true;
-    this.exhausts.update();
+    const scale = new THREE.Vector3();
+    for (const { boids, mesh, exhausts } of this.fleets) {
+      boids.forEach((boid, index) => {
+        const present = sampleTrack(boid, times, this.time, this.state);
+        position.fromArray(this.state.position);
+        this.findAxes();
+        const distance = position.distanceTo(this.camera.position);
+        scale.setScalar(
+          present
+            ? Math.max(BOID_SIZE, MIN_BOID_PIXELS * metresPerPixel * distance)
+            : 0,
+        );
+        matrix
+          .makeBasis(this.right, this.up, this.forward)
+          .scale(scale)
+          .setPosition(position);
+        mesh.setMatrixAt(index, matrix);
+        exhausts.set(index, matrix, this.state.thrust);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      exhausts.update();
+    }
   }
 
   dispose() {
@@ -307,8 +306,10 @@ export class FlockScene {
         material.dispose();
       }
     });
-    this.boidMesh.dispose();
-    this.exhausts.mesh.dispose();
+    for (const { mesh, exhausts } of this.fleets) {
+      mesh.dispose();
+      exhausts.mesh.dispose();
+    }
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

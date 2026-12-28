@@ -84,9 +84,11 @@ Open the address it prints, and drag a JSON file onto the page. The camera
 starts on the maximum z side, looking at everything; drag to turn it and scroll
 to zoom. Choose a boid in the panel to follow it.
 
-The ships are the Cobra Mark III from [Oolite](https://oolite.space), used under
-the GPL. See [its credits](viewer/src/assets/oolite/README.md). Their engines
-glow with thrust, which the viewer works out from the change in velocity that
+Team 1 flies the Cobra Mark III, team 2 the Fer-de-Lance, team 3 the Viper and
+team 4 the Thargoid. Further teams start again with the Cobra. Each ship's edges
+are lit in its team's colour. The ships are from [Oolite](https://oolite.space),
+used under the GPL. See [the credits](viewer/src/assets/oolite/README.md).
+Engines glow with thrust, which the viewer works out from the change in velocity that
 gravity does not explain.
 
 ## Licence

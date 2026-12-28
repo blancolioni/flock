@@ -1,0 +1,139 @@
+import * as THREE from 'three';
+import { parseOoliteModel } from './oolite.js';
+import cobraModel from './assets/oolite/oolite_cobra3.dat?raw';
+import cobraHull from './assets/oolite/oolite_cobra3_diffuse.png';
+import cobraGun from './assets/oolite/oolite_cobra3_subents.png';
+import ferDeLanceModel from './assets/oolite/oolite_ferdelance.dat?raw';
+import ferDeLanceHull from './assets/oolite/oolite_ferdelance_diffuse.png';
+import ferDeLanceEngine from './assets/oolite/oolite_ferdelance_subents.png';
+import viperModel from './assets/oolite/oolite_viper.dat?raw';
+import viperHull from './assets/oolite/oolite_viper_diffuse.png';
+import thargoidModel from './assets/oolite/oolite_thargoid.dat?raw';
+import thargoidHull from './assets/oolite/oolite_thargoid_diffuse.png';
+
+const WARM = [0.9926, 0.9686, 0.7325];
+const COOL = [0.7325, 0.9686, 0.9926];
+
+// The materials and exhausts come from Oolite's shipdata.plist. `lights` is
+// the colour of a material's lights, where the texture's alpha channel says
+// where they are. An exhaust is a position (x, y, z) and a size (x, y).
+const SHIPS = [
+  {
+    name: 'Cobra Mark III',
+    model: cobraModel,
+    materials: {
+      Hull: { texture: cobraHull, lights: WARM },
+      Gun: { texture: cobraGun },
+    },
+    exhausts: [
+      [10.7601, 6.3008, -33.8587, 6.3, 5.6],
+      [-10.7601, 6.3008, -33.8587, 6.3, 5.6],
+    ],
+  },
+  {
+    name: 'Fer-de-Lance',
+    model: ferDeLanceModel,
+    materials: {
+      Hull: { texture: ferDeLanceHull, lights: WARM },
+      Engine: { texture: ferDeLanceEngine, lights: COOL },
+    },
+    exhausts: [[0, 1.5, -40.8519, 3.2, 3.5]],
+  },
+  {
+    name: 'Viper',
+    model: viperModel,
+    materials: {
+      Hull: { texture: viperHull, lights: WARM },
+      Engine: { texture: viperHull, lights: COOL },
+    },
+    exhausts: [
+      [11.5223, -0.0416, -26.249, 4, 4],
+      [-11.5223, -0.0416, -26.249, 4, 4],
+    ],
+  },
+  {
+    name: 'Thargoid',
+    model: thargoidModel,
+    materials: { Hull: { texture: thargoidHull, lights: [0.965, 0.656, 0.242] } },
+    exhausts: [], // Thargoids do not need them
+  },
+];
+
+// Team 1 flies the first ship, and so on. After the last ship, start again.
+const shipOf = (team) => SHIPS[(team - 1) % SHIPS.length];
+
+export const shipName = (team) => shipOf(team).name;
+
+// The ship that a team flies, facing +z, with a longest side of one unit.
+// `highlight` is the team's colour: change it to repaint the whole team.
+export function createShip(team) {
+  const ship = shipOf(team);
+  const model = parseOoliteModel(ship.model);
+  const geometry = new THREE.BufferGeometry();
+  const set = (name, values, size) =>
+    geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
+  set('position', model.positions, 3);
+  set('normal', model.normals, 3);
+  set('uv', model.uvs, 2);
+  model.groups.forEach(({ start, count }, i) => geometry.addGroup(start, count, i));
+  geometry.computeBoundingBox();
+  const size = geometry.boundingBox.getSize(new THREE.Vector3());
+  const scale = 1 / Math.max(size.x, size.y, size.z);
+  geometry.scale(scale, scale, scale);
+
+  const highlight = new THREE.Color();
+  return {
+    geometry,
+    highlight,
+    materials: model.groups.map(({ name }) => paint(ship.materials[name], highlight)),
+    nozzles: ship.exhausts.map((exhaust) => {
+      const [x, y, z, width, height] = exhaust.map((value) => value * scale);
+      return { position: [-x, y, z], radius: [width, height] };
+    }),
+  };
+}
+
+// Oolite's own paint and lights, with the edges of the ship lit in the team's
+// colour. Ships too far away to see any detail get more of that colour.
+function paint({ texture, lights = [0, 0, 0] }, highlight) {
+  const map = new THREE.TextureLoader().load(texture);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.flipY = false; // Oolite measures v from the top
+  map.anisotropy = 8;
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.6 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.highlight = { value: highlight };
+    shader.uniforms.lights = { value: new THREE.Color(...lights) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vFar;')
+      .replace(
+        '#include <fog_vertex>',
+        `#include <fog_vertex>
+        // The ship's size over its distance
+        vFar = 1.0 - smoothstep(
+          0.025, 0.1, length(instanceMatrix[0].xyz) / max(-mvPosition.z, 1e-6));`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 highlight;
+        uniform vec3 lights;
+        varying float vFar;`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        float lit = diffuseColor.a;
+        diffuseColor.rgb *= 2.0; // made for brighter light than ours`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        float edge = 1.0 - saturate(dot(normalize(vViewPosition), normal));
+        totalEmissiveRadiance += 0.4 * lights * lit // leaves room for the exhausts
+          + highlight * (0.9 * pow(edge, 5.0) + 0.4 * vFar);`,
+      );
+  };
+  return material;
+}

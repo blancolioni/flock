@@ -1,6 +1,6 @@
-# Cobra Mark III
+# Ships from Oolite
 
-The model and textures in this folder come from
+The models and textures in this folder come from
 [Oolite](https://github.com/OoliteProject/oolite), commit
 `42be43c1284bcb88c0116eb72a205dbbdbbaa1b6`, and are unchanged.
 
