@@ -134,7 +134,27 @@ wants very little. It does not need to roll. What we found:
   whole ship somewhere else.
 - At the planet, ships get past safely, but the flock comes out in a few groups.
 
-### 8. Limited fuel
+### 8. Attack
+
+Armed teams fight each other. Unlike a hunter, which only has to get close, an
+attacker has to point its ship at a target and hold it there, while other ships
+may be doing the same to it.
+
+- Ships have a laser that fires forwards, with a limited range and rate of fire.
+  They also have energy, which hits use up and which recovers slowly. A ship
+  without energy is destroyed.
+- An attack behaviour picks a target, flies to where it can fire, and breaks off
+  before it collides. A ship under fire evades.
+- Aiming becomes part of flying. So far the pilot is only told where to
+  accelerate, but a Newtonian ship can point one way while it moves another.
+- A ship does not fire when a teammate is in the way.
+- A new scenario, `battle`, has two or more teams that fight. The file records
+  shots, hits and energy, and the viewer shows laser beams and explosions.
+
+Questions to answer: does a flock fight better than the same ships on their own?
+Does it help to attack the same target together? Which flight model wins?
+
+### 9. Limited fuel
 
 Thrust uses up fuel, so boids have to coast, use gravity, or slow down in an
 atmosphere. With Newtonian flight, the main engine and the thrusters can use
