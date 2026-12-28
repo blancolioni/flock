@@ -39,6 +39,7 @@ export function parseRecording(text) {
       ...track,
       name: `Boid ${track.id}`,
       team: teamOf.get(track.id),
+      ups: findUps(track),
     })),
     obstacles: obstacles.map((track) => ({
       ...track,
@@ -76,6 +77,34 @@ function buildTracks(frames, key) {
     }
   });
   return [...tracks.values()].sort((a, b) => a.id - b.id);
+}
+
+// Which way is up for a boid in each frame, at right angles to its velocity.
+// Up is carried along from frame to frame while leaning towards +y, so that a
+// boid flying straight up or down does not suddenly roll over.
+function findUps({ states, first, last }) {
+  const ups = new Float32Array((states.length / STRIDE) * 3);
+  const forward = [0, 0, 1];
+  let up = [0, 1, 0];
+  for (let frame = first; frame <= last; frame++) {
+    const [x, y, z] = states.subarray(frame * STRIDE + 3, frame * STRIDE + 6);
+    const speed = Math.hypot(x, y, z);
+    if (speed > 0) forward.splice(0, 3, x / speed, y / speed, z / speed);
+    up = perpendicular([up[0], up[1] + 0.2, up[2]], forward)
+      ?? perpendicular([0, 0, 1], forward)
+      ?? [0, 1, 0];
+    ups.set(up, frame * 3);
+  }
+  return ups;
+}
+
+// The unit vector nearest to v at right angles to the unit vector `axis`, or
+// null if they are parallel.
+function perpendicular(v, axis) {
+  const along = v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2];
+  const across = v.map((value, i) => value - along * axis[i]);
+  const length = Math.hypot(...across);
+  return length > 1e-3 ? across.map((value) => value / length) : null;
 }
 
 // The box around every boid, whole obstacle and goal, over all frames.
@@ -116,6 +145,7 @@ export function frameAt(times, time) {
 
 // Writes the position and velocity at the given time to `out`, and returns
 // whether the item exists then. A lost item keeps its last known state.
+// If the track has up directions, writes the one for that time to `out.up`.
 // Between frames, a cubic curve matches position and velocity at both ends.
 export function sampleTrack(track, times, time, out) {
   const { states } = track;
@@ -131,6 +161,7 @@ export function sampleTrack(track, times, time, out) {
     for (let i = 0; i < 3; i++) {
       out.position[i] = states[a + i] + states[a + 3 + i] * elapsed;
       out.velocity[i] = states[a + 3 + i];
+      if (track.ups) out.up[i] = track.ups[frame * 3 + i];
     }
     return present;
   }
@@ -151,6 +182,10 @@ export function sampleTrack(track, times, time, out) {
       (3 * s2 - 2 * s3) * p1 +
       (s3 - s2) * h * v1;
     out.velocity[i] = v0 + (v1 - v0) * s;
+    if (track.ups) {
+      const u0 = track.ups[frame * 3 + i];
+      out.up[i] = u0 + (track.ups[frame * 3 + 3 + i] - u0) * s;
+    }
   }
   return true;
 }

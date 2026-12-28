@@ -83,3 +83,6 @@ A web page that animates the JSON output. It needs Node.js 18 or later.
 Open the address it prints, and drag a JSON file onto the page. The camera
 starts on the maximum z side, looking at everything; drag to turn it and scroll
 to zoom. Choose a boid in the panel to follow it.
+
+The ships are the Cobra Mark III from [Oolite](https://oolite.space), used under
+the GPL. See [its credits](viewer/src/assets/oolite/README.md).

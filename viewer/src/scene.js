@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createCobra } from './cobra.js';
 import { frameAt, sampleTrack } from './recording.js';
 
-const BOID_LENGTH = 2; // metres
-const MIN_BOID_PIXELS = 10; // distant boids are enlarged to stay visible
-const FORWARD = new THREE.Vector3(0, 0, 1);
+const BOID_WIDTH = 2; // metres
+const MIN_BOID_PIXELS = 14; // distant boids are enlarged to stay visible
 
 // Draws one recording, and owns the playback clock and the camera.
 export class FlockScene {
@@ -18,10 +18,11 @@ export class FlockScene {
     this.playing = false;
     this.speed = 1;
     this.attached = null;
-    this.chaseDistance = 8 * BOID_LENGTH;
-    this.chaseUp = new THREE.Vector3(0, 1, 0);
-    this.chaseForward = new THREE.Vector3(0, 0, -1);
-    this.state = { position: [0, 0, 0], velocity: [0, 0, 0] };
+    this.chaseDistance = 4 * BOID_WIDTH;
+    this.state = { position: [0, 0, 0], velocity: [0, 0, 0], up: [0, 1, 0] };
+    this.right = new THREE.Vector3();
+    this.up = new THREE.Vector3();
+    this.forward = new THREE.Vector3();
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -54,7 +55,7 @@ export class FlockScene {
       event.preventDefault();
       this.chaseDistance = THREE.MathUtils.clamp(
         this.chaseDistance * Math.exp(event.deltaY * 0.001),
-        2 * BOID_LENGTH,
+        1.5 * BOID_WIDTH,
         1e6,
       );
     };
@@ -71,10 +72,10 @@ export class FlockScene {
   }
 
   addBoids() {
-    const geometry = new THREE.ConeGeometry(0.3, 1, 12).rotateX(Math.PI / 2);
+    const { geometry, materials } = createCobra();
     this.boidMesh = new THREE.InstancedMesh(
       geometry,
-      new THREE.MeshStandardMaterial({ roughness: 0.6 }),
+      materials,
       Math.max(this.recording.boids.length, 1),
     );
     this.boidMesh.count = this.recording.boids.length;
@@ -174,7 +175,7 @@ export class FlockScene {
     const distance = Math.max(
       size.y / 2 / slope,
       size.x / 2 / (slope * this.camera.aspect),
-      5 * BOID_LENGTH,
+      5 * BOID_WIDTH,
     );
     this.camera.up.set(0, 1, 0);
     this.camera.position.set(
@@ -219,27 +220,30 @@ export class FlockScene {
     const { times, boids } = this.recording;
     sampleTrack(boids[this.attached], times, this.time, this.state);
     const position = new THREE.Vector3(...this.state.position);
-    const velocity = new THREE.Vector3(...this.state.velocity);
-    if (velocity.lengthSq() > 0) this.chaseForward.copy(velocity).normalize();
-
-    // Carry the up direction along, so the view never flips over
-    const up = this.chaseUp.addScaledVector(
-      this.chaseForward, -this.chaseUp.dot(this.chaseForward),
-    );
-    if (up.lengthSq() < 1e-6) {
-      up.set(1, 0, 0).cross(this.chaseForward);
-      if (up.lengthSq() < 1e-6) up.set(0, 0, 1);
-    }
-    up.normalize();
-
+    this.findAxes();
     this.camera.position
       .copy(position)
-      .addScaledVector(this.chaseForward, -this.chaseDistance)
-      .addScaledVector(up, 0.3 * this.chaseDistance);
-    this.camera.up.copy(up);
+      .addScaledVector(this.forward, -this.chaseDistance)
+      .addScaledVector(this.up, 0.3 * this.chaseDistance);
+    this.camera.up.copy(this.up);
     this.camera.lookAt(
-      position.addScaledVector(this.chaseForward, this.chaseDistance),
+      position.addScaledVector(this.forward, this.chaseDistance),
     );
+  }
+
+  // Work out which way the boid in this.state points.
+  findAxes() {
+    this.up.fromArray(this.state.up);
+    this.forward.fromArray(this.state.velocity).normalize();
+    this.right.crossVectors(this.up, this.forward);
+    if (this.right.lengthSq() < 1e-6) {
+      // Not moving, or turning on the spot
+      this.forward.set(this.up.y, this.up.z, this.up.x);
+      this.right.crossVectors(this.up, this.forward);
+    }
+    this.right.normalize();
+    this.forward.normalize();
+    this.up.crossVectors(this.forward, this.right);
   }
 
   updateObstacles() {
@@ -269,25 +273,19 @@ export class FlockScene {
     const metresPerPixel = (2 * slope) / this.container.clientHeight;
     const matrix = new THREE.Matrix4();
     const position = new THREE.Vector3();
-    const velocity = new THREE.Vector3();
-    const rotation = new THREE.Quaternion();
-    const scale = new THREE.Vector3();
     boids.forEach((boid, index) => {
       const present = sampleTrack(boid, times, this.time, this.state);
       position.fromArray(this.state.position);
-      velocity.fromArray(this.state.velocity);
-      if (velocity.lengthSq() > 0) {
-        rotation.setFromUnitVectors(FORWARD, velocity.normalize());
-      } else {
-        rotation.identity();
-      }
+      this.findAxes();
       const distance = position.distanceTo(this.camera.position);
-      scale.setScalar(
-        present
-          ? Math.max(BOID_LENGTH, MIN_BOID_PIXELS * metresPerPixel * distance)
-          : 0,
-      );
-      this.boidMesh.setMatrixAt(index, matrix.compose(position, rotation, scale));
+      const width = present
+        ? Math.max(BOID_WIDTH, MIN_BOID_PIXELS * metresPerPixel * distance)
+        : 0;
+      matrix
+        .makeBasis(this.right, this.up, this.forward)
+        .scale(new THREE.Vector3(width, width, width))
+        .setPosition(position);
+      this.boidMesh.setMatrixAt(index, matrix);
     });
     this.boidMesh.instanceMatrix.needsUpdate = true;
   }
@@ -299,7 +297,10 @@ export class FlockScene {
     this.renderer.domElement.removeEventListener('wheel', this.onWheel);
     this.scene.traverse((object) => {
       object.geometry?.dispose();
-      object.material?.dispose();
+      for (const material of [object.material ?? []].flat()) {
+        material.map?.dispose();
+        material.dispose();
+      }
     });
     this.boidMesh.dispose();
     this.renderer.dispose();

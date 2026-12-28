@@ -12,9 +12,9 @@ const file = (frames, obstacles = []) =>
     })),
   });
 const sample = (recording, index, time) => {
-  const out = { position: [], velocity: [] };
+  const out = { position: [], velocity: [], up: [] };
   const present = sampleTrack(recording.boids[index], recording.times, time, out);
-  return { present, ...out };
+  return { present, position: out.position, velocity: out.velocity };
 };
 
 test('names boids and collects teams', () => {
@@ -62,6 +62,23 @@ test('interpolates along a curve through both frames', () => {
   assert.equal(sample(r, 0, 1).position[0], 1);
   assert.equal(sample(r, 0, 1).velocity[0], 2);
   assert.equal(sample(r, 0, 2).position[0], 4);
+});
+
+test('up stays at right angles to the velocity and never jumps', () => {
+  // A loop in the x-y plane, passing through straight up and straight down
+  const count = 60;
+  const r = parseRecording(file(Array.from({ length: count }, (_, i) => {
+    const angle = (i / count) * 4 * Math.PI;
+    return { boids: [boid(1, [0, 0, 0], [Math.cos(angle), Math.sin(angle), 0.1])] };
+  })));
+  const { ups, states } = r.boids[0];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  for (let i = 0; i < count; i++) {
+    const up = ups.slice(3 * i, 3 * i + 3);
+    assert.ok(Math.abs(dot(up, up) - 1) < 1e-5);
+    assert.ok(Math.abs(dot(up, states.slice(6 * i + 3, 6 * i + 6))) < 1e-5);
+    if (i > 0) assert.ok(dot(up, ups.slice(3 * i - 3, 3 * i)) > 0.8, `frame ${i}`);
+  }
 });
 
 test('a lost boid disappears and keeps its last state', () => {
