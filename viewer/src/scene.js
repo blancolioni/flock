@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCobra } from './cobra.js';
+import { Exhausts } from './exhaust.js';
 import { frameAt, sampleTrack } from './recording.js';
 
 const BOID_WIDTH = 2; // metres
@@ -19,7 +20,7 @@ export class FlockScene {
     this.speed = 1;
     this.attached = null;
     this.chaseDistance = 4 * BOID_WIDTH;
-    this.state = { position: [0, 0, 0], velocity: [0, 0, 0], up: [0, 1, 0] };
+    this.state = { position: [0, 0, 0], velocity: [0, 0, 0], up: [0, 1, 0], thrust: 0 };
     this.right = new THREE.Vector3();
     this.up = new THREE.Vector3();
     this.forward = new THREE.Vector3();
@@ -72,7 +73,7 @@ export class FlockScene {
   }
 
   addBoids() {
-    const { geometry, materials } = createCobra();
+    const { geometry, materials, nozzles } = createCobra();
     this.boidMesh = new THREE.InstancedMesh(
       geometry,
       materials,
@@ -81,6 +82,8 @@ export class FlockScene {
     this.boidMesh.count = this.recording.boids.length;
     this.boidMesh.frustumCulled = false;
     this.scene.add(this.boidMesh);
+    this.exhausts = new Exhausts(nozzles, this.recording.boids.length);
+    this.scene.add(this.exhausts.mesh);
   }
 
   addObstacles() {
@@ -286,8 +289,10 @@ export class FlockScene {
         .scale(new THREE.Vector3(width, width, width))
         .setPosition(position);
       this.boidMesh.setMatrixAt(index, matrix);
+      this.exhausts.set(index, matrix, this.state.thrust);
     });
     this.boidMesh.instanceMatrix.needsUpdate = true;
+    this.exhausts.update();
   }
 
   dispose() {
@@ -303,6 +308,7 @@ export class FlockScene {
       }
     });
     this.boidMesh.dispose();
+    this.exhausts.mesh.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

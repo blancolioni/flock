@@ -31,6 +31,13 @@ export function parseRecording(text) {
   }
   const properties = new Map(data.obstacles.map((o) => [o.id, o]));
 
+  const bodies = obstacles.map((track) => ({
+    ...track,
+    radius: properties.get(track.id).radius,
+    mu: properties.get(track.id).mu,
+    atmosphere: properties.get(track.id).atmosphere,
+  }));
+
   const recording = {
     times,
     // Files written before goals were added do not have this field
@@ -40,12 +47,9 @@ export function parseRecording(text) {
       name: `Boid ${track.id}`,
       team: teamOf.get(track.id),
       ups: findUps(track),
+      thrusts: findThrusts(track, times, bodies),
     })),
-    obstacles: obstacles.map((track) => ({
-      ...track,
-      radius: properties.get(track.id).radius,
-      atmosphere: properties.get(track.id).atmosphere,
-    })),
+    obstacles: bodies,
     lost: frames.map((frame) => frame.lost),
     contacts: frames.map((frame) => frame.contacts),
   };
@@ -98,6 +102,47 @@ function findUps({ states, first, last }) {
   return ups;
 }
 
+// How hard a boid's main engines push in each frame, in m/s^2. The file does not
+// say, so this is the change in velocity that gravity does not explain. Main
+// engines cannot push backwards, so braking does not count.
+function findThrusts({ states, first, last }, times, bodies) {
+  const thrusts = new Float32Array(times.length);
+  for (let frame = first; frame < last; frame++) {
+    const a = frame * STRIDE;
+    const b = a + STRIDE;
+    const before = gravityAt(states, frame, bodies);
+    const after = gravityAt(states, frame + 1, bodies);
+    const velocity = states.subarray(a + 3, a + 6);
+    const speed = Math.hypot(...velocity);
+    let total = 0;
+    let along = 0;
+    for (let i = 0; i < 3; i++) {
+      const thrust =
+        (states[b + 3 + i] - states[a + 3 + i]) / (times[frame + 1] - times[frame]) -
+        (before[i] + after[i]) / 2;
+      total += thrust * thrust;
+      if (speed > 0) along += (thrust * velocity[i]) / speed;
+    }
+    const backwards = Math.min(along, 0);
+    thrusts[frame] = Math.sqrt(Math.max(total - backwards * backwards, 0));
+  }
+  if (last > first) thrusts[last] = thrusts[last - 1];
+  return thrusts;
+}
+
+// The same rule as Flock.Gravity.Point_Mass_Gravity in the simulator.
+function gravityAt(states, frame, bodies) {
+  const total = [0, 0, 0];
+  const a = frame * STRIDE;
+  for (const body of bodies) {
+    if (!body.mu) continue;
+    const offset = [0, 1, 2].map((i) => body.states[a + i] - states[a + i]);
+    const distance = Math.max(Math.hypot(...offset), body.radius);
+    for (let i = 0; i < 3; i++) total[i] += (body.mu * offset[i]) / distance ** 3;
+  }
+  return total;
+}
+
 // The unit vector nearest to v at right angles to the unit vector `axis`, or
 // null if they are parallel.
 function perpendicular(v, axis) {
@@ -145,7 +190,7 @@ export function frameAt(times, time) {
 
 // Writes the position and velocity at the given time to `out`, and returns
 // whether the item exists then. A lost item keeps its last known state.
-// If the track has up directions, writes the one for that time to `out.up`.
+// For boids, also writes the up direction and thrust.
 // Between frames, a cubic curve matches position and velocity at both ends.
 export function sampleTrack(track, times, time, out) {
   const { states } = track;
@@ -163,6 +208,7 @@ export function sampleTrack(track, times, time, out) {
       out.velocity[i] = states[a + 3 + i];
       if (track.ups) out.up[i] = track.ups[frame * 3 + i];
     }
+    if (track.thrusts) out.thrust = track.thrusts[frame];
     return present;
   }
 
@@ -186,6 +232,10 @@ export function sampleTrack(track, times, time, out) {
       const u0 = track.ups[frame * 3 + i];
       out.up[i] = u0 + (track.ups[frame * 3 + 3 + i] - u0) * s;
     }
+  }
+  if (track.thrusts) {
+    out.thrust =
+      track.thrusts[frame] + (track.thrusts[frame + 1] - track.thrusts[frame]) * s;
   }
   return true;
 }

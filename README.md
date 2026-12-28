@@ -85,4 +85,10 @@ starts on the maximum z side, looking at everything; drag to turn it and scroll
 to zoom. Choose a boid in the panel to follow it.
 
 The ships are the Cobra Mark III from [Oolite](https://oolite.space), used under
-the GPL. See [its credits](viewer/src/assets/oolite/README.md).
+the GPL. See [its credits](viewer/src/assets/oolite/README.md). Their engines
+glow with thrust, which the viewer works out from the change in velocity that
+gravity does not explain.
+
+## Licence
+
+GNU General Public License, version 3 or later. See [LICENSE](LICENSE).

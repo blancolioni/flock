@@ -81,6 +81,24 @@ test('up stays at right angles to the velocity and never jumps', () => {
   }
 });
 
+test('thrust is what gravity does not explain, except braking', () => {
+  // Frames are 2 s apart
+  const thrust = (from, to, obstacles = [], items = []) =>
+    parseRecording(file([
+      { boids: [boid(1, [10, 0, 0], from)], obstacles: items },
+      { boids: [boid(1, [10, 0, 0], to)], obstacles: items },
+    ], obstacles)).boids[0].thrusts[0];
+  assert.equal(thrust([0, 5, 0], [0, 5, 0]), 0);
+  assert.equal(thrust([0, 5, 0], [0, 9, 0]), 2);
+  assert.equal(thrust([0, 5, 0], [6, 5, 0]), 3);
+  assert.equal(thrust([0, 5, 0], [0, 1, 0]), 0);
+
+  const planet = [{ id: 1, radius: 1, mu: 100, atmosphere: null }];
+  const at = [{ id: 1, position: [0, 0, 0], velocity: [0, 0, 0] }];
+  assert.ok(thrust([0, 5, 0], [-2, 5, 0], planet, at) < 1e-6); // falling
+  assert.ok(Math.abs(thrust([0, 5, 0], [0, 5, 0], planet, at) - 1) < 1e-6); // hovering
+});
+
 test('a lost boid disappears and keeps its last state', () => {
   const r = parseRecording(file([
     { boids: [boid(1, [1, 0, 0], [3, 0, 0])] },
