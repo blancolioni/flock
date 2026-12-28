@@ -20,7 +20,10 @@ export class FlockScene {
     this.speed = 1;
     this.attached = null;
     this.chaseDistance = 4 * BOID_SIZE;
-    this.state = { position: [0, 0, 0], velocity: [0, 0, 0], up: [0, 1, 0], thrust: 0 };
+    this.state = {
+      position: [0, 0, 0], velocity: [0, 0, 0],
+      forward: [0, 0, 1], up: [0, 1, 0], thrust: 0,
+    };
     this.right = new THREE.Vector3();
     this.up = new THREE.Vector3();
     this.forward = new THREE.Vector3();
@@ -231,7 +234,7 @@ export class FlockScene {
   // Work out which way the boid in this.state points.
   findAxes() {
     this.up.fromArray(this.state.up);
-    this.forward.fromArray(this.state.velocity).normalize();
+    this.forward.fromArray(this.state.forward).normalize();
     this.right.crossVectors(this.up, this.forward);
     if (this.right.lengthSq() < 1e-6) {
       // Not moving, or turning on the spot

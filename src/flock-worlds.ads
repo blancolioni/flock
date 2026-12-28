@@ -2,6 +2,7 @@ with Flock.Boids;
 with Flock.Gravity;
 with Flock.Obstacles;
 with Flock.Routes;
+with Flock.Ships;
 with Flock.Vectors;
 
 private with Ada.Containers.Indefinite_Holders;
@@ -29,6 +30,12 @@ package Flock.Worlds is
      (World  : in out World_Type;
       Senses : Flock.Boids.Senses_Type);
    --  Give every boid now in the world the same senses
+
+   procedure Set_Ship
+     (World : in out World_Type;
+      Team  : Team_Id;
+      Ship  : Flock.Ships.Ship_Type);
+   --  Put every boid now in Team in a ship, with Classic flight
 
    procedure Set_Route
      (World : in out World_Type;
@@ -125,7 +132,8 @@ package Flock.Worlds is
    --  Advance the world: move the boids, then the obstacles, then look for
    --  collisions, then see which teams have reached their goals. Obstacles
    --  move at constant velocity. Forces has the thrust wanted by each boid,
-   --  in the same order as Boids.
+   --  in the same order as Boids. Gravity and air do not affect boids with
+   --  Classic flight.
 
 private
 

@@ -9,6 +9,7 @@ All quantities are in SI units.
     bin/flock-driver --cruise-speed=5
     bin/flock-driver --scenario=tour --teams=2
     bin/flock-driver --scenario=rock --field-of-view=200 --neighbours=5
+    bin/flock-driver --scenario=tour --teams=4 --flight=free
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=orbit
     bin/flock-driver --help
@@ -49,6 +50,28 @@ forces up as equals. To add a behaviour, implement
   its centre arrives.
 - Cruising: keep a steady speed, in any direction
 
+## Flight
+
+In `flock`, `tour` and `rock`, boids fly ships as in classic Elite. A ship always
+moves the way it points, and controls only its speed, roll and pitch. The total
+force from the behaviours is what the pilot aims for: it rolls until the way it
+wants to go is straight above or below, pitches towards it, and slows down if it
+is far off course. Gravity and air do not affect ships.
+
+Each team has the limits of its own ship, taken from Oolite. Speeds and
+accelerations are divided by 25, to suit the size of a flock:
+
+| Team | Ship | Top speed | Acceleration | Roll | Pitch |
+|---|---|---|---|---|---|
+| 1 | Cobra Mark III | 14 m/s | 6.4 m/s^2 | 2.0 rad/s | 1.0 rad/s |
+| 2 | Fer-de-Lance | 12 m/s | 7.2 m/s^2 | 3.6 rad/s | 1.0 rad/s |
+| 3 | Viper | 12.8 m/s | 6.4 m/s^2 | 2.8 rad/s | 1.8 rad/s |
+| 4 | Thargoid | 20 m/s | 10 m/s^2 | 2.0 rad/s | 1.0 rad/s |
+
+It takes half a second to reach the full roll or pitch rate. With `--flight=free`,
+boids push equally hard in any direction, at once. `planet` and `orbit` always
+work this way, because they need gravity.
+
 ## Senses
 
 A boid aligns and groups only with teammates that it can see, and only with the
@@ -78,13 +101,16 @@ One JSON document, with one frame per line:
        {"step", "time", "lost", "contacts",
         "obstacles": [{"id", "position", "velocity"}],
         "goals": [{"team", "position", "radius", "reached"}],
-        "boids": [{"id", "team", "position", "velocity"}]}
+        "boids": [{"id", "team", "position", "velocity",
+                   "forward", "up"}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
 parameter (G times mass) in m^3/s^2. `lost` and `contacts` are running totals.
 Lost boids no longer appear in `boids`. `goals` has the waypoint that each team
-with a route is heading for, and how many it has reached so far.
+with a route is heading for, and how many it has reached so far. `forward` and
+`up` are unit vectors that say which way a ship points. Boids that do not fly a
+ship do not have them.
 
 ## Viewer
 
@@ -102,8 +128,9 @@ Team 1 flies the Cobra Mark III, team 2 the Fer-de-Lance, team 3 the Viper and
 team 4 the Thargoid. Further teams start again with the Cobra. Each ship's edges
 are lit in its team's colour. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md).
-Engines glow with thrust, which the viewer works out from the change in velocity that
-gravity does not explain.
+Engines glow when a ship gains speed. For boids that do not fly a ship, they glow
+with thrust, which the viewer works out from the change in velocity that gravity
+does not explain.
 
 ## Licence
 

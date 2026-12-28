@@ -1,6 +1,7 @@
 with Ada.Containers.Vectors;
 with Ada.Numerics;
 
+with Flock.Ships;
 with Flock.Vectors;
 
 package Flock.Boids is
@@ -11,12 +12,16 @@ package Flock.Boids is
       record
          Field_Of_View : Positive_Real := Full_Circle;
          --  Angle of the cone that the boid can see, in radians, centred on
-         --  its direction of travel. This only limits which teammates it
+         --  its heading. This only limits which teammates it
          --  follows: it notices obstacles and boids close by all around.
          Max_Teammates : Positive      := Positive'Last;
          --  The boid aligns and groups with this many of its teammates: the
          --  nearest ones that it can see
       end record;
+
+   type Flight_Model is (Free, Classic);
+   --  Free boids push equally hard in any direction, at once. Classic ones
+   --  fly a ship as in classic Elite: see Flock.Ships.
 
    type Boid_Type is
       record
@@ -30,7 +35,24 @@ package Flock.Boids is
          Senses     : Senses_Type;
          Position   : Flock.Vectors.Vector_3;
          Velocity   : Flock.Vectors.Vector_3;
+         Flight     : Flight_Model      := Free;
+         Ship       : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+         Attitude   : Flock.Ships.Attitude_Type;
+         --  Ship and Attitude are only used for Classic flight
       end record;
+
+   function Heading (Boid : Boid_Type) return Flock.Vectors.Vector_3
+   is (case Boid.Flight is
+          when Free    => Boid.Velocity,
+          when Classic => Boid.Attitude.Forward);
+   --  The direction that Boid faces, of any length. Zero for a free boid
+   --  that is not moving.
+
+   procedure Board
+     (Boid : in out Boid_Type;
+      Ship : Flock.Ships.Ship_Type);
+   --  Switch Boid to Classic flight in Ship. It keeps its velocity, within
+   --  the limits of the ship.
 
    procedure Update
      (Boid      : in out Boid_Type;
@@ -40,6 +62,14 @@ package Flock.Boids is
    --  Advance Boid by Time_Step seconds using semi-implicit Euler.
    --  Force is the thrust the boid wants, and is limited to Max_Thrust.
    --  Gravity is the gravitational acceleration at the boid's position.
+
+   procedure Fly
+     (Boid      : in out Boid_Type;
+      Force     : Flock.Vectors.Vector_3;
+      Time_Step : Positive_Real)
+   with Pre => Boid.Flight = Classic;
+   --  Advance Boid by Time_Step seconds in its ship, coming as close to the
+   --  effect of Force as the ship can. Force is limited to Max_Thrust.
 
    procedure Apply_Drag
      (Boid         : in out Boid_Type;

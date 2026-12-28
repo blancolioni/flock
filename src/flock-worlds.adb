@@ -154,10 +154,11 @@ package body Flock.Worlds is
 
       Limit : constant Positive := Boid.Senses.Max_Teammates;
 
-      --  A boid that is not moving can see all around
-      Speed : constant Real := Norm (Boid.Velocity);
-      Edge  : constant Real :=
-                (if Speed = 0.0 then -1.0 else View_Cosine (Boid.Senses));
+      Heading : constant Vector_3 := Flock.Boids.Heading (Boid);
+      Length  : constant Real := Norm (Heading);
+      Edge    : constant Real :=
+                  (if Length = 0.0 then -1.0 else View_Cosine (Boid.Senses));
+      --  A free boid that is not moving can see all around
 
       procedure Look
         (Neighbour : Flock.Boids.Boid_Type;
@@ -177,8 +178,8 @@ package body Flock.Worlds is
       begin
          if Neighbour.Team /= Boid.Team
            or else (Edge > -1.0
-                    and then Dot (Offset, Boid.Velocity)
-                             < Edge * Distance * Speed)
+                    and then Dot (Offset, Heading)
+                             < Edge * Distance * Length)
          then
             return;
          elsif Limit = Positive'Last then
@@ -283,6 +284,23 @@ package body Flock.Worlds is
       end loop;
    end Set_Senses;
 
+   --------------
+   -- Set_Ship --
+   --------------
+
+   procedure Set_Ship
+     (World : in out World_Type;
+      Team  : Team_Id;
+      Ship  : Flock.Ships.Ship_Type)
+   is
+   begin
+      for Boid of World.Boids loop
+         if Boid.Team = Team then
+            Flock.Boids.Board (Boid, Ship);
+         end if;
+      end loop;
+   end Set_Ship;
+
    ----------
    -- Step --
    ----------
@@ -299,19 +317,28 @@ package body Flock.Worlds is
             Boid : Flock.Boids.Boid_Type renames World.Boids (I);
          begin
             Starts (I) := Boid.Position;
-            for Obstacle of World.Obstacles loop
-               Flock.Boids.Apply_Drag
-                 (Boid         => Boid,
-                  Air_Density  =>
-                    Flock.Obstacles.Air_Density (Obstacle, Boid.Position),
-                  Air_Velocity => Obstacle.Velocity,
-                  Time_Step    => Time_Step);
-            end loop;
-            Flock.Boids.Update
-              (Boid      => Boid,
-               Force     => Forces (I),
-               Gravity   => World.Gravity_At (Boid.Position),
-               Time_Step => Time_Step);
+            case Boid.Flight is
+               when Flock.Boids.Free =>
+                  for Obstacle of World.Obstacles loop
+                     Flock.Boids.Apply_Drag
+                       (Boid         => Boid,
+                        Air_Density  =>
+                          Flock.Obstacles.Air_Density
+                            (Obstacle, Boid.Position),
+                        Air_Velocity => Obstacle.Velocity,
+                        Time_Step    => Time_Step);
+                  end loop;
+                  Flock.Boids.Update
+                    (Boid      => Boid,
+                     Force     => Forces (I),
+                     Gravity   => World.Gravity_At (Boid.Position),
+                     Time_Step => Time_Step);
+               when Flock.Boids.Classic =>
+                  Flock.Boids.Fly
+                    (Boid      => Boid,
+                     Force     => Forces (I),
+                     Time_Step => Time_Step);
+            end case;
          end;
       end loop;
 

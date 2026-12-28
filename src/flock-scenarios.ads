@@ -18,6 +18,10 @@ package Flock.Scenarios is
    --  a goal. Without one, parts of a flock that lose sight of each other
    --  have nothing to bring them back together.
 
+   procedure Set_All_Ships (World : in out Flock.Worlds.World_Type);
+   --  Put each team in its own kind of ship. The scenarios below have free
+   --  boids to start with. This suits those without gravity.
+
    function Circular_Orbit return Flock.Worlds.World_Type;
    --  A single boid in a circular orbit around an asteroid at the origin.
    --  The orbital speed is about 6.7 m/s, and the period about 3.9 hours.

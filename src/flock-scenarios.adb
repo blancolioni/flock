@@ -10,6 +10,7 @@ with Flock.Behaviours.Gravity_Compensation;
 with Flock.Behaviours.Separation;
 with Flock.Gravity;
 with Flock.Routes;
+with Flock.Ships;
 with Flock.Vectors;
 
 package body Flock.Scenarios is
@@ -68,7 +69,8 @@ package body Flock.Scenarios is
                 Drag_Area  => 0.01,
                 Senses     => <>,
                 Position   => Centre + Offset,
-                Velocity   => Velocity + Extra));
+                Velocity   => Velocity + Extra,
+                others     => <>));
          end;
       end loop;
    end Add_Random_Boids;
@@ -364,6 +366,21 @@ package body Flock.Scenarios is
          World.Set_Senses (Natural_Senses);
       end return;
    end Rock_Encounter;
+
+   -------------------
+   -- Set_All_Ships --
+   -------------------
+
+   procedure Set_All_Ships (World : in out Flock.Worlds.World_Type) is
+      Last : Team_Id := 1;
+   begin
+      for Boid of World.Boids loop
+         Last := Team_Id'Max (@, Boid.Team);
+      end loop;
+      for Team in 1 .. Last loop
+         World.Set_Ship (Team, Flock.Ships.Team_Ship (Team));
+      end loop;
+   end Set_All_Ships;
 
    ---------------------
    -- Tour_Behaviours --

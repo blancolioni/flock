@@ -1,0 +1,209 @@
+with Ada.Numerics.Generic_Elementary_Functions;
+
+package body Flock.Ships is
+
+   use Flock.Vectors;
+
+   package Real_Functions is
+     new Ada.Numerics.Generic_Elementary_Functions (Real);
+
+   Response_Time : constant := 1.0;
+   --  The pilot aims for the velocity that the wanted acceleration would
+   --  give after this time. Longer looks further ahead, but reacts more
+   --  strongly to small changes of direction.
+
+   Small_Correction : constant := 0.05;
+   --  The pilot does not roll for a sideways acceleration below this, in
+   --  m/s^2, and rolls less eagerly up to twice this. Otherwise ships in a
+   --  settled flock would never stop rolling.
+
+   function Limit
+     (Value   : Real;
+      Maximum : Non_Negative_Real)
+      return Real
+   is (Real'Max (-Maximum, Real'Min (Value, Maximum)));
+
+   function Rate_To_Turn
+     (Angle        : Real;
+      Acceleration : Positive_Real;
+      Time_Step    : Positive_Real)
+      return Real;
+   --  The fastest rate from which a ship can still stop after turning
+   --  through Angle
+
+   ---------
+   -- Fly --
+   ---------
+
+   procedure Fly
+     (Ship      : Ship_Type;
+      Attitude  : in out Attitude_Type;
+      Speed     : in out Non_Negative_Real;
+      Controls  : Controls_Type;
+      Time_Step : Positive_Real)
+   is
+      function Approach
+        (From, To     : Real;
+         Acceleration : Positive_Real)
+         return Real
+      is (From + Limit (To - From, Acceleration * Time_Step));
+
+      procedure Turn
+        (From, To : in out Vector_3;
+         Angle    : Real);
+      --  Rotate two axes of the ship, taking From towards To
+
+      ----------
+      -- Turn --
+      ----------
+
+      procedure Turn
+        (From, To : in out Vector_3;
+         Angle    : Real)
+      is
+         Cos : constant Real := Real_Functions.Cos (Angle);
+         Sin : constant Real := Real_Functions.Sin (Angle);
+         Old : constant Vector_3 := From;
+      begin
+         From := Old * Cos + To * Sin;
+         To := To * Cos - Old * Sin;
+      end Turn;
+
+      Side : Vector_3 := Right (Attitude);
+   begin
+      Attitude.Roll_Rate :=
+        Approach
+          (Attitude.Roll_Rate,
+           Limit (Controls.Roll_Rate, Ship.Max_Roll_Rate),
+           Ship.Roll_Acceleration);
+      Attitude.Pitch_Rate :=
+        Approach
+          (Attitude.Pitch_Rate,
+           Limit (Controls.Pitch_Rate, Ship.Max_Pitch_Rate),
+           Ship.Pitch_Acceleration);
+      Speed :=
+        Approach
+          (Speed,
+           Real'Max (Ship.Min_Speed,
+                     Real'Min (Controls.Speed, Ship.Max_Speed)),
+           Ship.Acceleration);
+
+      Turn (Attitude.Up, Side, Attitude.Roll_Rate * Time_Step);
+      Turn (Attitude.Forward, Attitude.Up, Attitude.Pitch_Rate * Time_Step);
+
+      --  Keep rounding errors from building up
+      Attitude.Forward := Normalise (@);
+      Attitude.Up :=
+        Normalise
+          (Attitude.Up
+           - Attitude.Forward * Dot (Attitude.Up, Attitude.Forward));
+   end Fly;
+
+   -----------
+   -- Level --
+   -----------
+
+   function Level
+     (Direction : Flock.Vectors.Vector_3)
+      return Attitude_Type
+   is
+      Forward : constant Vector_3 :=
+                  (if Direction = Zero then (1.0, 0.0, 0.0)
+                   else Normalise (Direction));
+      Up      : constant Vector_3 :=
+                  (0.0, 1.0, 0.0) - Forward * Forward.Y;
+   begin
+      return
+        (Forward => Forward,
+         Up      =>
+           (if Norm (Up) > 1.0E-6 then Normalise (Up)
+            else Any_Perpendicular (Forward)),
+         others  => 0.0);
+   end Level;
+
+   ------------------
+   -- Rate_To_Turn --
+   ------------------
+
+   function Rate_To_Turn
+     (Angle        : Real;
+      Acceleration : Positive_Real;
+      Time_Step    : Positive_Real)
+      return Real
+   is
+      --  Slowing down from rate w by Change in each step takes the ship
+      --  through w ** 2 / (2 * Acceleration) + w * Time_Step / 2
+      Change : constant Real := Acceleration * Time_Step;
+      Rate   : constant Real :=
+                 Real_Functions.Sqrt
+                   ((Change / 2.0) ** 2 + 2.0 * Acceleration * abs Angle)
+                 - Change / 2.0;
+   begin
+      return (if Angle < 0.0 then -Rate else Rate);
+   end Rate_To_Turn;
+
+   -----------
+   -- Steer --
+   -----------
+
+   function Steer
+     (Ship         : Ship_Type;
+      Attitude     : Attitude_Type;
+      Speed        : Non_Negative_Real;
+      Acceleration : Flock.Vectors.Vector_3;
+      Time_Step    : Positive_Real)
+      return Controls_Type
+   is
+      Pi : constant := Ada.Numerics.Pi;
+
+      Response : constant Positive_Real :=
+                   Real'Max (Response_Time, Time_Step);
+
+      Target : constant Vector_3 :=
+                 Attitude.Forward * Speed + Acceleration * Response;
+
+      --  Target as the pilot sees it
+      Ahead  : constant Real := Dot (Target, Attitude.Forward);
+      Above  : constant Real := Dot (Target, Attitude.Up);
+      Beside : constant Real := Dot (Target, Right (Attitude));
+      Across : constant Real := Norm ((Above, Beside, 0.0));
+
+      Off_Course  : Real := 0.0;
+      Roll, Pitch : Real := 0.0;
+      --  Angles to turn through
+   begin
+      if Across > 0.0 then
+         Off_Course := Real_Functions.Arctan (Y => Across, X => Ahead);
+         Pitch := Off_Course * Above / Across;
+
+         --  Roll until Target is straight above or straight below,
+         --  whichever is nearer. If they are about as near, carry on
+         --  rolling the same way.
+         Roll := Real_Functions.Arctan (Y => Beside, X => Above);
+         if (if abs Above < 0.2 * Across and then Attitude.Roll_Rate /= 0.0
+             then Roll * Attitude.Roll_Rate < 0.0
+             else Above < 0.0)
+         then
+            Roll := @ - (if Roll > 0.0 then Pi else -Pi);
+         end if;
+         Roll := @
+           * Real'Max
+               (0.0,
+                Real'Min
+                  (1.0, Across / Response / Small_Correction - 1.0));
+      elsif Ahead < 0.0 then
+         Pitch := Pi;
+      end if;
+
+      return
+        (Speed      =>
+           Real'Max (0.0, Speed + (Ahead - Speed) * Time_Step / Response),
+         Roll_Rate  =>
+           Rate_To_Turn (Roll, Ship.Roll_Acceleration, Time_Step),
+         Pitch_Rate =>
+           Limit (Pitch / Response,
+                  abs Rate_To_Turn
+                        (Pitch, Ship.Pitch_Acceleration, Time_Step)));
+   end Steer;
+
+end Flock.Ships;

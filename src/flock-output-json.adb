@@ -18,11 +18,31 @@ package body Flock.Output.Json is
        & ", " & To_Json (Value.Y)
        & ", " & To_Json (Value.Z) & "]");
 
+   type Unit_Component is delta 0.000_01 digits 6;
+   --  Precise enough to draw a ship, and much shorter than a Real
+
+   function Direction_To_Json
+     (Value : Flock.Vectors.Vector_3)
+      return String
+   is ("[" & Trim (Unit_Component (Value.X)'Image)
+       & ", " & Trim (Unit_Component (Value.Y)'Image)
+       & ", " & Trim (Unit_Component (Value.Z)'Image) & "]");
+
+   function Attitude_To_Json
+     (Boid : Flock.Boids.Boid_Type)
+      return String
+   is (case Boid.Flight is
+          when Flock.Boids.Free    => "",
+          when Flock.Boids.Classic =>
+             ", ""forward"": " & Direction_To_Json (Boid.Attitude.Forward)
+             & ", ""up"": " & Direction_To_Json (Boid.Attitude.Up));
+
    function To_Json (Boid : Flock.Boids.Boid_Type) return String
    is ("{""id"": " & Trim (Boid.Id'Image)
        & ", ""team"": " & Trim (Boid.Team'Image)
        & ", ""position"": " & To_Json (Boid.Position)
-       & ", ""velocity"": " & To_Json (Boid.Velocity) & "}");
+       & ", ""velocity"": " & To_Json (Boid.Velocity)
+       & Attitude_To_Json (Boid) & "}");
 
    function To_Json (Obstacle : Flock.Obstacles.Obstacle_Type) return String
    is ("{""id"": " & Trim (Obstacle.Id'Image)

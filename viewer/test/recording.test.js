@@ -12,7 +12,7 @@ const file = (frames, obstacles = []) =>
     })),
   });
 const sample = (recording, index, time) => {
-  const out = { position: [], velocity: [], up: [] };
+  const out = { position: [], velocity: [], forward: [], up: [] };
   const present = sampleTrack(recording.boids[index], recording.times, time, out);
   return { present, position: out.position, velocity: out.velocity };
 };
@@ -97,6 +97,30 @@ test('thrust is what gravity does not explain, except braking', () => {
   const at = [{ id: 1, position: [0, 0, 0], velocity: [0, 0, 0] }];
   assert.ok(thrust([0, 5, 0], [-2, 5, 0], planet, at) < 1e-6); // falling
   assert.ok(Math.abs(thrust([0, 5, 0], [0, 5, 0], planet, at) - 1) < 1e-6); // hovering
+});
+
+test('ships use the attitude in the file, and only glow when gaining speed', () => {
+  const ship = (velocity, forward, up) => ({ ...boid(1, [0, 0, 0], velocity), forward, up });
+  const r = parseRecording(file([
+    { boids: [ship([0, 0, 0], [1, 0, 0], [0, 0, 1])] },
+    { boids: [ship([0, 6, 0], [0, 1, 0], [0, 0, 1])] },
+    { boids: [ship([6, 0, 0], [1, 0, 0], [0, 1, 0])] },
+  ]));
+  const at = (time) => {
+    const out = { position: [], velocity: [], forward: [], up: [] };
+    sampleTrack(r.boids[0], r.times, time, out);
+    return [out.forward, out.up, out.thrust];
+  };
+  assert.deepEqual(at(0), [[1, 0, 0], [0, 0, 1], 3]);
+  assert.deepEqual(at(1).slice(0, 2), [[0.5, 0.5, 0], [0, 0, 1]]);
+  assert.deepEqual(at(4), [[1, 0, 0], [0, 1, 0], 0]);
+});
+
+test('a boid without a ship faces the way it moves', () => {
+  const r = parseRecording(file([{ boids: [boid(1, [0, 0, 0], [0, 5, 0])] }]));
+  const out = { position: [], velocity: [], forward: [], up: [] };
+  sampleTrack(r.boids[0], r.times, 0, out);
+  assert.deepEqual(out.forward, [0, 5, 0]);
 });
 
 test('a lost boid disappears and keeps its last state', () => {

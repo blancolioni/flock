@@ -46,8 +46,10 @@ export function parseRecording(text) {
       ...track,
       name: `Boid ${track.id}`,
       team: teamOf.get(track.id),
-      ups: findUps(track),
-      thrusts: findThrusts(track, times, bodies),
+      ups: track.ups ?? findUps(track),
+      thrusts: track.forwards
+        ? findEngineThrusts(track, times)
+        : findThrusts(track, times, bodies),
     })),
     obstacles: bodies,
     lost: frames.map((frame) => frame.lost),
@@ -60,7 +62,8 @@ export function parseRecording(text) {
   return recording;
 }
 
-// One track per id: its state in every frame, NaN where it is absent.
+// One track per id: its state in every frame, NaN where it is absent. Boids that
+// fly ships also have the directions of their nose and of their top.
 function buildTracks(frames, key) {
   const tracks = new Map();
   frames.forEach((frame, index) => {
@@ -73,17 +76,25 @@ function buildTracks(frames, key) {
           last: index,
           states: new Float32Array(frames.length * STRIDE).fill(NaN),
         };
+        if (item.forward) {
+          track.forwards = new Float32Array(frames.length * 3);
+          track.ups = new Float32Array(frames.length * 3);
+        }
         tracks.set(item.id, track);
       }
       track.states.set(item.position, index * STRIDE);
       track.states.set(item.velocity, index * STRIDE + 3);
+      if (track.forwards) {
+        track.forwards.set(item.forward, index * 3);
+        track.ups.set(item.up, index * 3);
+      }
       track.last = index;
     }
   });
   return [...tracks.values()].sort((a, b) => a.id - b.id);
 }
 
-// Which way is up for a boid in each frame, at right angles to its velocity.
+// Which way is up for a boid without a ship in each frame, at right angles to its velocity.
 // Up is carried along from frame to frame while leaning towards +y, so that a
 // boid flying straight up or down does not suddenly roll over.
 function findUps({ states, first, last }) {
@@ -125,6 +136,20 @@ function findThrusts({ states, first, last }, times, bodies) {
     }
     const backwards = Math.min(along, 0);
     thrusts[frame] = Math.sqrt(Math.max(total - backwards * backwards, 0));
+  }
+  if (last > first) thrusts[last] = thrusts[last - 1];
+  return thrusts;
+}
+
+// The same for a ship. It turns without using its engines, and gravity does not
+// affect it, so only gaining speed counts.
+function findEngineThrusts({ states, first, last }, times) {
+  const thrusts = new Float32Array(times.length);
+  const speedAt = (frame) =>
+    Math.hypot(...states.subarray(frame * STRIDE + 3, frame * STRIDE + 6));
+  for (let frame = first; frame < last; frame++) {
+    const gain = speedAt(frame + 1) - speedAt(frame);
+    thrusts[frame] = Math.max(gain / (times[frame + 1] - times[frame]), 0);
   }
   if (last > first) thrusts[last] = thrusts[last - 1];
   return thrusts;
@@ -190,7 +215,8 @@ export function frameAt(times, time) {
 
 // Writes the position and velocity at the given time to `out`, and returns
 // whether the item exists then. A lost item keeps its last known state.
-// For boids, also writes the up direction and thrust.
+// For boids, also writes the thrust, and the forward and up directions, which
+// are only roughly unit vectors at right angles.
 // Between frames, a cubic curve matches position and velocity at both ends.
 export function sampleTrack(track, times, time, out) {
   const { states } = track;
@@ -206,7 +232,10 @@ export function sampleTrack(track, times, time, out) {
     for (let i = 0; i < 3; i++) {
       out.position[i] = states[a + i] + states[a + 3 + i] * elapsed;
       out.velocity[i] = states[a + 3 + i];
-      if (track.ups) out.up[i] = track.ups[frame * 3 + i];
+      if (track.ups) {
+        out.up[i] = track.ups[frame * 3 + i];
+        out.forward[i] = track.forwards?.[frame * 3 + i] ?? out.velocity[i];
+      }
     }
     if (track.thrusts) out.thrust = track.thrusts[frame];
     return present;
@@ -231,6 +260,11 @@ export function sampleTrack(track, times, time, out) {
     if (track.ups) {
       const u0 = track.ups[frame * 3 + i];
       out.up[i] = u0 + (track.ups[frame * 3 + 3 + i] - u0) * s;
+      out.forward[i] = out.velocity[i];
+      if (track.forwards) {
+        const f0 = track.forwards[frame * 3 + i];
+        out.forward[i] = f0 + (track.forwards[frame * 3 + 3 + i] - f0) * s;
+      }
     }
   }
   if (track.thrusts) {

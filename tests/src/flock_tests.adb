@@ -15,6 +15,7 @@ with Flock.Metrics;
 with Flock.Obstacles;
 with Flock.Routes;
 with Flock.Scenarios;
+with Flock.Ships;
 with Flock.Simulation;
 with Flock.Vectors;
 with Flock.Worlds;
@@ -69,6 +70,11 @@ procedure Flock_Tests is
    procedure Test_Rock_Encounter;
    procedure Test_Rock_Without_Priorities;
    procedure Test_Priorities;
+   procedure Test_Ships;
+   procedure Test_Ships_In_World;
+   procedure Test_Ship_Flock;
+   procedure Test_Ship_Rock;
+   procedure Test_Ship_Tour;
 
    Rock_Runs : constant := 6;
 
@@ -79,7 +85,8 @@ procedure Flock_Tests is
 
    function Fly_Past_Rock
      (Senses     : Flock.Boids.Senses_Type;
-      Prioritise : Boolean)
+      Prioritise : Boolean;
+      In_Ships   : Boolean := False)
       return Rock_Result;
    --  Totals over Rock_Runs runs. Splits counts the runs with separate groups
    --  behind the rock, and Rejoined those that end as one group.
@@ -120,7 +127,8 @@ procedure Flock_Tests is
 
    function Fly_Past_Rock
      (Senses     : Flock.Boids.Senses_Type;
-      Prioritise : Boolean)
+      Prioritise : Boolean;
+      In_Ships   : Boolean := False)
       return Rock_Result
    is
       Boid_Count : constant := 50;
@@ -136,6 +144,9 @@ procedure Flock_Tests is
                Split : Boolean := False;
             begin
                World.Set_Senses (Senses);
+               if In_Ships then
+                  Flock.Scenarios.Set_All_Ships (World);
+               end if;
                for Step in 1 .. 1_200 loop
                   Flock.Simulation.Step (World, Behaviours, 0.1);
                   if Step mod 10 = 0
@@ -998,6 +1009,313 @@ procedure Flock_Tests is
    -- Test_Simultaneous_Update --
    ------------------------------
 
+   ---------------------
+   -- Test_Ship_Flock --
+   ---------------------
+
+   procedure Test_Ship_Flock is
+      Behaviours : constant Flock.Behaviours.Behaviour_List :=
+                     Flock.Scenarios.Flocking_Behaviours;
+      World      : Flock.Worlds.World_Type :=
+                     Flock.Scenarios.Random_Flock (50, 1, 1);
+      Again      : Flock.Worlds.World_Type :=
+                     Flock.Scenarios.Random_Flock (50, 1, 1);
+      Roll       : Real := 0.0;
+   begin
+      Flock.Scenarios.Set_All_Ships (World);
+      Flock.Scenarios.Set_All_Ships (Again);
+      for Step in 1 .. 1_200 loop
+         Flock.Simulation.Step (World, Behaviours, 0.1);
+         Flock.Simulation.Step (Again, Behaviours, 0.1);
+         if Step > 1_000 then
+            for Boid of World.Boids loop
+               Roll := @ + abs Boid.Attitude.Roll_Rate / (200.0 * 50.0);
+            end loop;
+         end if;
+      end loop;
+      Ada.Text_IO.Put_Line ("     mean roll rate once settled:" & Roll'Image);
+      Check ("ships form a flock",
+             Flock.Metrics.Polarisation (World) > 0.95
+             and then Flock.Metrics.Group_Count (World, 20.0) = 1);
+      Check ("ships do not touch", World.Contact_Count = 0);
+      Check ("ships in a settled flock hardly roll", Roll < 0.3);
+      Check ("ships are repeatable", World.Boids = Again.Boids);
+   end Test_Ship_Flock;
+
+   --------------------
+   -- Test_Ship_Rock --
+   --------------------
+
+   procedure Test_Ship_Rock is
+      Result : constant Rock_Result :=
+                 Fly_Past_Rock
+                   (Flock.Scenarios.Natural_Senses,
+                    Prioritise => True,
+                    In_Ships   => True);
+   begin
+      Ada.Text_IO.Put_Line
+        ("     lost" & Result.Lost'Image
+         & ", split" & Result.Splits'Image
+         & ", rejoined" & Result.Rejoined'Image
+         & ", arrived" & Result.Arrived'Image);
+      Check ("no ships hit the rock", Result.Lost = 0);
+      Check ("ships join up again behind the rock",
+             Result.Rejoined = Rock_Runs);
+      Check ("ships reach their goal", Result.Arrived = Rock_Runs);
+   end Test_Ship_Rock;
+
+   --------------------
+   -- Test_Ship_Tour --
+   --------------------
+
+   procedure Test_Ship_Tour is
+      Behaviours : constant Flock.Behaviours.Behaviour_List :=
+                     Flock.Scenarios.Tour_Behaviours;
+      World      : Flock.Worlds.World_Type :=
+                     Flock.Scenarios.Grand_Tour (60, 4, 1);
+   begin
+      Flock.Scenarios.Set_All_Ships (World);
+      for Step in 1 .. 3_000 loop
+         Flock.Simulation.Step (World, Behaviours, 0.1);
+      end loop;
+      Check ("four kinds of ship all fly the tour",
+             (for all Team in Team_Id range 1 .. 4 =>
+                World.Reached_Count (Team)
+                  > Flock.Scenarios.Tour_Waypoint_Count));
+      Check ("no ships are lost on the tour", World.Lost_Count = 0);
+   end Test_Ship_Tour;
+
+   ----------------
+   -- Test_Ships --
+   ----------------
+
+   procedure Test_Ships is
+      use Flock.Ships;
+
+      Dt   : constant := 0.1;
+      Slow : constant Ship_Type := Cobra_Mark_III;
+
+      type Flight_Result is
+         record
+            Attitude    : Attitude_Type;
+            Speed       : Non_Negative_Real;
+            Time        : Real := 0.0;
+            Most_Roll   : Real := 0.0;
+            Overshoot   : Real := 0.0;
+            In_Limits   : Boolean := True;
+         end record;
+
+      function Turn_To
+        (Ship  : Ship_Type;
+         Goal  : Vector_3;
+         Speed : Real := 8.0)
+         return Flight_Result;
+      --  Start level at Speed along +X, and fly for 10 s asking for the
+      --  velocity Goal. Time is when the ship first gets within 0.5 m/s of
+      --  it, or 10 s. Overshoot is how far off it gets after that.
+      --  Most_Roll is the total angle rolled.
+
+      -------------
+      -- Turn_To --
+      -------------
+
+      function Turn_To
+        (Ship  : Ship_Type;
+         Goal  : Vector_3;
+         Speed : Real := 8.0)
+         return Flight_Result
+      is
+         Slack   : constant := 1.0E-9;
+         Arrived : Boolean := False;
+      begin
+         return R : Flight_Result :=
+           (Attitude => Level ((1.0, 0.0, 0.0)), Speed => Speed, others => <>)
+         do
+            for Step in 1 .. 100 loop
+               declare
+                  Before : constant Flight_Result := R;
+                  Wanted : constant Vector_3 :=
+                             (Goal - R.Attitude.Forward * R.Speed) / 0.5;
+                  Miss   : Real;
+               begin
+                  Fly (Ship, R.Attitude, R.Speed,
+                       Steer (Ship, R.Attitude, R.Speed,
+                              Clamp (Wanted, Ship.Acceleration), Dt),
+                       Dt);
+                  R.Most_Roll := @ + abs R.Attitude.Roll_Rate * Dt;
+                  R.In_Limits := @
+                    and then R.Speed in Ship.Min_Speed .. Ship.Max_Speed
+                    and then abs (R.Speed - Before.Speed)
+                             <= Ship.Acceleration * Dt + Slack
+                    and then abs R.Attitude.Roll_Rate <= Ship.Max_Roll_Rate
+                    and then abs R.Attitude.Pitch_Rate <= Ship.Max_Pitch_Rate
+                    and then abs (R.Attitude.Roll_Rate
+                                  - Before.Attitude.Roll_Rate)
+                             <= Ship.Roll_Acceleration * Dt + Slack
+                    and then abs (R.Attitude.Pitch_Rate
+                                  - Before.Attitude.Pitch_Rate)
+                             <= Ship.Pitch_Acceleration * Dt + Slack
+                    and then Close (Norm (R.Attitude.Forward), 1.0)
+                    and then Close (Norm (R.Attitude.Up), 1.0)
+                    and then Close
+                      (Dot (R.Attitude.Forward, R.Attitude.Up), 0.0);
+                  Miss := Norm (R.Attitude.Forward * R.Speed - Goal);
+                  if Arrived then
+                     R.Overshoot := Real'Max (@, Miss);
+                  elsif Miss < 0.5 then
+                     Arrived := True;
+                  else
+                     R.Time := @ + Dt;
+                  end if;
+               end;
+            end loop;
+         end return;
+      end Turn_To;
+
+      Goals : constant Vector_Array :=
+                [(12.0, 0.0, 0.0), (3.0, 0.0, 0.0), (0.0, 8.0, 0.0),
+                 (0.0, -8.0, 0.0), (0.0, 0.0, 8.0), (0.0, 0.0, -8.0),
+                 (-8.0, 0.0, 0.0), (-5.0, 1.0, -6.0), (6.0, -1.0, 5.0)];
+   begin
+      Check ("a Cobra has the limits of Oolite, scaled",
+             Close (Slow.Max_Speed, 14.0)
+             and then Close (Slow.Acceleration, 6.4)
+             and then Slow.Max_Roll_Rate = 2.0
+             and then Slow.Max_Pitch_Rate = 1.0);
+      Check ("teams get different ships",
+             Team_Ship (2) = Fer_De_Lance
+             and then Team_Ship (4) = Thargoid
+             and then Team_Ship (5) = Cobra_Mark_III);
+
+      Check ("right is on the right",
+             Close (Right (Level ((1.0, 0.0, 0.0))), (0.0, 0.0, 1.0)));
+      Check ("level flight, also straight up",
+             (for all G of Goals =>
+                Close (Level (G).Forward, Normalise (G))
+                and then Close (Norm (Level (G).Up), 1.0)
+                and then Close (Dot (Level (G).Up, G), 0.0)));
+
+      for Team in Team_Id range 1 .. 4 loop
+         declare
+            Worst     : Real := 0.0;
+            Overshoot : Real := 0.0;
+            In_Limits : Boolean := True;
+         begin
+            for G of Goals loop
+               declare
+                  R : constant Flight_Result := Turn_To (Team_Ship (Team), G);
+               begin
+                  Worst := Real'Max (@, R.Time);
+                  Overshoot := Real'Max (@, R.Overshoot);
+                  In_Limits := @ and then R.In_Limits;
+               end;
+            end loop;
+            Ada.Text_IO.Put_Line
+              ("     ship" & Team'Image & ": slowest turn" & Worst'Image
+               & " s, then up to" & Overshoot'Image & " m/s off");
+            Check ("ship" & Team'Image & " keeps to its limits", In_Limits);
+            Check ("ship" & Team'Image & " meets every goal", Worst < 6.0);
+            Check ("ship" & Team'Image & " stays there", Overshoot < 0.6);
+         end;
+      end loop;
+
+      Check ("no roll to climb, dive or change speed",
+             (for all G of Goals (1 .. 4) =>
+                Turn_To (Slow, G).Most_Roll < 1.0E-9));
+      Check ("a quarter roll to turn aside",
+             (for all G of Goals (5 .. 6) =>
+                Close (Turn_To (Slow, G).Most_Roll,
+                       Ada.Numerics.Pi / 2.0, 0.2)));
+      Check ("a ship can stop",
+             Turn_To (Slow, Zero).Speed < 0.01);
+      Check ("a ship with a minimum speed cannot stop",
+             Close (Turn_To ((Slow with delta Min_Speed => 2.0), Zero).Speed,
+                    2.0));
+      Check ("a ship at rest can turn round",
+             Turn_To (Slow, (-8.0, 0.0, 0.0), Speed => 0.0).Time < 6.0);
+
+      --  Small demands that the ship can meet are met exactly
+      declare
+         Attitude : Attitude_Type := Level ((1.0, 0.0, 0.0));
+         Speed    : Non_Negative_Real := 8.0;
+         Before   : Vector_3;
+         Wanted   : Vector_3;
+      begin
+         for Step in 1 .. 50 loop
+            Before := Attitude.Forward * Speed;
+            Wanted := Attitude.Forward * 0.2 + Attitude.Up;
+            Fly (Slow, Attitude, Speed,
+                 Steer (Slow, Attitude, Speed, Wanted, Dt), Dt);
+         end loop;
+         Check ("a gentle acceleration is met",
+                Close ((Attitude.Forward * Speed - Before) / Dt,
+                       Wanted, 0.1));
+      end;
+   end Test_Ships;
+
+   -------------------------
+   -- Test_Ships_In_World --
+   -------------------------
+
+   procedure Test_Ships_In_World is
+      Planet : constant Obstacle_Type :=
+                 (Id         => 1,
+                  Radius     => 10.0,
+                  Mu         => 1.0E4,
+                  Atmosphere => (Surface_Density => 2.0,
+                                 Scale_Height    => 10.0,
+                                 Height          => 50.0),
+                  others     => <>);
+      World  : Flock.Worlds.World_Type :=
+                 Flock.Worlds.Create
+                   (Flock.Gravity.Point_Mass_Gravity'(null record));
+      Seen   : Natural := 0;
+
+      procedure See
+        (Neighbour : Flock.Boids.Boid_Type;
+         Offset    : Vector_3;
+         Distance  : Non_Negative_Real);
+
+      ---------
+      -- See --
+      ---------
+
+      procedure See
+        (Neighbour : Flock.Boids.Boid_Type;
+         Offset    : Vector_3;
+         Distance  : Non_Negative_Real)
+      is
+         pragma Unreferenced (Offset, Distance);
+      begin
+         Seen := @ + Positive (Neighbour.Id);
+      end See;
+
+   begin
+      World.Add_Obstacle (Planet);
+      World.Add_Boid
+        ((New_Boid (1, (30.0, 0.0, 0.0), (0.0, 5.0, 0.0))
+          with delta Drag_Area => 1.0));
+      World.Add_Boid (New_Boid (2, (30.0, 90.0, 0.0), (0.0, 99.0, 0.0)));
+      World.Set_Ship (1, Flock.Ships.Cobra_Mark_III);
+      Check ("a boid that boards a ship keeps to its top speed",
+             Close (World.Boids.Element (2).Velocity, (0.0, 14.0, 0.0)));
+
+      World.Step ([1 => Zero, 2 => Zero], 1.0);
+      Check ("gravity and air do not affect ships",
+             Close (World.Boids.Element (1).Velocity, (0.0, 5.0, 0.0))
+             and then Close (World.Boids.Element (1).Position,
+                             (30.0, 5.0, 0.0)));
+
+      World := Empty_World;
+      World.Add_Boid (New_Boid (1, Zero));
+      World.Add_Boid (New_Boid (2, (5.0, 0.0, 0.0)));
+      World.Add_Boid (New_Boid (3, (-5.0, 0.0, 0.0)));
+      World.Set_Ship (1, Flock.Ships.Cobra_Mark_III);
+      World.Set_Senses ((Field_Of_View => 3.0, Max_Teammates => 7));
+      World.For_Each_Teammate (World.Boids.Element (1), 10.0, See'Access);
+      Check ("a ship at rest looks ahead, not behind", Seen = 2);
+   end Test_Ships_In_World;
+
    procedure Test_Simultaneous_Update is
       World      : Flock.Worlds.World_Type := Empty_World;
       Behaviours : constant Flock.Behaviours.Behaviour_List :=
@@ -1146,6 +1464,21 @@ begin
    end if;
    if Chosen ("priorities") then
       Test_Priorities;
+   end if;
+   if Chosen ("ships") then
+      Test_Ships;
+   end if;
+   if Chosen ("ships_in_world") then
+      Test_Ships_In_World;
+   end if;
+   if Chosen ("ship_flock") then
+      Test_Ship_Flock;
+   end if;
+   if Chosen ("ship_rock") then
+      Test_Ship_Rock;
+   end if;
+   if Chosen ("ship_tour") then
+      Test_Ship_Tour;
    end if;
 
    if Failures = 0 then
