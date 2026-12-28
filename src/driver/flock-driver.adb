@@ -30,6 +30,7 @@ procedure Flock.Driver is
    View        : aliased GNAT.Strings.String_Access;
    Neighbours  : aliased GNAT.Strings.String_Access;
    No_Avoid    : aliased Boolean := False;
+   No_Priority : aliased Boolean := False;
 
    procedure Load_Options;
 
@@ -168,6 +169,10 @@ procedure Flock.Driver is
          Long_Switch => "--neighbours=",
          Help        => "Teammates that each boid follows, or all",
          Argument    => "COUNT");
+      Define_Switch
+        (Config, No_Priority'Access,
+         Long_Switch => "--no-priorities",
+         Help        => "Do not put avoiding obstacles first");
       Getopt (Config);
    end Load_Options;
 
@@ -294,7 +299,9 @@ begin
                    Flock.Scenarios.Grand_Tour
                      (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
       begin
-         Run (World, Flock.Scenarios.Tour_Behaviours,
+         Run (World,
+              Flock.Scenarios.Tour_Behaviours
+                (Prioritise => not No_Priority),
               Default_Time_Step   => 0.1,
               Default_Step_Count  => 3_000,
               Default_Frame_Every => 10);
@@ -305,7 +312,9 @@ begin
                    Flock.Scenarios.Rock_Encounter
                      (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
       begin
-         Run (World, Flock.Scenarios.Tour_Behaviours,
+         Run (World,
+              Flock.Scenarios.Tour_Behaviours
+                (Prioritise => not No_Priority),
               Default_Time_Step   => 0.1,
               Default_Step_Count  => 1_200,
               Default_Frame_Every => 10);
@@ -318,7 +327,8 @@ begin
       begin
          Run (World,
               Flock.Scenarios.Planet_Behaviours
-                (Avoid_Obstacles => not No_Avoid),
+                (Avoid_Obstacles => not No_Avoid,
+                 Prioritise      => not No_Priority),
               Default_Time_Step   => 0.1,
               Default_Step_Count  => 1_800,
               Default_Frame_Every => 10);

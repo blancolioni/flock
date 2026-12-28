@@ -67,6 +67,22 @@ procedure Flock_Tests is
    procedure Test_Grand_Tour;
    procedure Test_Senses;
    procedure Test_Rock_Encounter;
+   procedure Test_Rock_Without_Priorities;
+   procedure Test_Priorities;
+
+   Rock_Runs : constant := 6;
+
+   type Rock_Result is
+      record
+         Lost, Splits, Rejoined, Arrived : Natural := 0;
+      end record;
+
+   function Fly_Past_Rock
+     (Senses     : Flock.Boids.Senses_Type;
+      Prioritise : Boolean)
+      return Rock_Result;
+   --  Totals over Rock_Runs runs. Splits counts the runs with separate groups
+   --  behind the rock, and Rejoined those that end as one group.
 
    function Empty_World return Flock.Worlds.World_Type
    is (Flock.Worlds.Create (Flock.Gravity.Uniform_Gravity'(Field => Zero)));
@@ -97,6 +113,48 @@ procedure Flock_Tests is
          Failures := @ + 1;
       end if;
    end Check;
+
+   -------------------
+   -- Fly_Past_Rock --
+   -------------------
+
+   function Fly_Past_Rock
+     (Senses     : Flock.Boids.Senses_Type;
+      Prioritise : Boolean)
+      return Rock_Result
+   is
+      Boid_Count : constant := 50;
+      Gap        : constant := 20.0;
+      Behaviours : constant Flock.Behaviours.Behaviour_List :=
+                     Flock.Scenarios.Tour_Behaviours (Prioritise);
+   begin
+      return Result : Rock_Result do
+         for Seed in 1 .. Rock_Runs loop
+            declare
+               World : Flock.Worlds.World_Type :=
+                         Flock.Scenarios.Rock_Encounter (Boid_Count, 1, Seed);
+               Split : Boolean := False;
+            begin
+               World.Set_Senses (Senses);
+               for Step in 1 .. 1_200 loop
+                  Flock.Simulation.Step (World, Behaviours, 0.1);
+                  if Step mod 10 = 0
+                    and then (for all Boid of World.Boids =>
+                                Boid.Position.X > Flock.Scenarios.Rock_Radius)
+                    and then Flock.Metrics.Group_Count (World, Gap) > 1
+                  then
+                     Split := True;
+                  end if;
+               end loop;
+               Result.Lost := @ + World.Lost_Count;
+               Result.Splits := @ + Boolean'Pos (Split);
+               Result.Rejoined := @
+                 + Boolean'Pos (Flock.Metrics.Group_Count (World, Gap) = 1);
+               Result.Arrived := @ + World.Reached_Count (1);
+            end;
+         end loop;
+      end return;
+   end Fly_Past_Rock;
 
    ---------------------
    -- Test_Atmosphere --
@@ -714,80 +772,103 @@ procedure Flock_Tests is
       end loop;
    end Test_Planet_Encounter;
 
+   ---------------------
+   -- Test_Priorities --
+   ---------------------
+
+   procedure Test_Priorities is
+      --  With this gravity, Upwards is a force of (0, 3, 0) for each unit of
+      --  weight. Forwards is (8, 0, 0).
+      Gravity  : constant Vector_3 := (0.0, -3.0, 0.0);
+      Upwards  : constant Flock.Behaviours.Gravity_Compensation
+                            .Gravity_Compensation_Behaviour := (null record);
+      Forwards : constant Flock.Behaviours.Cruising.Cruising_Behaviour :=
+                   (Speed => 9.0, Response_Time => 1.0);
+      Boid     : constant Flock.Boids.Boid_Type :=
+                   (New_Boid (1, Zero, (1.0, 0.0, 0.0))
+                    with delta Max_Thrust => 5.0);
+
+      function Total
+        (Up_First      : Real;
+         Up_Later      : Real;
+         Forward_Later : Real)
+         return Vector_3;
+      --  The total force, given the weight of each behaviour. Up_First has
+      --  priority over the others.
+
+      -----------
+      -- Total --
+      -----------
+
+      function Total
+        (Up_First      : Real;
+         Up_Later      : Real;
+         Forward_Later : Real)
+         return Vector_3
+      is
+         List : Flock.Behaviours.Behaviour_List;
+      begin
+         --  The order in the list should not matter
+         List.Append (Forwards, Forward_Later);
+         List.Append (Upwards, Up_First, Priority => 1);
+         List.Append (Upwards, Up_Later);
+         return List.Total_Force (Boid, Gravity, Empty_World);
+      end Total;
+
+   begin
+      Check ("everything fits",
+             Close (Total (1.0, 0.0, 0.125), (1.0, 3.0, 0.0)));
+      Check ("later behaviours share the thrust that is left",
+             Close (Total (1.0, 0.0, 1.0), (4.0, 3.0, 0.0)));
+      Check ("nothing is left",
+             Close (Total (2.0, 0.0, 1.0), (0.0, 5.0, 0.0)));
+      Check ("later behaviours cannot push against earlier ones",
+             Close (Total (1.0, -0.5, 0.125), (1.0, 3.0, 0.0)));
+      Check ("later behaviours can help earlier ones",
+             Close (Total (1.0, 0.5, 0.0), (0.0, 4.5, 0.0)));
+      Check ("an earlier behaviour that wants nothing changes nothing",
+             Close (Total (0.0, -1.0, 0.125), (1.0, -3.0, 0.0)));
+   end Test_Priorities;
+
    -------------------------
    -- Test_Rock_Encounter --
    -------------------------
 
    procedure Test_Rock_Encounter is
-      Boid_Count : constant := 50;
-      Seed_Count : constant := 6;
-      Gap        : constant := 20.0;
-      Behaviours : constant Flock.Behaviours.Behaviour_List :=
-                     Flock.Scenarios.Tour_Behaviours;
-      All_Seeing : constant Flock.Boids.Senses_Type := (others => <>);
-
-      type Result_Type is
-         record
-            Lost, Splits, Rejoined, Arrived : Natural := 0;
-         end record;
-
-      function Run (Senses : Flock.Boids.Senses_Type) return Result_Type;
-      --  Totals over all seeds. Splits counts the runs with separate groups
-      --  behind the rock, and Rejoined those that end as one group.
-
-      ---------
-      -- Run --
-      ---------
-
-      function Run (Senses : Flock.Boids.Senses_Type) return Result_Type is
-      begin
-         return Result : Result_Type do
-            for Seed in 1 .. Seed_Count loop
-               declare
-                  World : Flock.Worlds.World_Type :=
-                            Flock.Scenarios.Rock_Encounter
-                              (Boid_Count, 1, Seed);
-                  Split : Boolean := False;
-               begin
-                  World.Set_Senses (Senses);
-                  for Step in 1 .. 1_200 loop
-                     Flock.Simulation.Step (World, Behaviours, 0.1);
-                     if Step mod 10 = 0
-                       and then (for all Boid of World.Boids =>
-                         Boid.Position.X > Flock.Scenarios.Rock_Radius)
-                       and then Flock.Metrics.Group_Count (World, Gap) > 1
-                     then
-                        Split := True;
-                     end if;
-                  end loop;
-                  Result.Lost := @ + World.Lost_Count;
-                  Result.Splits := @ + Boolean'Pos (Split);
-                  Result.Rejoined := @
-                    + Boolean'Pos (Flock.Metrics.Group_Count (World, Gap) = 1);
-                  Result.Arrived := @ + World.Reached_Count (1);
-               end;
-            end loop;
-         end return;
-      end Run;
-
-      Natural_Result : constant Result_Type :=
-                         Run (Flock.Scenarios.Natural_Senses);
-      Other_Result   : constant Result_Type := Run (All_Seeing);
+      Result     : constant Rock_Result :=
+                     Fly_Past_Rock (Flock.Scenarios.Natural_Senses, True);
+      All_Seeing : constant Rock_Result :=
+                     Fly_Past_Rock ((others => <>), True);
    begin
       Ada.Text_IO.Put_Line
-        ("     lost" & Natural_Result.Lost'Image & " with natural senses,"
-         & Other_Result.Lost'Image & " all-seeing; split in"
-         & Natural_Result.Splits'Image & " of" & Integer'Image (Seed_Count)
+        ("     lost" & Result.Lost'Image & " with natural senses,"
+         & All_Seeing.Lost'Image & " all-seeing; split in"
+         & Result.Splits'Image & " of" & Integer'Image (Rock_Runs)
          & " runs");
-      Check ("natural senses save boids from a rock",
-             Natural_Result.Lost * 2 < Other_Result.Lost);
-      Check ("the flock splits around the rock",
-             Natural_Result.Splits > 0);
-      Check ("the flock joins up again",
-             Natural_Result.Rejoined = Seed_Count);
-      Check ("the flock still reaches its goal",
-             Natural_Result.Arrived = Seed_Count);
+      Check ("putting avoidance first saves every boid",
+             Result.Lost = 0 and then All_Seeing.Lost = 0);
+      Check ("the flock splits around the rock", Result.Splits > 0);
+      Check ("the flock joins up again", Result.Rejoined = Rock_Runs);
+      Check ("the flock still reaches its goal", Result.Arrived = Rock_Runs);
    end Test_Rock_Encounter;
+
+   ----------------------------------
+   -- Test_Rock_Without_Priorities --
+   ----------------------------------
+
+   procedure Test_Rock_Without_Priorities is
+      Result     : constant Rock_Result :=
+                     Fly_Past_Rock (Flock.Scenarios.Natural_Senses, False);
+      All_Seeing : constant Rock_Result :=
+                     Fly_Past_Rock ((others => <>), False);
+   begin
+      Ada.Text_IO.Put_Line
+        ("     lost" & Result.Lost'Image & " with natural senses,"
+         & All_Seeing.Lost'Image & " all-seeing");
+      Check ("without priorities, some boids hit the rock", Result.Lost > 0);
+      Check ("natural senses save boids from the rock",
+             Result.Lost * 2 < All_Seeing.Lost);
+   end Test_Rock_Without_Priorities;
 
    -----------------
    -- Test_Routes --
@@ -1059,6 +1140,12 @@ begin
    end if;
    if Chosen ("rock_encounter") then
       Test_Rock_Encounter;
+   end if;
+   if Chosen ("rock_without_priorities") then
+      Test_Rock_Without_Priorities;
+   end if;
+   if Chosen ("priorities") then
+      Test_Priorities;
    end if;
 
    if Failures = 0 then

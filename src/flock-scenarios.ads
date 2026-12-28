@@ -52,8 +52,11 @@ package Flock.Scenarios is
    --  different waypoint, as far as there are enough of them. Boids have
    --  Natural_Senses.
 
-   function Tour_Behaviours return Flock.Behaviours.Behaviour_List;
-   --  Flocking_Behaviours, following a route and avoiding obstacles
+   function Tour_Behaviours
+     (Prioritise : Boolean := True)
+      return Flock.Behaviours.Behaviour_List;
+   --  Flocking_Behaviours, following a route and avoiding obstacles.
+   --  Avoiding obstacles comes first if Prioritise is True.
 
    Rock_Radius : constant := 40.0;
 
@@ -82,9 +85,11 @@ package Flock.Scenarios is
    --  atmosphere. The planet is at the origin; the flock starts at -X.
 
    function Planet_Behaviours
-     (Avoid_Obstacles : Boolean)
+     (Avoid_Obstacles : Boolean;
+      Prioritise      : Boolean := True)
       return Flock.Behaviours.Behaviour_List;
    --  Flocking_Behaviours and gravity compensation, and obstacle avoidance
-   --  if Avoid_Obstacles is True
+   --  if Avoid_Obstacles is True. Avoiding obstacles comes first if
+   --  Prioritise is True.
 
 end Flock.Scenarios;

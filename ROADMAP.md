@@ -33,6 +33,7 @@ that measure whether the flock does what it should.
 - Milestone 1, goals (`tour`, `--cruise-speed`)
 - Milestone 2, more realistic perception (`rock`, `--field-of-view`,
   `--neighbours`)
+- Milestone 3, priorities (`--no-priorities` turns them off)
 
 ## Milestones
 
@@ -54,11 +55,17 @@ seven neighbours. What we found:
 - Separation has to work all around. When boids did not notice others close
   behind them, slow flocks lost their common direction.
 
-### 3. Priorities
+### 3. Priorities (done)
 
-Safety comes first when thrust is limited. At present all forces are added up
-and then cut to the maximum thrust, so cohesion can weaken avoidance just when
-it matters.
+Safety comes first. All forces used to be added up and then cut to the maximum
+thrust, so cohesion could weaken avoidance just when it mattered. Now avoidance
+gets the thrust it asks for, and other behaviours share what is left. What we
+found:
+
+- No boids are lost in `rock` any more, with natural or all-seeing senses.
+- Limited thrust was not the main problem. Reserving thrust for avoidance made
+  no difference while the flock could still push the other way. Leaving out the
+  part of later forces that opposes avoidance is what saves boids.
 
 ### 4. Thrusters
 

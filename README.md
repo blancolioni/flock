@@ -34,7 +34,9 @@ what is planned.
 ## Behaviours
 
 Each boid adds up the weighted forces from a list of behaviours, limited to
-its maximum thrust. To add a behaviour, implement
+its maximum thrust. Avoidance comes first: the other behaviours share the thrust
+that is left, and cannot push against it. Use `--no-priorities` to add all
+forces up as equals. To add a behaviour, implement
 `Flock.Behaviours.Behaviour_Interface` and append it to the list.
 
 - Separation: move away from nearby boids of any team

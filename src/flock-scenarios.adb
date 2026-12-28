@@ -201,7 +201,8 @@ package body Flock.Scenarios is
    -----------------------
 
    function Planet_Behaviours
-     (Avoid_Obstacles : Boolean)
+     (Avoid_Obstacles : Boolean;
+      Prioritise      : Boolean := True)
       return Flock.Behaviours.Behaviour_List
    is
    begin
@@ -214,7 +215,8 @@ package body Flock.Scenarios is
             List.Append
               (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
                  (Look_Ahead => 20.0, Clearance => 15.0),
-               Weight => 2.0);
+               Weight   => 2.0,
+               Priority => (if Prioritise then 1 else Positive'Last));
          end if;
       end return;
    end Planet_Behaviours;
@@ -367,7 +369,10 @@ package body Flock.Scenarios is
    -- Tour_Behaviours --
    ---------------------
 
-   function Tour_Behaviours return Flock.Behaviours.Behaviour_List is
+   function Tour_Behaviours
+     (Prioritise : Boolean := True)
+      return Flock.Behaviours.Behaviour_List
+   is
    begin
       return List : Flock.Behaviours.Behaviour_List := Flocking_Behaviours do
          List.Append
@@ -379,7 +384,8 @@ package body Flock.Scenarios is
          List.Append
            (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
               (Look_Ahead => 10.0, Clearance => 5.0),
-            Weight => 2.0);
+            Weight   => 2.0,
+            Priority => (if Prioritise then 1 else Positive'Last));
       end return;
    end Tour_Behaviours;
 

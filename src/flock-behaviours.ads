@@ -25,7 +25,9 @@ package Flock.Behaviours is
    procedure Append
      (List      : in out Behaviour_List;
       Behaviour : Behaviour_Interface'Class;
-      Weight    : Real);
+      Weight    : Real;
+      Priority  : Positive := Positive'Last);
+   --  Priority 1 comes first. By default, a behaviour comes last.
 
    function Total_Force
      (List    : Behaviour_List;
@@ -33,7 +35,10 @@ package Flock.Behaviours is
       Gravity : Flock.Vectors.Vector_3;
       World   : Flock.Worlds.World_Type'Class)
       return Flock.Vectors.Vector_3;
-   --  The weighted sum of the force from each behaviour in the list
+   --  The weighted sum of the force from each behaviour in the list. If there
+   --  are several priorities, the ones that come first get the thrust they
+   --  ask for, up to the boid's maximum. Later ones share what is left, and
+   --  cannot push against the earlier ones.
 
 private
 
@@ -44,6 +49,7 @@ private
       record
          Behaviour : Behaviour_Holders.Holder;
          Weight    : Real;
+         Priority  : Positive;
       end record;
 
    package Weighted_Behaviour_Vectors is
