@@ -19,6 +19,7 @@ with Flock.Obstacles;
 with Flock.Routes;
 with Flock.Scenarios;
 with Flock.Ships;
+with Flock.Ships.Newtonian;
 with Flock.Simulation;
 with Flock.Vectors;
 with Flock.Worlds;
@@ -75,6 +76,10 @@ procedure Flock_Tests is
    procedure Test_Priorities;
    procedure Test_Ships;
    procedure Test_Ships_In_World;
+   procedure Test_Newtonian;
+   procedure Test_Newtonian_Rock;
+   procedure Test_Newtonian_Tour;
+   procedure Test_Newtonian_Planet;
    procedure Test_Hunting;
    procedure Test_Alarm;
    procedure Test_Hunt;
@@ -92,6 +97,16 @@ procedure Flock_Tests is
    --  Total prey caught in Hunt_Runs runs, starting with 60. Checks that
    --  nothing else goes wrong.
 
+   function Character_For
+     (Team   : Team_Id;
+      Flight : Flock.Boids.Ship_Flight)
+      return Flock.Scenarios.Character_Type
+   is ((Flock.Scenarios.Team_Character (Team)
+        with delta Reaction_Time =>
+          (case Flight is
+              when Flock.Boids.Classic   => 0.0,
+              when Flock.Boids.Newtonian => Flock.Scenarios.Time_To_Turn)));
+
    Rock_Runs : constant := 6;
 
    type Rock_Result is
@@ -103,7 +118,8 @@ procedure Flock_Tests is
      (Senses     : Flock.Boids.Senses_Type;
       Prioritise : Boolean;
       Ships_Of   : Team_Id'Base := 0;
-      Runs       : Positive := Rock_Runs)
+      Runs       : Positive := Rock_Runs;
+      Flight     : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
       return Rock_Result;
    --  Totals over Runs runs. The boids fly like team Ships_Of, or are free
    --  boids if that is zero. Splits counts the runs with separate groups
@@ -188,7 +204,8 @@ procedure Flock_Tests is
      (Senses     : Flock.Boids.Senses_Type;
       Prioritise : Boolean;
       Ships_Of   : Team_Id'Base := 0;
-      Runs       : Positive := Rock_Runs)
+      Runs       : Positive := Rock_Runs;
+      Flight     : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
       return Rock_Result
    is
       Boid_Count : constant := 50;
@@ -197,7 +214,7 @@ procedure Flock_Tests is
                      Flock.Scenarios.Tour_Behaviours
                        (Prioritise,
                         (if Ships_Of = 0 then Flock.Scenarios.Plain
-                         else Flock.Scenarios.Team_Character (Ships_Of)));
+                         else Character_For (Ships_Of, Flight)));
    begin
       return Result : Rock_Result do
          for Seed in 1 .. Runs loop
@@ -208,8 +225,9 @@ procedure Flock_Tests is
             begin
                World.Set_Senses (Senses);
                if Ships_Of /= 0 then
-                  World.Set_Ship (1, Flock.Ships.Team_Ship (Ships_Of));
-                  World.Move_Apart (4.0);
+                  World.Set_Ship
+                    (1, Flock.Ships.Team_Ship (Ships_Of), Flight);
+                  World.Move_Apart (8.0);
                end if;
                for Step in 1 .. 1_200 loop
                   Flock.Simulation.Step (World, Behaviours, 0.1);
@@ -386,7 +404,7 @@ procedure Flock_Tests is
 
    procedure Test_Avoidance is
       Avoidance    : constant Flock.Behaviours.Avoidance.Avoidance_Behaviour
-        := (Look_Ahead => 10.0, Clearance => 1.0);
+        := (Look_Ahead => 10.0, Clearance => 1.0, others => <>);
       Compensation : constant Flock.Behaviours.Gravity_Compensation
                                 .Gravity_Compensation_Behaviour :=
                                   (null record);
@@ -439,6 +457,15 @@ procedure Flock_Tests is
       Check ("obstacles moving towards the boid are avoided",
              Close (Force ((-20.0, 3.0, 0.0), Zero, (-10.0, 0.0, 0.0)),
                     (0.0, 2.0, 0.0)));
+      --  1 s to react leaves 1 s to move 2 m
+      Check ("a boid that reacts slowly steers harder",
+             Close (Flock.Behaviours.Avoidance.Steer_Clear
+                      (Position      => (-20.0, 3.0, 0.0),
+                       Velocity      => (10.0, 0.0, 0.0),
+                       Safe_Distance => 5.0,
+                       Look_Ahead    => 1.0,
+                       Reaction_Time => 1.0),
+                    (0.0, 4.0, 0.0)));
       Check ("obstacles moving with the boid are ignored",
              Force ((-20.0, 0.0, 0.0), (10.0, 0.0, 0.0), (10.0, 0.0, 0.0))
              = Zero);
@@ -1020,6 +1047,218 @@ procedure Flock_Tests is
              Flock.Metrics.Group_Count (Empty_World, 1.0) = 0);
    end Test_Metrics;
 
+   --------------------
+   -- Test_Newtonian --
+   --------------------
+
+   procedure Test_Newtonian is
+      use Flock.Ships;
+
+      Dt    : constant := 0.1;
+      Cobra : constant Ship_Type := Cobra_Mark_III;
+
+      Goals : constant Vector_Array :=
+                [(12.0, 0.0, 0.0), (20.0, 0.0, 0.0), (3.0, 0.0, 0.0),
+                 (0.0, 0.0, 0.0), (0.0, 8.0, 0.0), (0.0, -8.0, 0.0),
+                 (0.0, 0.0, 8.0), (0.0, 0.0, -8.0), (-8.0, 0.0, 0.0),
+                 (-5.0, 1.0, -6.0), (6.0, -1.0, 5.0)];
+   begin
+      for Team in Team_Id range 1 .. 4 loop
+         declare
+            Ship      : constant Ship_Type := Team_Ship (Team);
+            Slowest   : Real := 0.0;
+            Worst     : Real := 0.0;
+            In_Limits : Boolean := True;
+            Forwards  : Boolean := True;
+            Rolled    : Boolean := False;
+         begin
+            for Goal of Goals loop
+               declare
+                  --  A pilot that wants the velocity Goal, for 15 s
+                  Attitude : Attitude_Type := Level ((1.0, 0.0, 0.0));
+                  Velocity : Vector_3 := (8.0, 0.0, 0.0);
+                  Before   : Attitude_Type;
+                  Push     : Vector_3;
+                  Thrust   : Real;
+                  Late     : Real := 0.0;
+               begin
+                  for Step in 1 .. 150 loop
+                     Before := Attitude;
+                     Newtonian.Fly
+                       (Ship, Attitude,
+                        Newtonian.Steer
+                          (Ship, Attitude,
+                           Clamp ((Goal - Velocity) / 0.5,
+                                  Ship.Acceleration), Dt),
+                        Thrust, Dt);
+                     Push := Attitude.Forward * Thrust;
+                     Velocity := @ + Push * Dt;
+                     Forwards := @
+                       and then Thrust in 0.0 .. Ship.Acceleration;
+                     Rolled := @ or else Attitude.Roll_Rate /= 0.0;
+                     In_Limits := @
+                       and then abs Attitude.Pitch_Rate
+                                <= Ship.Max_Pitch_Rate
+                       and then abs Attitude.Yaw_Rate <= Ship.Max_Yaw_Rate
+                       and then abs (Attitude.Pitch_Rate - Before.Pitch_Rate)
+                                <= Ship.Pitch_Acceleration * Dt + 1.0E-9
+                       and then abs (Attitude.Yaw_Rate - Before.Yaw_Rate)
+                                <= Ship.Yaw_Acceleration * Dt + 1.0E-9
+                       and then Close (Norm (Attitude.Up), 1.0)
+                       and then Close (Dot (Attitude.Up, Attitude.Forward),
+                                       0.0);
+                     if Norm (Velocity - Goal) > 0.5 then
+                        Late := Real (Step) * Dt;
+                     end if;
+                  end loop;
+                  Slowest := Real'Max (@, Late);
+                  Worst := Real'Max (@, Norm (Velocity - Goal));
+               end;
+            end loop;
+            Ada.Text_IO.Put_Line
+              ("     Newtonian ship" & Team'Image & ": slowest" & Slowest'Image
+               & " s, ends up to" & Worst'Image & " m/s off");
+            Check ("Newtonian ship" & Team'Image & " keeps to its limits",
+                   In_Limits and then Forwards and then not Rolled);
+            Check ("Newtonian ship" & Team'Image & " meets every goal",
+                   Slowest < 8.0 and then Worst < 0.5);
+         end;
+      end loop;
+
+      declare
+         Planet : constant Obstacle_Type :=
+                    (Id         => 1,
+                     Radius     => 100.0,
+                     Mu         => 1.0E4,
+                     Atmosphere => (Surface_Density => 2.0,
+                                    Scale_Height    => 10.0,
+                                    Height          => 50.0),
+                     others     => <>);
+         World  : Flock.Worlds.World_Type := Empty_World;
+         Boid   : Flock.Boids.Boid_Type;
+      begin
+         World.Add_Boid (New_Boid (1, Zero, (0.0, 20.0, 0.0)));
+         World.Set_Ship (1, Cobra, Flock.Boids.Newtonian);
+         for Step in 1 .. 50 loop
+            World.Step ([1 => Zero], Dt);
+         end loop;
+         Boid := World.Boids.First_Element;
+         Check ("a Newtonian ship coasts, at any speed",
+                Close (Boid.Velocity, (0.0, 20.0, 0.0))
+                and then Close (Boid.Position, (0.0, 100.0, 0.0), 1.0E-9)
+                and then Boid.Engine = 0.0);
+
+         for Step in 1 .. 20 loop
+            World.Step ([1 => (3.0, 0.0, 0.0)], Dt);
+         end loop;
+         Boid := World.Boids.First_Element;
+         Check ("it can fly sideways",
+                Boid.Attitude.Forward.X > 0.99
+                and then Boid.Velocity.Y > 19.0
+                and then Close (Boid.Engine, 3.0, 0.05));
+
+         World :=
+           Flock.Worlds.Create
+             (Flock.Gravity.Point_Mass_Gravity'(null record));
+         World.Add_Obstacle (Planet);
+         World.Add_Boid (New_Boid (1, (200.0, 0.0, 0.0)));
+         World.Add_Boid
+           ((New_Boid (2, (0.0, 110.0, 0.0), (9.0, 0.0, 0.0), Team => 2)
+             with delta Drag_Area => 1.0));
+         World.Set_Ship (1, Cobra, Flock.Boids.Newtonian);
+         World.Set_Ship (2, Cobra, Flock.Boids.Newtonian);
+         World.Step ([1 .. 2 => Zero], Dt);
+         Check ("gravity pulls Newtonian ships",
+                Close (World.Boids.Element (1).Velocity,
+                       (-0.025, 0.0, 0.0)));
+         Check ("air slows Newtonian ships",
+                World.Boids.Element (2).Velocity.X in 5.0 .. 8.9);
+      end;
+   end Test_Newtonian;
+
+   ---------------------------
+   -- Test_Newtonian_Planet --
+   ---------------------------
+
+   procedure Test_Newtonian_Planet is
+      World      : Flock.Worlds.World_Type :=
+                     Flock.Scenarios.Planet_Encounter (50, 1, 1);
+      Behaviours : constant Flock.Behaviours.Behaviour_List :=
+                     Flock.Scenarios.Planet_Behaviours
+                       (Avoid_Obstacles => True,
+                        Character       =>
+                          Character_For (1, Flock.Boids.Newtonian));
+      Past       : Natural := 0;
+   begin
+      Flock.Scenarios.Set_All_Ships (World, Flock.Boids.Newtonian);
+      for Step in 1 .. 1_800 loop
+         Flock.Simulation.Step (World, Behaviours, 0.1);
+      end loop;
+      for Boid of World.Boids loop
+         if Boid.Position.X > 0.0 then
+            Past := @ + 1;
+         end if;
+      end loop;
+      Ada.Text_IO.Put_Line
+        ("     lost" & World.Lost_Count'Image
+         & ", got past" & Past'Image);
+      Check ("Newtonian ships do not crash into the planet",
+             World.Lost_Count = 0);
+      Check ("Newtonian ships get past the planet", Past > 40);
+   end Test_Newtonian_Planet;
+
+   -------------------------
+   -- Test_Newtonian_Rock --
+   -------------------------
+
+   procedure Test_Newtonian_Rock is
+      Runs   : constant := 4;
+      Result : constant Rock_Result :=
+                 Fly_Past_Rock
+                   (Flock.Scenarios.Natural_Senses,
+                    Prioritise => True,
+                    Ships_Of   => 1,
+                    Runs       => Runs,
+                    Flight     => Flock.Boids.Newtonian);
+   begin
+      Check ("Newtonian ships pass the rock safely",
+             Result.Lost = 0 and then Result.Contacts = 0);
+      Check ("Newtonian ships join up again and arrive",
+             Result.Rejoined = Runs and then Result.Arrived = Runs);
+   end Test_Newtonian_Rock;
+
+   -------------------------
+   -- Test_Newtonian_Tour --
+   -------------------------
+
+   procedure Test_Newtonian_Tour is
+      Behaviours : Flock.Behaviours.Team_Behaviours;
+      World      : Flock.Worlds.World_Type :=
+                     Flock.Scenarios.Grand_Tour (60, 4, 1);
+      Most_Turn  : Real := 0.0;
+   begin
+      for Team in Team_Id range 1 .. 4 loop
+         Behaviours.Set_Team
+           (Team,
+            Flock.Scenarios.Tour_Behaviours
+              (Character => Character_For (Team, Flock.Boids.Newtonian)));
+      end loop;
+      Flock.Scenarios.Set_All_Ships (World, Flock.Boids.Newtonian);
+      for Step in 1 .. 3_000 loop
+         Flock.Simulation.Step (World, Behaviours, 0.1);
+         for Boid of World.Boids loop
+            Most_Turn :=
+              Real'Max (@, Norm (Normalise (Boid.Velocity)
+                                 - Boid.Attitude.Forward));
+         end loop;
+      end loop;
+      Check ("four kinds of Newtonian ship all fly the tour",
+             World.Lost_Count = 0
+             and then (for all Team in Team_Id range 1 .. 4 =>
+                         World.Reached_Count (Team) > 4));
+      Check ("they turn around to brake", Most_Turn > 1.9);
+   end Test_Newtonian_Tour;
+
    ---------------------------
    -- Test_Planet_Encounter --
    ---------------------------
@@ -1413,7 +1652,7 @@ procedure Flock_Tests is
         := (Radius => 10.0, Between_Hulls => True, others => <>);
       Passing    : constant Flock.Behaviours.Passing.Passing_Behaviour :=
                      (Look_Ahead => 4.0, Clearance => 1.0,
-                      Max_Range  => 50.0);
+                      Max_Range  => 50.0, others => <>);
 
       function Force
         (Behaviour : Flock.Behaviours.Behaviour_Interface'Class;
@@ -1928,6 +2167,18 @@ begin
    end if;
    if Chosen ("ships_in_world") then
       Test_Ships_In_World;
+   end if;
+   if Chosen ("newtonian") then
+      Test_Newtonian;
+   end if;
+   if Chosen ("newtonian_rock") then
+      Test_Newtonian_Rock;
+   end if;
+   if Chosen ("newtonian_tour") then
+      Test_Newtonian_Tour;
+   end if;
+   if Chosen ("newtonian_planet") then
+      Test_Newtonian_Planet;
    end if;
    if Chosen ("hunting") then
       Test_Hunting;

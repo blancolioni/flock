@@ -118,6 +118,18 @@ test('ships use the attitude in the file, and only glow when gaining speed', () 
   assert.deepEqual(at(4), [[1, 0, 0], [0, 1, 0], 0]);
 });
 
+test('a ship with Newtonian flight glows as its engine says', () => {
+  // Drifting along x while pointing along y
+  const ship = (engine) => ({
+    ...boid(1, [0, 0, 0], [5, 0, 0]), radius: 2.9, engine, forward: [0, 1, 0], up: [0, 0, 1],
+  });
+  const r = parseRecording(file([{ boids: [ship(0)] }, { boids: [ship(4)] }]));
+  const out = { position: [], velocity: [], forward: [], up: [] };
+  sampleTrack(r.boids[0], r.times, 1, out);
+  assert.equal(out.thrust, 2);
+  assert.deepEqual(out.forward, [0, 1, 0]);
+});
+
 test('reads catches and alarm, which are both optional', () => {
   const calm = boid(1, [0, 0, 0], [0, 0, 0]);
   const prey = boid(2, [0, 0, 0], [0, 0, 0]);

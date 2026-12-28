@@ -18,10 +18,12 @@ package Flock.Scenarios is
    --  a goal. Without one, parts of a flock that lose sight of each other
    --  have nothing to bring them back together.
 
-   procedure Set_All_Ships (World : in out Flock.Worlds.World_Type);
+   procedure Set_All_Ships
+     (World  : in out Flock.Worlds.World_Type;
+      Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic);
    --  Put each team in its own kind of ship, and move apart any that would
-   --  overlap. The scenarios below have free boids to start with. This suits
-   --  those without gravity.
+   --  overlap. The scenarios below have free boids to start with. Classic
+   --  flight suits those without gravity.
 
    type Character_Type is
       record
@@ -37,10 +39,16 @@ package Flock.Scenarios is
          --  Whether the size of boids matters, as it does for ships. If so,
          --  Gap is between their surfaces and not their centres, and they
          --  steer around others that they would hit.
+         Reaction_Time : Non_Negative_Real := 0.0;
+         --  How long before it can steer away from danger, in seconds
       end record;
    --  How a team flies
 
    Plain : constant Character_Type := (others => <>);
+
+   Time_To_Turn : constant := 2.0;
+   --  A good Reaction_Time for ships with Newtonian flight, which may have
+   --  to turn around first
 
    function Team_Character (Team : Team_Id) return Character_Type;
    --  A character that suits the ship that Team flies:
@@ -114,7 +122,9 @@ package Flock.Scenarios is
       return Flock.Behaviours.Behaviour_List;
    --  Tour_Behaviours, and fleeing from hunters
 
-   function Hunter_Behaviours return Flock.Behaviours.Behaviour_List;
+   function Hunter_Behaviours
+     (Reaction_Time : Non_Negative_Real := 0.0)
+      return Flock.Behaviours.Behaviour_List;
    --  Hunting alone, while avoiding obstacles and other boids
 
    Rock_Radius : constant := 40.0;
@@ -145,7 +155,8 @@ package Flock.Scenarios is
 
    function Planet_Behaviours
      (Avoid_Obstacles : Boolean;
-      Prioritise      : Boolean := True)
+      Prioritise      : Boolean        := True;
+      Character       : Character_Type := Plain)
       return Flock.Behaviours.Behaviour_List;
    --  Flocking_Behaviours and gravity compensation, and obstacle avoidance
    --  if Avoid_Obstacles is True. Avoiding obstacles comes first if

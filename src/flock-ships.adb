@@ -17,20 +17,6 @@ package body Flock.Ships is
    --  m/s^2, and rolls less eagerly up to twice this. Otherwise ships in a
    --  settled flock would never stop rolling.
 
-   function Limit
-     (Value   : Real;
-      Maximum : Non_Negative_Real)
-      return Real
-   is (Real'Max (-Maximum, Real'Min (Value, Maximum)));
-
-   function Rate_To_Turn
-     (Angle        : Real;
-      Acceleration : Positive_Real;
-      Time_Step    : Positive_Real)
-      return Real;
-   --  The fastest rate from which a ship can still stop after turning
-   --  through Angle
-
    ---------
    -- Fly --
    ---------
@@ -42,61 +28,18 @@ package body Flock.Ships is
       Controls  : Controls_Type;
       Time_Step : Positive_Real)
    is
-      function Approach
-        (From, To     : Real;
-         Acceleration : Positive_Real)
-         return Real
-      is (From + Limit (To - From, Acceleration * Time_Step));
-
-      procedure Turn
-        (From, To : in out Vector_3;
-         Angle    : Real);
-      --  Rotate two axes of the ship, taking From towards To
-
-      ----------
-      -- Turn --
-      ----------
-
-      procedure Turn
-        (From, To : in out Vector_3;
-         Angle    : Real)
-      is
-         Cos : constant Real := Real_Functions.Cos (Angle);
-         Sin : constant Real := Real_Functions.Sin (Angle);
-         Old : constant Vector_3 := From;
-      begin
-         From := Old * Cos + To * Sin;
-         To := To * Cos - Old * Sin;
-      end Turn;
-
-      Side : Vector_3 := Right (Attitude);
    begin
-      Attitude.Roll_Rate :=
-        Approach
-          (Attitude.Roll_Rate,
-           Limit (Controls.Roll_Rate, Ship.Max_Roll_Rate),
-           Ship.Roll_Acceleration);
-      Attitude.Pitch_Rate :=
-        Approach
-          (Attitude.Pitch_Rate,
-           Limit (Controls.Pitch_Rate, Ship.Max_Pitch_Rate),
-           Ship.Pitch_Acceleration);
       Speed :=
         Approach
           (Speed,
            Real'Max (Ship.Min_Speed,
                      Real'Min (Controls.Speed, Ship.Max_Speed)),
-           Ship.Acceleration);
-
-      Turn (Attitude.Up, Side, Attitude.Roll_Rate * Time_Step);
-      Turn (Attitude.Forward, Attitude.Up, Attitude.Pitch_Rate * Time_Step);
-
-      --  Keep rounding errors from building up
-      Attitude.Forward := Normalise (@);
-      Attitude.Up :=
-        Normalise
-          (Attitude.Up
-           - Attitude.Forward * Dot (Attitude.Up, Attitude.Forward));
+           Ship.Acceleration * Time_Step);
+      Turn (Ship, Attitude,
+            Roll_Rate  => Controls.Roll_Rate,
+            Pitch_Rate => Controls.Pitch_Rate,
+            Yaw_Rate   => 0.0,
+            Time_Step  => Time_Step);
    end Fly;
 
    -----------
@@ -205,5 +148,63 @@ package body Flock.Ships is
                   abs Rate_To_Turn
                         (Pitch, Ship.Pitch_Acceleration, Time_Step)));
    end Steer;
+
+   ----------
+   -- Turn --
+   ----------
+
+   procedure Turn
+     (Ship       : Ship_Type;
+      Attitude   : in out Attitude_Type;
+      Roll_Rate  : Real;
+      Pitch_Rate : Real;
+      Yaw_Rate   : Real;
+      Time_Step  : Positive_Real)
+   is
+      procedure Rotate
+        (From, To : in out Vector_3;
+         Angle    : Real);
+      --  Rotate two axes of the ship, taking From towards To
+
+      ------------
+      -- Rotate --
+      ------------
+
+      procedure Rotate
+        (From, To : in out Vector_3;
+         Angle    : Real)
+      is
+         Cos : constant Real := Real_Functions.Cos (Angle);
+         Sin : constant Real := Real_Functions.Sin (Angle);
+         Old : constant Vector_3 := From;
+      begin
+         From := Old * Cos + To * Sin;
+         To := To * Cos - Old * Sin;
+      end Rotate;
+
+      Side : Vector_3 := Right (Attitude);
+   begin
+      Attitude.Roll_Rate :=
+        Approach (@, Limit (Roll_Rate, Ship.Max_Roll_Rate),
+                  Ship.Roll_Acceleration * Time_Step);
+      Attitude.Pitch_Rate :=
+        Approach (@, Limit (Pitch_Rate, Ship.Max_Pitch_Rate),
+                  Ship.Pitch_Acceleration * Time_Step);
+      Attitude.Yaw_Rate :=
+        Approach (@, Limit (Yaw_Rate, Ship.Max_Yaw_Rate),
+                  Ship.Yaw_Acceleration * Time_Step);
+
+      Rotate (Attitude.Up, Side, Attitude.Roll_Rate * Time_Step);
+      Rotate (Attitude.Forward, Attitude.Up,
+              Attitude.Pitch_Rate * Time_Step);
+      Rotate (Attitude.Forward, Side, Attitude.Yaw_Rate * Time_Step);
+
+      --  Keep rounding errors from building up
+      Attitude.Forward := Normalise (@);
+      Attitude.Up :=
+        Normalise
+          (Attitude.Up
+           - Attitude.Forward * Dot (Attitude.Up, Attitude.Forward));
+   end Turn;
 
 end Flock.Ships;

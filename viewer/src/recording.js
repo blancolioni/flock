@@ -52,9 +52,10 @@ export function parseRecording(text) {
       team: teamOf.get(track.id),
       radius: radiusOf.get(track.id), // only ships have one
       ups: track.ups ?? findUps(track),
-      thrusts: track.forwards
-        ? findEngineThrusts(track, times)
-        : findThrusts(track, times, bodies),
+      thrusts: track.engines
+        ?? (track.forwards
+          ? findEngineThrusts(track, times)
+          : findThrusts(track, times, bodies)),
     })),
     obstacles: bodies,
     lost: frames.map((frame) => frame.lost),
@@ -94,6 +95,10 @@ function buildTracks(frames, key) {
       if (item.alarm) {
         track.alarms ??= new Float32Array(frames.length); // calm if not in the file
         track.alarms[index] = item.alarm;
+      }
+      if (item.engine !== undefined) {
+        track.engines ??= new Float32Array(frames.length); // Newtonian flight
+        track.engines[index] = item.engine;
       }
       if (track.forwards) {
         track.forwards.set(item.forward, index * 3);
@@ -152,7 +157,7 @@ function findThrusts({ states, first, last }, times, bodies) {
   return thrusts;
 }
 
-// The same for a ship. It turns without using its engines, and gravity does not
+// The same for a ship with classic flight. It turns without using its engines, and gravity does not
 // affect it, so only gaining speed counts.
 function findEngineThrusts({ states, first, last }, times) {
   const thrusts = new Float32Array(times.length);

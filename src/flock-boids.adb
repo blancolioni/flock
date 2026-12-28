@@ -1,5 +1,7 @@
 with Ada.Numerics.Generic_Elementary_Functions;
 
+with Flock.Ships.Newtonian;
+
 package body Flock.Boids is
 
    package Real_Functions is
@@ -29,20 +31,23 @@ package body Flock.Boids is
    -----------
 
    procedure Board
-     (Boid : in out Boid_Type;
-      Ship : Flock.Ships.Ship_Type)
+     (Boid   : in out Boid_Type;
+      Ship   : Flock.Ships.Ship_Type;
+      Flight : Ship_Flight := Classic)
    is
       use Flock.Vectors;
       Speed : constant Real :=
                 Real'Max (Ship.Min_Speed,
                           Real'Min (Norm (Boid.Velocity), Ship.Max_Speed));
    begin
-      Boid.Flight := Classic;
+      Boid.Flight := Flight;
       Boid.Ship := Ship;
       Boid.Radius := Ship.Radius;
       Boid.Max_Thrust := Boid.Mass * Ship.Acceleration;
       Boid.Attitude := Flock.Ships.Level (Boid.Velocity);
-      Boid.Velocity := Boid.Attitude.Forward * Speed;
+      if Flight = Classic then
+         Boid.Velocity := Boid.Attitude.Forward * Speed;
+      end if;
    end Board;
 
    -------------
@@ -90,6 +95,36 @@ package body Flock.Boids is
       Boid.Velocity := Boid.Attitude.Forward * Speed;
       Boid.Position := @ + Boid.Velocity * Time_Step;
    end Fly;
+
+   -------------------
+   -- Fly_Newtonian --
+   -------------------
+
+   procedure Fly_Newtonian
+     (Boid      : in out Boid_Type;
+      Force     : Flock.Vectors.Vector_3;
+      Gravity   : Flock.Vectors.Vector_3;
+      Time_Step : Positive_Real)
+   is
+      use Flock.Vectors;
+   begin
+      Flock.Ships.Newtonian.Fly
+        (Ship      => Boid.Ship,
+         Attitude  => Boid.Attitude,
+         Controls  =>
+           Flock.Ships.Newtonian.Steer
+             (Ship         => Boid.Ship,
+              Attitude     => Boid.Attitude,
+              Acceleration => Clamp (Force, Boid.Max_Thrust) / Boid.Mass,
+              Time_Step    => Time_Step),
+         Thrust    => Boid.Engine,
+         Time_Step => Time_Step);
+      Update
+        (Boid,
+         Force     => Boid.Attitude.Forward * (Boid.Engine * Boid.Mass),
+         Gravity   => Gravity,
+         Time_Step => Time_Step);
+   end Fly_Newtonian;
 
    ------------
    -- Update --

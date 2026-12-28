@@ -15,8 +15,8 @@ in December 2026, and the milestones are new.
   boids decide before any of them moves.
 - Each behaviour is a separate package that turns the state of the world into
   a force. A scenario chooses the behaviours of each team and their weights.
-- Gravity and drag act on free boids whatever they decide, and are not limited
-  by their thrust. They do not affect boids that fly ships.
+- Gravity and drag act on boids whatever they decide, and are not limited by
+  their thrust. They do not affect ships with classic flight.
 - Obstacles move at constant velocity. A boid that hits one is lost.
 - Alarm is part of the state of a boid, and changes after all boids have moved.
 - The simulator writes JSON. The viewer only reads that file, and does not
@@ -38,6 +38,7 @@ that measure whether the flock does what it should.
 - Milestone 4, classic flight (`--flight=free` turns it off)
 - Milestone 5, teams that differ (`--teams-alike` turns it off)
 - Milestone 6, predators and prey (`hunt`, `--hunters`, `--no-alarm`)
+- Milestone 7, Newtonian flight (`--flight=newtonian`)
 
 ## Milestones
 
@@ -116,24 +117,28 @@ warn others in turn, and pass on where the hunter is. What we found:
 - Alarm has to end, not just fade. Fleeing comes before goals, so a trace of
   alarm was enough to keep prey from ever going back to their route.
 
-### 7. Newtonian flight
+### 7. Newtonian flight (done)
 
 A second way to fly a ship, with real physics. The velocity does not depend on
-where the ship points, and nothing slows it down.
+where the ship points, and nothing slows it down. A strong main engine pushes
+forwards, and manoeuvring thrusters turn the ship on three axes. The pilot turns
+the nose to where it wants to go, by pitch and yaw together, and coasts when it
+wants very little. It does not need to roll. What we found:
 
-- A strong main engine pushes forwards, and manoeuvring thrusters turn the ship
-  on three axes: roll, pitch and yaw.
-- Given a goal, the pilot has to choose where to point as well as how hard to
-  push. It may have to turn around to brake.
-- Gravity and air matter again, so `planet` can use ships.
-- Avoidance will probably have to look further ahead, to allow for the time it
-  takes to turn around.
+- The behaviours did not have to change. Flocks still form, split around the rock
+  and fly the tour, only a little slower than with classic flight.
+- Ships have to allow for the time it takes to turn. Without that, ships of
+  different teams often touch where they meet.
+- As with classic flight, ships must ignore small corrections, or they never stop
+  turning. The limit is higher here, because every correction means pointing the
+  whole ship somewhere else.
+- At the planet, ships get past safely, but the flock comes out in a few groups.
 
 ### 8. Limited fuel
 
 Thrust uses up fuel, so boids have to coast, use gravity, or slow down in an
-atmosphere. This works best after milestone 7, when each thruster can use fuel
-at its own rate.
+atmosphere. With Newtonian flight, the main engine and the thrusters can use
+fuel at their own rates.
 
 ## Also worth doing
 

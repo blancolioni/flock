@@ -26,7 +26,8 @@ package body Flock.Behaviours.Avoidance is
                 Velocity      => Boid.Velocity - Obstacle.Velocity,
                 Safe_Distance =>
                   Obstacle.Radius + Boid.Radius + Behaviour.Clearance,
-                Look_Ahead    => Behaviour.Look_Ahead);
+                Look_Ahead    => Behaviour.Look_Ahead,
+                Reaction_Time => Behaviour.Reaction_Time);
       end loop;
       return Total * Boid.Mass;
    end Force;
@@ -39,7 +40,8 @@ package body Flock.Behaviours.Avoidance is
      (Position      : Flock.Vectors.Vector_3;
       Velocity      : Flock.Vectors.Vector_3;
       Safe_Distance : Positive_Real;
-      Look_Ahead    : Positive_Real)
+      Look_Ahead    : Positive_Real;
+      Reaction_Time : Non_Negative_Real := 0.0)
       return Flock.Vectors.Vector_3
    is
       Speed_2 : constant Real := Dot (Velocity, Velocity);
@@ -57,7 +59,8 @@ package body Flock.Behaviours.Avoidance is
                 elsif Speed_2 > 0.0 then Any_Perpendicular (Velocity)
                 else (1.0, 0.0, 0.0));
    begin
-      if Norm (Position + Velocity * Real'Min (Time, Look_Ahead))
+      if Norm (Position
+               + Velocity * Real'Min (Time, Look_Ahead + Reaction_Time))
         >= Safe_Distance
       then
          return Zero;
@@ -69,7 +72,7 @@ package body Flock.Behaviours.Avoidance is
       --  Constant acceleration a moves the boid by a * t ** 2 / 2
       return Away
         * (2.0 * (Safe_Distance - Miss)
-           / Real'Max (Time, Minimum_Time) ** 2);
+           / Real'Max (Time - Reaction_Time, Minimum_Time) ** 2);
    end Steer_Clear;
 
 end Flock.Behaviours.Avoidance;

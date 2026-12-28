@@ -2,10 +2,12 @@ package Flock.Behaviours.Passing is
 
    type Passing_Behaviour is new Behaviour_Interface with
       record
-         Look_Ahead : Positive_Real;
-         Clearance  : Non_Negative_Real;
-         Max_Range  : Positive_Real;
+         Look_Ahead    : Positive_Real;
+         Clearance     : Non_Negative_Real;
+         Max_Range     : Positive_Real;
          --  Boids further away than this are ignored
+         Reaction_Time : Non_Negative_Real := 0.0;
+         --  See Flock.Behaviours.Avoidance.Steer_Clear
       end record;
    --  Steer around other boids, of any team, that the boid would pass within
    --  Clearance metres of in the next Look_Ahead seconds, if both kept their

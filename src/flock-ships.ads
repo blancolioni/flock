@@ -2,9 +2,10 @@ with Flock.Vectors;
 
 package Flock.Ships is
 
-   --  Ships that fly as in classic Elite. A ship always moves the way it
-   --  points. The pilot controls its speed, roll and pitch; there is no yaw.
-   --  Gravity and air have no effect.
+   --  Ships, and how to fly them as in classic Elite. There, a ship always
+   --  moves the way it points. The pilot controls its speed, roll and pitch;
+   --  there is no yaw. Gravity and air have no effect. For flight with real
+   --  physics, see Flock.Ships.Newtonian.
 
    Scale : constant := 25.0;
    --  Sizes, speeds and accelerations are those of Oolite divided by this,
@@ -23,6 +24,9 @@ package Flock.Ships is
          Max_Pitch_Rate     : Positive_Real;
          Roll_Acceleration  : Positive_Real;
          Pitch_Acceleration : Positive_Real;
+         Max_Yaw_Rate       : Positive_Real;
+         Yaw_Acceleration   : Positive_Real;
+         --  Only for Newtonian flight, which ignores the limits on speed
       end record;
    --  The limits of a ship, in metres, radians and seconds. It can roll and
    --  pitch equally well both ways, and slow down as hard as it speeds up.
@@ -33,9 +37,10 @@ package Flock.Ships is
          Up         : Flock.Vectors.Vector_3 := (0.0, 1.0, 0.0);
          Roll_Rate  : Real                   := 0.0;
          Pitch_Rate : Real                   := 0.0;
+         Yaw_Rate   : Real                   := 0.0;
       end record;
    --  Forward and Up are unit vectors at right angles to each other. A
-   --  positive roll is to the right, and a positive pitch is nose up.
+   --  positive roll or yaw is to the right, and a positive pitch is nose up.
 
    type Controls_Type is
       record
@@ -95,12 +100,45 @@ private
        Max_Roll_Rate      => Roll,
        Max_Pitch_Rate     => Pitch,
        Roll_Acceleration  => 2.0 * Roll,
-       Pitch_Acceleration => 2.0 * Pitch);
+       Pitch_Acceleration => 2.0 * Pitch,
+       Max_Yaw_Rate       => Pitch,
+       Yaw_Acceleration   => 2.0 * Pitch);
    --  Reach is the distance from the centre of Oolite's model to its furthest
    --  point. The other arguments are max_flight_speed, thrust,
    --  max_flight_roll and max_flight_pitch from Oolite's shipdata.plist. As
    --  in Oolite, acceleration is five times thrust, and the player's ship
    --  takes half a second to reach its full turn rate.
+   --  None of these ships has its own limit for yaw, and Oolite then uses
+   --  the one for pitch.
+
+   function Limit
+     (Value   : Real;
+      Maximum : Non_Negative_Real)
+      return Real
+   is (Real'Max (-Maximum, Real'Min (Value, Maximum)));
+
+   function Approach
+     (From, To : Real;
+      Change   : Non_Negative_Real)
+      return Real
+   is (From + Limit (To - From, Change));
+
+   function Rate_To_Turn
+     (Angle        : Real;
+      Acceleration : Positive_Real;
+      Time_Step    : Positive_Real)
+      return Real;
+   --  The fastest rate from which a ship can still stop after turning
+   --  through Angle
+
+   procedure Turn
+     (Ship       : Ship_Type;
+      Attitude   : in out Attitude_Type;
+      Roll_Rate  : Real;
+      Pitch_Rate : Real;
+      Yaw_Rate   : Real;
+      Time_Step  : Positive_Real);
+   --  Turn for one step, changing towards these rates as fast as Ship can
 
    Cobra_Mark_III : constant Ship_Type :=
                       From_Oolite (72.70, 350.0, 32.0, 2.0, 1.0);

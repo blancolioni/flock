@@ -40,7 +40,8 @@ package body Flock.Behaviours.Passing is
                 Velocity      => Boid.Velocity - Neighbour.Velocity,
                 Safe_Distance =>
                   Boid.Radius + Neighbour.Radius + Behaviour.Clearance,
-                Look_Ahead    => Behaviour.Look_Ahead);
+                Look_Ahead    => Behaviour.Look_Ahead,
+                Reaction_Time => Behaviour.Reaction_Time);
       end Add;
 
    begin

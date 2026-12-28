@@ -34,10 +34,11 @@ package Flock.Worlds is
    --  Give every boid now in the world the same senses
 
    procedure Set_Ship
-     (World : in out World_Type;
-      Team  : Team_Id;
-      Ship  : Flock.Ships.Ship_Type);
-   --  Put every boid now in Team in a ship, with Classic flight
+     (World  : in out World_Type;
+      Team   : Team_Id;
+      Ship   : Flock.Ships.Ship_Type;
+      Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic);
+   --  Put every boid now in Team in a ship
 
    type Hunter_Type is
       record

@@ -13,6 +13,7 @@ All quantities are in SI units.
     bin/flock-driver --scenario=tour --teams=4 --flight=free
     bin/flock-driver --scenario=hunt --boids=60 --hunters=3
     bin/flock-driver --scenario=planet
+    bin/flock-driver --scenario=planet --flight=newtonian
     bin/flock-driver --scenario=orbit
     bin/flock-driver --help
 
@@ -65,7 +66,7 @@ In `flock`, `tour`, `rock` and `hunt`, boids fly ships as in classic Elite. A sh
 moves the way it points, and controls only its speed, roll and pitch. The total
 force from the behaviours is what the pilot aims for: it rolls until the way it
 wants to go is straight above or below, pitches towards it, and slows down if it
-is far off course. Gravity and air do not affect ships.
+is far off course. Gravity and air do not affect these ships.
 
 Each team has the limits of its own ship, taken from Oolite. Sizes, speeds and
 accelerations are divided by 25, to suit the size of a flock:
@@ -78,8 +79,15 @@ accelerations are divided by 25, to suit the size of a flock:
 | 4 | Thargoid | 6.7 m | 20 m/s | 10 m/s^2 | 2.0 rad/s | 1.0 rad/s |
 
 It takes half a second to reach the full roll or pitch rate. With `--flight=free`,
-boids push equally hard in any direction, at once. `planet` and `orbit` always
-work this way, because they need gravity.
+boids push equally hard in any direction, at once. `planet` and `orbit` work this
+way unless you choose otherwise, because classic flight ignores gravity.
+
+With `--flight=newtonian`, ships have real physics. The main engine only pushes
+forwards, and thrusters turn the ship by roll, pitch and yaw. The velocity does
+not depend on where the ship points, so a ship has to turn around to brake. There
+is no top speed, and gravity and air matter. The pilot points the ship where it
+wants to go and fires the engine, and coasts when it wants less than 0.3 m/s^2.
+Yaw has the same limits as pitch.
 
 ## Teams
 
@@ -137,7 +145,7 @@ One JSON document, with one frame per line:
         "obstacles": [{"id", "position", "velocity"}],
         "goals": [{"team", "position", "radius", "reached"}],
         "boids": [{"id", "team", "position", "velocity",
-                   "radius", "forward", "up", "alarm"}]}
+                   "radius", "engine", "forward", "up", "alarm"}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
@@ -146,6 +154,7 @@ Lost boids no longer appear in `boids`. `goals` has the waypoint that each team
 with a route is heading for, and how many it has reached so far. `forward` and
 `up` are unit vectors that say which way a ship points, and `radius` is that of
 the sphere that just holds it. Boids that do not fly a ship do not have them.
+`engine` is the acceleration from the main engine, for Newtonian flight only.
 `caught` lists the ids of the prey caught so far, if there are hunters. `alarm`
 is from 0 to 1, and is left out for calm boids.
 
@@ -167,7 +176,7 @@ at their real size, except that distant ones are enlarged so that you can see
 them. Each ship's edges are lit in its team's colour, which
 turns to red when it is alarmed. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md).
-Engines glow when a ship gains speed. For boids that do not fly a ship, they glow
+Engines glow when a ship gains speed or, with Newtonian flight, when they fire. For boids that do not fly a ship, they glow
 with thrust, which the viewer works out from the change in velocity that gravity
 does not explain.
 

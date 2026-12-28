@@ -432,14 +432,15 @@ package body Flock.Worlds is
    --------------
 
    procedure Set_Ship
-     (World : in out World_Type;
-      Team  : Team_Id;
-      Ship  : Flock.Ships.Ship_Type)
+     (World  : in out World_Type;
+      Team   : Team_Id;
+      Ship   : Flock.Ships.Ship_Type;
+      Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
    is
    begin
       for Boid of World.Boids loop
          if Boid.Team = Team then
-            Flock.Boids.Board (Boid, Ship);
+            Flock.Boids.Board (Boid, Ship, Flight);
             World.Largest := Real'Max (@, Boid.Radius);
          end if;
       end loop;
@@ -454,6 +455,7 @@ package body Flock.Worlds is
       Forces    : Flock.Vectors.Vector_Array;
       Time_Step : Positive_Real)
    is
+      use type Flock.Boids.Flight_Model;
       Starts : Flock.Vectors.Vector_Array (Forces'Range);
    begin
       for I in Forces'Range loop
@@ -461,17 +463,20 @@ package body Flock.Worlds is
             Boid : Flock.Boids.Boid_Type renames World.Boids (I);
          begin
             Starts (I) := Boid.Position;
+            if Boid.Flight /= Flock.Boids.Classic then
+               for Obstacle of World.Obstacles loop
+                  Flock.Boids.Apply_Drag
+                    (Boid         => Boid,
+                     Air_Density  =>
+                       Flock.Obstacles.Air_Density
+                         (Obstacle, Boid.Position),
+                     Air_Velocity => Obstacle.Velocity,
+                     Time_Step    => Time_Step);
+               end loop;
+            end if;
+
             case Boid.Flight is
                when Flock.Boids.Free =>
-                  for Obstacle of World.Obstacles loop
-                     Flock.Boids.Apply_Drag
-                       (Boid         => Boid,
-                        Air_Density  =>
-                          Flock.Obstacles.Air_Density
-                            (Obstacle, Boid.Position),
-                        Air_Velocity => Obstacle.Velocity,
-                        Time_Step    => Time_Step);
-                  end loop;
                   Flock.Boids.Update
                     (Boid      => Boid,
                      Force     => Forces (I),
@@ -481,6 +486,12 @@ package body Flock.Worlds is
                   Flock.Boids.Fly
                     (Boid      => Boid,
                      Force     => Forces (I),
+                     Time_Step => Time_Step);
+               when Flock.Boids.Newtonian =>
+                  Flock.Boids.Fly_Newtonian
+                    (Boid      => Boid,
+                     Force     => Forces (I),
+                     Gravity   => World.Gravity_At (Boid.Position),
                      Time_Step => Time_Step);
             end case;
          end;

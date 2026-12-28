@@ -192,7 +192,10 @@ package body Flock.Scenarios is
          if Character.Real_Size then
             List.Append
               (Flock.Behaviours.Passing.Passing_Behaviour'
-                 (Look_Ahead => 4.0, Clearance => 2.0, Max_Range => 100.0),
+                 (Look_Ahead    => 4.0,
+                  Clearance     => 2.0,
+                  Max_Range     => 100.0,
+                  Reaction_Time => Character.Reaction_Time),
                Weight   => 1.0,
                Priority => 2);
          end if;
@@ -303,17 +306,25 @@ package body Flock.Scenarios is
    -- Hunter_Behaviours --
    -----------------------
 
-   function Hunter_Behaviours return Flock.Behaviours.Behaviour_List is
+   function Hunter_Behaviours
+     (Reaction_Time : Non_Negative_Real := 0.0)
+      return Flock.Behaviours.Behaviour_List
+   is
    begin
       return List : Flock.Behaviours.Behaviour_List do
          List.Append
            (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
-              (Look_Ahead => 10.0, Clearance => 5.0),
+              (Look_Ahead    => 10.0,
+               Clearance     => 5.0,
+               Reaction_Time => Reaction_Time),
             Weight   => 2.0,
             Priority => 1);
          List.Append
            (Flock.Behaviours.Passing.Passing_Behaviour'
-              (Look_Ahead => 4.0, Clearance => 2.0, Max_Range => 100.0),
+              (Look_Ahead    => 4.0,
+               Clearance     => 2.0,
+               Max_Range     => 100.0,
+               Reaction_Time => Reaction_Time),
             Weight   => 1.0,
             Priority => 2);
          List.Append
@@ -338,11 +349,14 @@ package body Flock.Scenarios is
 
    function Planet_Behaviours
      (Avoid_Obstacles : Boolean;
-      Prioritise      : Boolean := True)
+      Prioritise      : Boolean        := True;
+      Character       : Character_Type := Plain)
       return Flock.Behaviours.Behaviour_List
    is
    begin
-      return List : Flock.Behaviours.Behaviour_List := Flocking_Behaviours do
+      return List : Flock.Behaviours.Behaviour_List :=
+        Flocking_Behaviours (Character)
+      do
          List.Append
            (Flock.Behaviours.Gravity_Compensation
               .Gravity_Compensation_Behaviour'(null record),
@@ -350,7 +364,9 @@ package body Flock.Scenarios is
          if Avoid_Obstacles then
             List.Append
               (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
-                 (Look_Ahead => 20.0, Clearance => 15.0),
+                 (Look_Ahead    => 20.0,
+                  Clearance     => 15.0,
+                  Reaction_Time => Character.Reaction_Time),
                Weight   => 2.0,
                Priority => (if Prioritise then 1 else Positive'Last));
          end if;
@@ -525,16 +541,22 @@ package body Flock.Scenarios is
    -- Set_All_Ships --
    -------------------
 
-   procedure Set_All_Ships (World : in out Flock.Worlds.World_Type) is
+   procedure Set_All_Ships
+     (World  : in out Flock.Worlds.World_Type;
+      Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
+   is
+      use type Flock.Boids.Flight_Model;
       Last : Team_Id := 1;
    begin
       for Boid of World.Boids loop
          Last := Team_Id'Max (@, Boid.Team);
       end loop;
       for Team in 1 .. Last loop
-         World.Set_Ship (Team, Flock.Ships.Team_Ship (Team));
+         World.Set_Ship (Team, Flock.Ships.Team_Ship (Team), Flight);
       end loop;
-      World.Move_Apart (Gap => 4.0);
+      World.Move_Apart
+        (Gap => (if Flight = Flock.Boids.Newtonian then 8.0 else 4.0));
+      --  Ships that may have to turn around first need more room
    end Set_All_Ships;
 
    --------------------
@@ -575,7 +597,9 @@ package body Flock.Scenarios is
             Weight => 1.0);
          List.Append
            (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
-              (Look_Ahead => 10.0, Clearance => 5.0),
+              (Look_Ahead    => 10.0,
+               Clearance     => 5.0,
+               Reaction_Time => Character.Reaction_Time),
             Weight   => 2.0,
             Priority => (if Prioritise then 1 else Positive'Last));
       end return;

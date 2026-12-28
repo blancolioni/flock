@@ -16,6 +16,8 @@ with Flock.Worlds;
 
 procedure Flock.Driver is
 
+   use type Flock.Boids.Flight_Model;
+
    Usage_Error : exception;
 
    Scenario    : aliased GNAT.Strings.String_Access;
@@ -66,9 +68,7 @@ procedure Flock.Driver is
         function (Team : Team_Id) return Flock.Behaviours.Behaviour_List;
       Default_Time_Step   : Positive_Real;
       Default_Step_Count  : Natural;
-      Default_Frame_Every : Positive;
-      Has_Gravity         : Boolean := False);
-   --  Boids fly ships unless there is gravity, which ships do not feel
+      Default_Frame_Every : Positive);
 
    procedure Report
      (Label : String;
@@ -78,14 +78,21 @@ procedure Flock.Driver is
      (Default : Flock.Boids.Senses_Type)
       return Flock.Boids.Senses_Type;
 
-   function Chosen_Ships (Has_Gravity : Boolean) return Boolean;
+   function Chosen_Flight return Flock.Boids.Flight_Model;
+   --  Classic, unless there is gravity, which it ignores
+
+   function Chosen_Reaction_Time return Non_Negative_Real
+   is (if Chosen_Flight = Flock.Boids.Newtonian
+       then Flock.Scenarios.Time_To_Turn else 0.0);
 
    function Chosen_Character
      (Team : Team_Id)
       return Flock.Scenarios.Character_Type
-   is (if not Chosen_Ships (Has_Gravity => False)
+   is (if Chosen_Flight = Flock.Boids.Free
        then Flock.Scenarios.Plain
-       else Flock.Scenarios.Team_Character (if Teams_Alike then 1 else Team));
+       else (Flock.Scenarios.Team_Character
+               (if Teams_Alike then 1 else Team)
+             with delta Reaction_Time => Chosen_Reaction_Time));
 
    function Flock_Behaviours
      (Team : Team_Id)
@@ -105,17 +112,18 @@ procedure Flock.Driver is
           Character  => Chosen_Character (Team)));
 
    function Planet_Behaviours
-     (Unused_Team : Team_Id)
+     (Team : Team_Id)
       return Flock.Behaviours.Behaviour_List
    is (Flock.Scenarios.Planet_Behaviours
          (Avoid_Obstacles => not No_Avoid,
-          Prioritise      => not No_Priority));
+          Prioritise      => not No_Priority,
+          Character       => Chosen_Character (Team)));
 
    function Hunt_Behaviours
      (Team : Team_Id)
       return Flock.Behaviours.Behaviour_List
    is (if Team = Flock.Scenarios.Hunter_Team
-       then Flock.Scenarios.Hunter_Behaviours
+       then Flock.Scenarios.Hunter_Behaviours (Chosen_Reaction_Time)
        else Flock.Scenarios.Prey_Behaviours (Chosen_Character (Team)));
 
    function No_Behaviours
@@ -152,20 +160,30 @@ procedure Flock.Driver is
                     Default.Max_Teammates, 1)));
    end Chosen_Senses;
 
-   ------------------
-   -- Chosen_Ships --
-   ------------------
+   -------------------
+   -- Chosen_Flight --
+   -------------------
 
-   function Chosen_Ships (Has_Gravity : Boolean) return Boolean is
+   function Chosen_Flight return Flock.Boids.Flight_Model is
+      Has_Gravity : constant Boolean := Scenario.all in "planet" | "orbit";
    begin
-      if Flight.all not in "" | "classic" | "free" then
-         raise Usage_Error with "--flight must be classic or free";
-      elsif Flight.all = "classic" and then Has_Gravity then
+      if Flight.all = "" then
+         return (if Has_Gravity then Flock.Boids.Free
+                 else Flock.Boids.Classic);
+      elsif Flight.all = "free" then
+         return Flock.Boids.Free;
+      elsif Flight.all = "newtonian" then
+         return Flock.Boids.Newtonian;
+      elsif Flight.all /= "classic" then
          raise Usage_Error with
-           "--flight=classic ignores gravity, so this scenario needs free";
+           "--flight must be classic, newtonian or free";
+      elsif Has_Gravity then
+         raise Usage_Error with
+           "--flight=classic ignores gravity, which this scenario needs";
+      else
+         return Flock.Boids.Classic;
       end if;
-      return Flight.all /= "free" and then not Has_Gravity;
-   end Chosen_Ships;
+   end Chosen_Flight;
 
    ------------------
    -- Load_Options --
@@ -241,7 +259,8 @@ procedure Flock.Driver is
       Define_Switch
         (Config, Flight'Access,
          Long_Switch => "--flight=",
-         Help        => "classic or free (default depends on the scenario)",
+         Help        =>
+           "classic, newtonian or free (default depends on the scenario)",
          Argument    => "MODEL");
       Define_Switch
         (Config, No_Priority'Access,
@@ -309,10 +328,9 @@ procedure Flock.Driver is
         function (Team : Team_Id) return Flock.Behaviours.Behaviour_List;
       Default_Time_Step   : Positive_Real;
       Default_Step_Count  : Natural;
-      Default_Frame_Every : Positive;
-      Has_Gravity         : Boolean := False)
+      Default_Frame_Every : Positive)
    is
-      Ships  : constant Boolean := Chosen_Ships (Has_Gravity);
+      Flight : constant Flock.Boids.Flight_Model := Chosen_Flight;
       Path   : constant String :=
                  (if Output_Path.all = "" then "flock.json"
                   else Output_Path.all);
@@ -325,7 +343,9 @@ procedure Flock.Driver is
       Every  : constant Positive :=
                  To_Integer
                    ("--frame-every", Frame_Every.all,
-                    (if Ships then Ship_Frame_Every
+                    (if Flight in Flock.Boids.Ship_Flight
+                       and then Scenario.all /= "orbit"
+                     then Ship_Frame_Every
                      else Default_Frame_Every), 1);
       Teams  : Flock.Behaviours.Team_Behaviours;
       Writer : Flock.Output.Json.Json_Writer;
@@ -336,8 +356,8 @@ procedure Flock.Driver is
          end if;
       end loop;
       World.Set_Senses (Chosen_Senses (World.Boids.First_Element.Senses));
-      if Ships then
-         Flock.Scenarios.Set_All_Ships (World);
+      if Flight in Flock.Boids.Ship_Flight then
+         Flock.Scenarios.Set_All_Ships (World, Flight);
       end if;
       Writer.Create (Path);
       Report ("Start", World);
@@ -460,8 +480,7 @@ begin
               Planet_Behaviours'Access,
               Default_Time_Step   => 0.1,
               Default_Step_Count  => 1_800,
-              Default_Frame_Every => 10,
-              Has_Gravity         => True);
+              Default_Frame_Every => 10);
       end;
    elsif Scenario.all = "orbit" then
       declare
@@ -470,8 +489,7 @@ begin
          Run (World, No_Behaviours'Access,
               Default_Time_Step   => 1.0,
               Default_Step_Count  => 15_000,
-              Default_Frame_Every => 100,
-              Has_Gravity         => True);
+              Default_Frame_Every => 100);
       end;
    else
       raise Usage_Error with
