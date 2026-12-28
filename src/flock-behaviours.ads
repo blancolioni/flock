@@ -1,0 +1,57 @@
+with Flock.Boids;
+with Flock.Vectors;
+with Flock.Worlds;
+
+private with Ada.Containers.Indefinite_Holders;
+private with Ada.Containers.Vectors;
+
+package Flock.Behaviours is
+
+   type Behaviour_Interface is interface;
+
+   function Force
+     (Behaviour : Behaviour_Interface;
+      Boid      : Flock.Boids.Boid_Type;
+      Gravity   : Flock.Vectors.Vector_3;
+      World     : Flock.Worlds.World_Type'Class)
+      return Flock.Vectors.Vector_3
+      is abstract;
+   --  The force, in newtons, that Behaviour wants to apply to Boid.
+   --  Gravity is the gravitational acceleration at the boid's position.
+
+   type Behaviour_List is tagged private;
+   --  Behaviours and their weights. A default-initialised list is empty.
+
+   procedure Append
+     (List      : in out Behaviour_List;
+      Behaviour : Behaviour_Interface'Class;
+      Weight    : Real);
+
+   function Total_Force
+     (List    : Behaviour_List;
+      Boid    : Flock.Boids.Boid_Type;
+      Gravity : Flock.Vectors.Vector_3;
+      World   : Flock.Worlds.World_Type'Class)
+      return Flock.Vectors.Vector_3;
+   --  The weighted sum of the force from each behaviour in the list
+
+private
+
+   package Behaviour_Holders is
+     new Ada.Containers.Indefinite_Holders (Behaviour_Interface'Class);
+
+   type Weighted_Behaviour is
+      record
+         Behaviour : Behaviour_Holders.Holder;
+         Weight    : Real;
+      end record;
+
+   package Weighted_Behaviour_Vectors is
+     new Ada.Containers.Vectors (Positive, Weighted_Behaviour);
+
+   type Behaviour_List is tagged
+      record
+         Items : Weighted_Behaviour_Vectors.Vector;
+      end record;
+
+end Flock.Behaviours;

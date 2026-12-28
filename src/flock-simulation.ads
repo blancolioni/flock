@@ -1,0 +1,24 @@
+with Flock.Behaviours;
+with Flock.Output;
+with Flock.Worlds;
+
+package Flock.Simulation is
+
+   procedure Step
+     (World      : in out Flock.Worlds.World_Type'Class;
+      Behaviours : Flock.Behaviours.Behaviour_List;
+      Time_Step  : Positive_Real);
+   --  Every boid chooses its force from the same state of the world, before
+   --  any boid moves.
+
+   procedure Run
+     (World       : in out Flock.Worlds.World_Type'Class;
+      Behaviours  : Flock.Behaviours.Behaviour_List;
+      Writer      : in out Flock.Output.Writer_Interface'Class;
+      Time_Step   : Positive_Real;
+      Step_Count  : Natural;
+      Frame_Every : Positive := 1);
+   --  Run Step_Count steps, writing the initial state, every
+   --  Frame_Every'th step, and the final state.
+
+end Flock.Simulation;

@@ -1,0 +1,28 @@
+with Flock.Behaviours;
+with Flock.Worlds;
+
+package Flock.Scenarios is
+
+   Asteroid_Radius : constant := 10_000.0;
+   Asteroid_Mass   : constant := 1.0E16;
+   Asteroid_Mu     : constant := Gravitational_Constant * Asteroid_Mass;
+   Orbit_Radius    : constant := 15_000.0;
+
+   function Circular_Orbit return Flock.Worlds.World_Type;
+   --  A single boid in a circular orbit around an asteroid at the origin.
+   --  The orbital speed is about 6.7 m/s, and the period about 3.9 hours.
+
+   function Circular_Orbit_Period return Positive_Real;
+
+   function Random_Flock
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type;
+   --  Boids in empty space, with random positions and velocities.
+   --  The same arguments always give the same world.
+
+   function Flocking_Behaviours return Flock.Behaviours.Behaviour_List;
+   --  Separation, alignment and cohesion, tuned for Random_Flock
+
+end Flock.Scenarios;
