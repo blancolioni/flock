@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { sampleTrack } from './recording.js';
+import { frameAt, sampleTrack } from './recording.js';
 
 const BOID_LENGTH = 2; // metres
 const MIN_BOID_PIXELS = 10; // distant boids are enlarged to stay visible
@@ -47,6 +47,7 @@ export class FlockScene {
     this.scene.add(new THREE.Box3Helper(this.box, new THREE.Color('#2a3242')));
     this.addBoids();
     this.addObstacles();
+    this.addGoals();
 
     this.onWheel = (event) => {
       if (this.attached === null) return;
@@ -114,11 +115,34 @@ export class FlockScene {
     });
   }
 
+  // One wire sphere per team, shown where the team is heading.
+  addGoals() {
+    this.goalMeshes = new Map(
+      this.recording.teams.map((team) => {
+        const mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(1, 16, 8),
+          new THREE.MeshBasicMaterial({
+            wireframe: true,
+            transparent: true,
+            opacity: 0.25,
+            depthWrite: false,
+          }),
+        );
+        mesh.visible = false;
+        this.scene.add(mesh);
+        return [team, mesh];
+      }),
+    );
+  }
+
   setTeamColours(colours) {
     const colour = new THREE.Color();
     this.recording.boids.forEach((boid, index) => {
       this.boidMesh.setColorAt(index, colour.set(colours[boid.team]));
     });
+    for (const [team, mesh] of this.goalMeshes) {
+      mesh.material.color.set(colours[team]);
+    }
     if (this.boidMesh.instanceColor) this.boidMesh.instanceColor.needsUpdate = true;
   }
 
@@ -182,6 +206,7 @@ export class FlockScene {
     }
     this.updateCamera();
     this.updateObstacles();
+    this.updateGoals();
     this.updateBoids();
     this.renderer.render(this.scene, this.camera);
   }
@@ -224,6 +249,18 @@ export class FlockScene {
       group.visible = sampleTrack(obstacle, times, this.time, this.state);
       group.position.fromArray(this.state.position);
     });
+  }
+
+  updateGoals() {
+    const { times, goals } = this.recording;
+    for (const mesh of this.goalMeshes.values()) mesh.visible = false;
+    for (const goal of goals[frameAt(times, this.time)]) {
+      const mesh = this.goalMeshes.get(goal.team);
+      if (!mesh) continue; // a team with a route but no boids
+      mesh.visible = true;
+      mesh.position.fromArray(goal.position);
+      mesh.scale.setScalar(goal.radius);
+    }
   }
 
   updateBoids() {

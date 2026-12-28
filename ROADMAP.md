@@ -1,0 +1,74 @@
+# Roadmap
+
+The aim of flock is to explore ways to enhance flocking, in a setting where
+physics matters: space, with gravity, atmospheres and limited thrust.
+
+The original specification was lost. This one was reconstructed from the code
+in December 2026, and the milestones are new.
+
+## Specification
+
+- The simulation is three-dimensional, in SI units, with a fixed time step.
+- A run is repeatable: the same options and seed always give the same result.
+- A boid has a mass, a radius, a team and a maximum thrust.
+- A boid decides what to do from the present state of the world only. All
+  boids decide before any of them moves.
+- Each behaviour is a separate package that turns the state of the world into
+  a force. A scenario chooses its behaviours and their weights.
+- Gravity and drag act on boids whatever they decide, and are not limited by
+  their thrust.
+- Obstacles move at constant velocity. A boid that hits one is lost.
+- The simulator writes JSON. The viewer only reads that file, and does not
+  simulate anything itself.
+
+Each milestone adds a scenario or option to watch in the viewer, and tests
+that measure whether the flock does what it should.
+
+## Done
+
+- Flocking: separation, alignment and cohesion (`flock`, `orbit`)
+- Environment: moving obstacles, atmospheres, collisions, avoidance and
+  gravity compensation (`planet`)
+- Web viewer
+- Milestone 1, goals (`tour`, `--cruise-speed`)
+
+## Milestones
+
+### 1. Goals (done)
+
+A flock used to form and then drift. Teams can now follow a route of
+waypoints, and boids without a goal can keep a cruising speed.
+
+### 2. More realistic perception
+
+Boids have a limited field of view, and respond to their nearest few
+neighbours instead of everyone within a fixed distance. Starlings appear to
+track about seven neighbours. This should help a flock to split around an
+obstacle and join up again.
+
+### 3. Priorities
+
+Safety comes first when thrust is limited. At present all forces are added up
+and then cut to the maximum thrust, so cohesion can weaken avoidance just when
+it matters.
+
+### 4. Teams that differ
+
+Each team has its own behaviours and limits. At present all boids share one
+list of behaviours, and teams differ only in their route and in whom they
+align and group with.
+
+### 5. Predators and prey
+
+One team hunts and another flees, and alarm spreads through the flock. This
+needs milestone 4.
+
+### 6. Limited fuel
+
+Thrust uses up fuel, so boids have to coast, use gravity, or slow down in an
+atmosphere.
+
+## Also worth doing
+
+- A faster neighbour search. Every boid looks at every other boid, which
+  limits runs to a few hundred boids.

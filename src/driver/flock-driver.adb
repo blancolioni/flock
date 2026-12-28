@@ -24,6 +24,7 @@ procedure Flock.Driver is
    Boid_Count  : aliased GNAT.Strings.String_Access;
    Team_Count  : aliased GNAT.Strings.String_Access;
    Seed        : aliased GNAT.Strings.String_Access;
+   Cruise      : aliased GNAT.Strings.String_Access;
    No_Avoid    : aliased Boolean := False;
 
    procedure Load_Options;
@@ -35,8 +36,9 @@ procedure Flock.Driver is
       Minimum : Integer)
       return Integer;
 
-   function To_Time_Step
-     (Image   : String;
+   function To_Positive_Real
+     (Switch  : String;
+      Image   : String;
       Default : Positive_Real)
       return Positive_Real;
 
@@ -75,7 +77,7 @@ procedure Flock.Driver is
       Define_Switch
         (Config, Scenario'Access,
          Long_Switch => "--scenario=",
-         Help        => "flock (default), planet or orbit",
+         Help        => "flock (default), tour, planet or orbit",
          Argument    => "NAME");
       Define_Switch
         (Config, Output_Path'Access,
@@ -90,7 +92,7 @@ procedure Flock.Driver is
       Define_Switch
         (Config, Step_Count'Access,
          Long_Switch => "--steps=",
-         Help        => "Steps to run (flock 1200, planet 1800, orbit 15000)",
+         Help        => "Steps to run (default depends on the scenario)",
          Argument    => "COUNT");
       Define_Switch
         (Config, Frame_Every'Access,
@@ -116,6 +118,11 @@ procedure Flock.Driver is
         (Config, No_Avoid'Access,
          Long_Switch => "--no-avoidance",
          Help        => "Do not steer around obstacles (planet only)");
+      Define_Switch
+        (Config, Cruise'Access,
+         Long_Switch => "--cruise-speed=",
+         Help        => "Speed for boids to keep, m/s (flock only)",
+         Argument    => "SPEED");
       Getopt (Config);
    end Load_Options;
 
@@ -154,7 +161,8 @@ procedure Flock.Driver is
                  (if Output_Path.all = "" then "flock.json"
                   else Output_Path.all);
       Dt     : constant Positive_Real :=
-                 To_Time_Step (Time_Step.all, Default_Time_Step);
+                 To_Positive_Real
+                   ("--time-step", Time_Step.all, Default_Time_Step);
       Steps  : constant Natural :=
                  To_Integer
                    ("--steps", Step_Count.all, Default_Step_Count, 0);
@@ -199,12 +207,13 @@ procedure Flock.Driver is
               else " and at least" & Minimum'Image);
    end To_Integer;
 
-   ------------------
-   -- To_Time_Step --
-   ------------------
+   ----------------------
+   -- To_Positive_Real --
+   ----------------------
 
-   function To_Time_Step
-     (Image   : String;
+   function To_Positive_Real
+     (Switch  : String;
+      Image   : String;
       Default : Positive_Real)
       return Positive_Real
    is
@@ -212,8 +221,8 @@ procedure Flock.Driver is
       return (if Image = "" then Default else Positive_Real'Value (Image));
    exception
       when Constraint_Error =>
-         raise Usage_Error with "--time-step must be a positive number";
-   end To_Time_Step;
+         raise Usage_Error with Switch & " must be a positive number";
+   end To_Positive_Real;
 
 begin
    Load_Options;
@@ -224,9 +233,24 @@ begin
                    Flock.Scenarios.Random_Flock
                      (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
       begin
-         Run (World, Flock.Scenarios.Flocking_Behaviours,
+         Run (World,
+              (if Cruise.all = "" then Flock.Scenarios.Flocking_Behaviours
+               else Flock.Scenarios.Cruising_Behaviours
+                      (To_Positive_Real
+                         ("--cruise-speed", Cruise.all, Default => 1.0))),
               Default_Time_Step   => 0.1,
               Default_Step_Count  => 1_200,
+              Default_Frame_Every => 10);
+      end;
+   elsif Scenario.all = "tour" then
+      declare
+         World : Flock.Worlds.World_Type :=
+                   Flock.Scenarios.Grand_Tour
+                     (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
+      begin
+         Run (World, Flock.Scenarios.Tour_Behaviours,
+              Default_Time_Step   => 0.1,
+              Default_Step_Count  => 3_000,
               Default_Frame_Every => 10);
       end;
    elsif Scenario.all = "planet" then
@@ -254,7 +278,7 @@ begin
               Default_Frame_Every => 100);
       end;
    else
-      raise Usage_Error with "--scenario must be flock, planet or orbit";
+      raise Usage_Error with "--scenario must be flock, tour, planet or orbit";
    end if;
 
 exception

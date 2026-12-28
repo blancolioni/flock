@@ -1,9 +1,11 @@
 with Flock.Boids;
 with Flock.Gravity;
 with Flock.Obstacles;
+with Flock.Routes;
 with Flock.Vectors;
 
 private with Ada.Containers.Indefinite_Holders;
+private with Ada.Containers.Ordered_Maps;
 private with Ada.Containers.Ordered_Sets;
 
 package Flock.Worlds is
@@ -22,6 +24,37 @@ package Flock.Worlds is
    procedure Add_Obstacle
      (World    : in out World_Type;
       Obstacle : Flock.Obstacles.Obstacle_Type);
+
+   procedure Set_Route
+     (World : in out World_Type;
+      Team  : Team_Id;
+      Route : Flock.Routes.Route_Type;
+      First : Positive := 1)
+   with Pre'Class => First <= Route.Waypoints.Last_Index;
+   --  Send Team along Route, starting with waypoint number First. The team
+   --  moves on to the next waypoint when its centre reaches the present one.
+
+   function Has_Goal
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean;
+
+   function Goal
+     (World : World_Type;
+      Team  : Team_Id)
+      return Flock.Routes.Waypoint_Type
+   with Pre'Class => World.Has_Goal (Team);
+   --  The waypoint that Team is heading for
+
+   function Reached_Count
+     (World : World_Type;
+      Team  : Team_Id)
+      return Natural
+   with Pre'Class => World.Has_Goal (Team);
+   --  Number of waypoints that Team has reached so far
+
+   function Last_Team (World : World_Type) return Team_Id'Base;
+   --  The highest team that has a route, or zero if there are none
 
    function Contains
      (World : World_Type;
@@ -74,8 +107,9 @@ package Flock.Worlds is
    with Pre'Class => Forces'First = 1
      and then Forces'Last = World.Boid_Count;
    --  Advance the world: move the boids, then the obstacles, then look for
-   --  collisions. Obstacles move at constant velocity. Forces has the thrust
-   --  wanted by each boid, in the same order as Boids.
+   --  collisions, then see which teams have reached their goals. Obstacles
+   --  move at constant velocity. Forces has the thrust wanted by each boid,
+   --  in the same order as Boids.
 
 private
 
@@ -96,11 +130,23 @@ private
    package Boid_Pair_Sets is
      new Ada.Containers.Ordered_Sets (Boid_Pair);
 
+   type Journey_Type is
+      record
+         Route    : Flock.Routes.Route_Type;
+         Current  : Positive := 1;
+         Reached  : Natural  := 0;
+         Finished : Boolean  := False;
+      end record;
+
+   package Journey_Maps is
+     new Ada.Containers.Ordered_Maps (Team_Id, Journey_Type);
+
    type World_Type is tagged
       record
          Gravity    : Gravity_Holders.Holder;
          Boids      : Flock.Boids.Boid_Vectors.Vector;
          Obstacles  : Flock.Obstacles.Obstacle_Vectors.Vector;
+         Journeys   : Journey_Maps.Map;
          Touching   : Boid_Pair_Sets.Set;
          Lost       : Natural           := 0;
          Contacts   : Natural           := 0;
@@ -113,6 +159,28 @@ private
       Id    : Boid_Id)
       return Boolean
    is (for some Boid of World.Boids => Boid.Id = Id);
+
+   function Has_Goal
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean
+   is (World.Journeys.Contains (Team));
+
+   function Goal
+     (World : World_Type;
+      Team  : Team_Id)
+      return Flock.Routes.Waypoint_Type
+   is (World.Journeys (Team).Route.Waypoints
+         (World.Journeys (Team).Current));
+
+   function Reached_Count
+     (World : World_Type;
+      Team  : Team_Id)
+      return Natural
+   is (World.Journeys (Team).Reached);
+
+   function Last_Team (World : World_Type) return Team_Id'Base
+   is (if World.Journeys.Is_Empty then 0 else World.Journeys.Last_Key);
 
    function Boid_Count (World : World_Type) return Natural
    is (World.Boids.Last_Index);

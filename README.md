@@ -6,16 +6,22 @@ All quantities are in SI units.
     alr build
     bin/flock-driver --output=flock.json
     bin/flock-driver --boids=200 --teams=2 --seed=42
+    bin/flock-driver --cruise-speed=5
+    bin/flock-driver --scenario=tour --teams=2
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=orbit
     bin/flock-driver --help
 
-Run the tests with `cd tests && alr run`.
+Run the tests with `cd tests && alr run`. See [ROADMAP.md](ROADMAP.md) for
+what is planned.
 
 ## Scenarios
 
 - `flock` (default): boids start with random positions and velocities in empty
-  space, and form a flock. The same seed always gives the same run.
+  space, and form a flock. The same seed always gives the same run. Add
+  `--cruise-speed` to keep the flock moving.
+- `tour`: each team flies laps of a route with four waypoints, with a rock
+  halfway along each leg.
 - `planet`: a flock flies through moving rocks, straight at a miniature planet
   with an atmosphere. Add `--no-avoidance` to see what happens when boids do
   not steer around obstacles.
@@ -33,6 +39,9 @@ its maximum thrust. To add a behaviour, implement
 
 - Avoidance: steer around obstacles on the present course
 - Gravity compensation: thrust against gravity
+- Goals: fly to the next waypoint on the team's route. The team moves on when
+  its centre arrives.
+- Cruising: keep a steady speed, in any direction
 
 ## Environment
 
@@ -54,12 +63,14 @@ One JSON document, with one frame per line:
      "frames": [
        {"step", "time", "lost", "contacts",
         "obstacles": [{"id", "position", "velocity"}],
+        "goals": [{"team", "position", "radius", "reached"}],
         "boids": [{"id", "team", "position", "velocity"}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
 parameter (G times mass) in m^3/s^2. `lost` and `contacts` are running totals.
-Lost boids no longer appear in `boids`.
+Lost boids no longer appear in `boids`. `goals` has the waypoint that each team
+with a route is heading for, and how many it has reached so far.
 
 ## Viewer
 

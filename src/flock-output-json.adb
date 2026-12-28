@@ -2,6 +2,7 @@ with Ada.Strings.Fixed;
 
 with Flock.Boids;
 with Flock.Obstacles;
+with Flock.Routes;
 with Flock.Vectors;
 
 package body Flock.Output.Json is
@@ -43,6 +44,16 @@ package body Flock.Output.Json is
    is ("{""id"": " & Trim (Obstacle.Id'Image)
        & ", ""position"": " & To_Json (Obstacle.Position)
        & ", ""velocity"": " & To_Json (Obstacle.Velocity) & "}");
+
+   function Goal_To_Json
+     (Team     : Team_Id;
+      Waypoint : Flock.Routes.Waypoint_Type;
+      Reached  : Natural)
+      return String
+   is ("{""team"": " & Trim (Team'Image)
+       & ", ""position"": " & To_Json (Waypoint.Position)
+       & ", ""radius"": " & To_Json (Waypoint.Radius)
+       & ", ""reached"": " & Trim (Reached'Image) & "}");
 
    ------------
    -- Create --
@@ -120,6 +131,19 @@ package body Flock.Output.Json is
            (Writer.File,
             (if First then "" else ", ") & Motion_To_Json (Obstacle));
          First := False;
+      end loop;
+
+      Ada.Text_IO.Put (Writer.File, "], ""goals"": [");
+      First := True;
+      for Team in 1 .. World.Last_Team loop
+         if World.Has_Goal (Team) then
+            Ada.Text_IO.Put
+              (Writer.File,
+               (if First then "" else ", ")
+               & Goal_To_Json
+                   (Team, World.Goal (Team), World.Reached_Count (Team)));
+            First := False;
+         end if;
       end loop;
 
       Ada.Text_IO.Put (Writer.File, "], ""boids"": [");

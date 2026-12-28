@@ -39,6 +39,14 @@ test('bounds cover all frames and whole obstacles', () => {
   assert.deepEqual(r.bounds, { min: [-10, -10, -10], max: [10, 40, 10] });
 });
 
+test('goals are read, included in the bounds, and optional', () => {
+  const boids = [boid(1, [0, 0, 0], [0, 0, 0])];
+  const goal = { team: 1, position: [50, 0, 0], radius: 5, reached: 2 };
+  const r = parseRecording(file([{ boids }, { boids, goals: [goal] }]));
+  assert.deepEqual(r.goals, [[], [goal]]);
+  assert.deepEqual(r.bounds, { min: [0, -5, -5], max: [55, 5, 5] });
+});
+
 test('finds the frame for a time', () => {
   const times = [0, 2, 4];
   assert.deepEqual([-1, 0, 1.9, 2, 4, 9].map((t) => frameAt(times, t)), [0, 0, 0, 1, 2, 2]);

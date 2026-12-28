@@ -25,6 +25,25 @@ package Flock.Scenarios is
    function Flocking_Behaviours return Flock.Behaviours.Behaviour_List;
    --  Separation, alignment and cohesion, tuned for Random_Flock
 
+   function Cruising_Behaviours
+     (Speed : Positive_Real)
+      return Flock.Behaviours.Behaviour_List;
+   --  Flocking_Behaviours, while keeping to a cruising speed
+
+   Tour_Waypoint_Count : constant := 4;
+
+   function Grand_Tour
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type;
+   --  Teams that start together at the origin and fly laps of the same
+   --  route, with a rock halfway along each leg. Each team starts with a
+   --  different waypoint, as far as there are enough of them.
+
+   function Tour_Behaviours return Flock.Behaviours.Behaviour_List;
+   --  Flocking_Behaviours, following a route and avoiding obstacles
+
    Planet_Radius          : constant := 200.0;
    Planet_Surface_Gravity : constant := 1.0;
    Planet_Mu              : constant :=

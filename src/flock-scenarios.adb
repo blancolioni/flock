@@ -4,9 +4,12 @@ with Ada.Numerics.Generic_Elementary_Functions;
 with Flock.Behaviours.Alignment;
 with Flock.Behaviours.Avoidance;
 with Flock.Behaviours.Cohesion;
+with Flock.Behaviours.Cruising;
+with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
 with Flock.Behaviours.Separation;
 with Flock.Gravity;
+with Flock.Routes;
 with Flock.Vectors;
 
 package body Flock.Scenarios is
@@ -101,6 +104,23 @@ package body Flock.Scenarios is
    is (2.0 * Ada.Numerics.Pi * Orbit_Radius / Orbit_Speed);
 
    -------------------------
+   -- Cruising_Behaviours --
+   -------------------------
+
+   function Cruising_Behaviours
+     (Speed : Positive_Real)
+      return Flock.Behaviours.Behaviour_List
+   is
+   begin
+      return List : Flock.Behaviours.Behaviour_List := Flocking_Behaviours do
+         List.Append
+           (Flock.Behaviours.Cruising.Cruising_Behaviour'
+              (Speed => Speed, Response_Time => 5.0),
+            Weight => 1.0);
+      end return;
+   end Cruising_Behaviours;
+
+   -------------------------
    -- Flocking_Behaviours --
    -------------------------
 
@@ -121,6 +141,58 @@ package body Flock.Scenarios is
             Weight => 1.0);
       end return;
    end Flocking_Behaviours;
+
+   ----------------
+   -- Grand_Tour --
+   ----------------
+
+   function Grand_Tour
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type
+   is
+      use Flock.Vectors;
+
+      Corners   : constant Vector_Array (1 .. Tour_Waypoint_Count) :=
+                    [(200.0, 0.0, 50.0),
+                     (0.0, 200.0, -50.0),
+                     (-200.0, 0.0, 50.0),
+                     (0.0, -200.0, -50.0)];
+      Gravity   : Flock.Gravity.Uniform_Gravity;
+      Generator : Ada.Numerics.Float_Random.Generator;
+      Route     : Flock.Routes.Route_Type;
+   begin
+      Ada.Numerics.Float_Random.Reset (Generator, Seed);
+      Route.Repeats := True;
+      for Corner of Corners loop
+         Route.Waypoints.Append
+           (Flock.Routes.Waypoint_Type'(Corner, Radius => 40.0));
+      end loop;
+
+      return World : Flock.Worlds.World_Type :=
+        Flock.Worlds.Create (Gravity)
+      do
+         for I in Corners'Range loop
+            World.Add_Obstacle
+              ((Id       => Obstacle_Id (I),
+                Position =>
+                  (Corners (I) + Corners (I mod Corners'Last + 1)) / 2.0,
+                Radius   => 15.0,
+                others   => <>));
+         end loop;
+         for Team in 1 .. Team_Count loop
+            World.Set_Route
+              (Team_Id (Team), Route,
+               First => (Team - 1) mod Tour_Waypoint_Count + 1);
+         end loop;
+         Add_Random_Boids
+           (World, Generator, Boid_Count, Team_Count,
+            Centre    => Zero,
+            Velocity  => Zero,
+            Max_Speed => 5.0);
+      end return;
+   end Grand_Tour;
 
    -----------------------
    -- Planet_Behaviours --
@@ -253,5 +325,25 @@ package body Flock.Scenarios is
       end loop;
       return V * Radius;
    end Random_In_Sphere;
+
+   ---------------------
+   -- Tour_Behaviours --
+   ---------------------
+
+   function Tour_Behaviours return Flock.Behaviours.Behaviour_List is
+   begin
+      return List : Flock.Behaviours.Behaviour_List := Flocking_Behaviours do
+         List.Append
+           (Flock.Behaviours.Goals.Goal_Behaviour'
+              (Speed            => 8.0,
+               Slowing_Distance => 20.0,
+               Response_Time    => 5.0),
+            Weight => 1.0);
+         List.Append
+           (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
+              (Look_Ahead => 10.0, Clearance => 5.0),
+            Weight => 2.0);
+      end return;
+   end Tour_Behaviours;
 
 end Flock.Scenarios;

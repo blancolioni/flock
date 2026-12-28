@@ -13,6 +13,9 @@ package body Flock.Worlds is
 
    procedure Count_Contacts (World : in out World_Type'Class);
 
+   procedure Update_Journeys (World : in out World_Type'Class);
+   --  Give a new goal to each team that has reached its present one
+
    --------------
    -- Add_Boid --
    --------------
@@ -158,6 +161,21 @@ package body Flock.Worlds is
       end loop;
    end Remove_Lost_Boids;
 
+   ---------------
+   -- Set_Route --
+   ---------------
+
+   procedure Set_Route
+     (World : in out World_Type;
+      Team  : Team_Id;
+      Route : Flock.Routes.Route_Type;
+      First : Positive := 1)
+   is
+   begin
+      World.Journeys.Include
+        (Team, (Route => Route, Current => First, others => <>));
+   end Set_Route;
+
    ----------
    -- Step --
    ----------
@@ -193,9 +211,50 @@ package body Flock.Worlds is
       Move_Obstacles (World, Time_Step);
       Remove_Lost_Boids (World, Starts, Time_Step);
       Count_Contacts (World);
+      Update_Journeys (World);
 
       World.Step_Count := @ + 1;
       World.Time := @ + Time_Step;
    end Step;
+
+   ---------------------
+   -- Update_Journeys --
+   ---------------------
+
+   procedure Update_Journeys (World : in out World_Type'Class) is
+      use Flock.Vectors;
+   begin
+      for Position in World.Journeys.Iterate loop
+         declare
+            Journey  : Journey_Type renames World.Journeys (Position);
+            Waypoint : constant Flock.Routes.Waypoint_Type :=
+                         Journey.Route.Waypoints (Journey.Current);
+            Total    : Vector_3 := Zero;
+            Count    : Natural  := 0;
+         begin
+            for Boid of World.Boids loop
+               if Boid.Team = Journey_Maps.Key (Position) then
+                  Total := @ + Boid.Position;
+                  Count := @ + 1;
+               end if;
+            end loop;
+
+            if Count > 0
+              and then not Journey.Finished
+              and then Norm (Total / Real (Count) - Waypoint.Position)
+                       <= Waypoint.Radius
+            then
+               Journey.Reached := @ + 1;
+               if Journey.Current < Journey.Route.Waypoints.Last_Index then
+                  Journey.Current := @ + 1;
+               elsif Journey.Route.Repeats then
+                  Journey.Current := 1;
+               else
+                  Journey.Finished := True;
+               end if;
+            end if;
+         end;
+      end loop;
+   end Update_Journeys;
 
 end Flock.Worlds;

@@ -38,6 +38,7 @@ export default function Player({ recording, name }) {
   useEffect(() => scene.current.attach(attached), [recording, attached]);
 
   const frame = frameAt(times, time);
+  const goals = new Map(recording.goals[frame].map((g) => [g.team, g.reached]));
   return (
     <div className="player">
       <div className="view" ref={container} />
@@ -62,6 +63,9 @@ export default function Player({ recording, name }) {
               onChange={(e) => setColours({ ...colours, [team]: e.target.value })}
             />
             Team {team}
+            {goals.has(team) && (
+              <span className="reached">{goals.get(team)} reached</span>
+            )}
           </label>
         ))}
 

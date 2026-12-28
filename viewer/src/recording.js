@@ -33,6 +33,8 @@ export function parseRecording(text) {
 
   const recording = {
     times,
+    // Files written before goals were added do not have this field
+    goals: frames.map((frame) => frame.goals ?? []),
     boids: boids.map((track) => ({
       ...track,
       name: `Boid ${track.id}`,
@@ -76,8 +78,8 @@ function buildTracks(frames, key) {
   return [...tracks.values()].sort((a, b) => a.id - b.id);
 }
 
-// The box around every boid and every whole obstacle, over all frames.
-function findBounds({ boids, obstacles }) {
+// The box around every boid, whole obstacle and goal, over all frames.
+function findBounds({ boids, obstacles, goals }) {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (const track of [...boids, ...obstacles]) {
@@ -88,6 +90,12 @@ function findBounds({ boids, obstacles }) {
         if (value - radius < min[axis]) min[axis] = value - radius;
         if (value + radius > max[axis]) max[axis] = value + radius;
       }
+    }
+  }
+  for (const goal of goals.flat()) {
+    for (let axis = 0; axis < 3; axis++) {
+      min[axis] = Math.min(min[axis], goal.position[axis] - goal.radius);
+      max[axis] = Math.max(max[axis], goal.position[axis] + goal.radius);
     }
   }
   if (min[0] > max[0]) throw new Error('This file has no boids or obstacles.');

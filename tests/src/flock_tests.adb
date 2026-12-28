@@ -4,12 +4,15 @@ with Ada.Text_IO;
 with Flock.Behaviours.Alignment;
 with Flock.Behaviours.Avoidance;
 with Flock.Behaviours.Cohesion;
+with Flock.Behaviours.Cruising;
+with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
 with Flock.Behaviours.Separation;
 with Flock.Boids;
 with Flock.Gravity;
 with Flock.Metrics;
 with Flock.Obstacles;
+with Flock.Routes;
 with Flock.Scenarios;
 with Flock.Simulation;
 with Flock.Vectors;
@@ -50,6 +53,10 @@ procedure Flock_Tests is
    procedure Test_Collisions;
    procedure Test_Avoidance;
    procedure Test_Planet_Encounter;
+   procedure Test_Cruising;
+   procedure Test_Goals;
+   procedure Test_Routes;
+   procedure Test_Grand_Tour;
 
    function Empty_World return Flock.Worlds.World_Type
    is (Flock.Worlds.Create (Flock.Gravity.Uniform_Gravity'(Field => Zero)));
@@ -393,6 +400,44 @@ procedure Flock_Tests is
    end Test_Collisions;
 
    -------------------
+   -- Test_Cruising --
+   -------------------
+
+   procedure Test_Cruising is
+      Cruising : constant Flock.Behaviours.Cruising.Cruising_Behaviour :=
+                   (Speed => 10.0, Response_Time => 2.0);
+
+      function Force (Velocity : Vector_3) return Vector_3
+      is (Cruising.Force
+            (New_Boid (1, Zero, Velocity, Mass => 2.0), Zero, Empty_World));
+
+      World : Flock.Worlds.World_Type :=
+                Flock.Scenarios.Random_Flock (50, 1, 1);
+      Total : Real := 0.0;
+   begin
+      Check ("cruising speeds up",
+             Close (Force ((0.0, 6.0, 0.0)), (0.0, 4.0, 0.0)));
+      Check ("cruising slows down",
+             Close (Force ((0.0, 12.0, 0.0)), (0.0, -2.0, 0.0)));
+      Check ("cruising needs a direction", Force (Zero) = Zero);
+
+      for Step in 1 .. 1_200 loop
+         Flock.Simulation.Step
+           (World, Flock.Scenarios.Cruising_Behaviours (5.0), 0.1);
+      end loop;
+      for Boid of World.Boids loop
+         Total := @ + Norm (Boid.Velocity) / Real (World.Boid_Count);
+      end loop;
+      Ada.Text_IO.Put_Line
+        ("     mean speed" & Total'Image & ", polarisation"
+         & Flock.Metrics.Polarisation (World)'Image);
+      Check ("a cruising flock keeps its speed", Close (Total, 5.0, 0.5));
+      Check ("a cruising flock stays together",
+             Flock.Metrics.Polarisation (World) > 0.9
+             and then Flock.Metrics.Spread (World) in 5.0 .. 50.0);
+   end Test_Cruising;
+
+   -------------------
    -- Test_Flocking --
    -------------------
 
@@ -448,6 +493,89 @@ procedure Flock_Tests is
       Check ("different seed, different result",
              Run (7, 50).Boids /= Run (8, 50).Boids);
    end Test_Flocking;
+
+   ----------------
+   -- Test_Goals --
+   ----------------
+
+   procedure Test_Goals is
+      Goals : constant Flock.Behaviours.Goals.Goal_Behaviour :=
+                (Speed            => 8.0,
+                 Slowing_Distance => 20.0,
+                 Response_Time    => 2.0);
+      World : Flock.Worlds.World_Type := Empty_World;
+      Route : Flock.Routes.Route_Type;
+
+      function Force
+        (Position : Vector_3;
+         Velocity : Vector_3 := Zero;
+         Team     : Team_Id  := 1)
+         return Vector_3
+      is (Goals.Force
+            (New_Boid (1, Position, Velocity, Team, Mass => 2.0),
+             Zero, World));
+
+   begin
+      Check ("no route, no force", Force (Zero) = Zero);
+      Route.Waypoints.Append
+        (Flock.Routes.Waypoint_Type'((100.0, 0.0, 0.0), 1.0));
+      World.Set_Route (1, Route);
+      Check ("head for the goal", Close (Force (Zero), (8.0, 0.0, 0.0)));
+      Check ("on course at full speed: coast",
+             Close (Force (Zero, (8.0, 0.0, 0.0)), Zero));
+      Check ("sideways speed is removed",
+             Close (Force (Zero, (8.0, 3.0, 0.0)), (0.0, -3.0, 0.0)));
+      Check ("slow down near the goal",
+             Close (Force ((90.0, 0.0, 0.0), (4.0, 0.0, 0.0)), Zero));
+      Check ("stop at the goal",
+             Close (Force ((100.0, 0.0, 0.0), (1.0, 0.0, 0.0)),
+                    (-1.0, 0.0, 0.0)));
+      Check ("other teams do not follow the route",
+             Force (Zero, Team => 2) = Zero);
+   end Test_Goals;
+
+   ---------------------
+   -- Test_Grand_Tour --
+   ---------------------
+
+   procedure Test_Grand_Tour is
+      Boid_Count : constant := 50;
+      Behaviours : constant Flock.Behaviours.Behaviour_List :=
+                     Flock.Scenarios.Tour_Behaviours;
+   begin
+      for Seed in 1 .. 3 loop
+         declare
+            World : Flock.Worlds.World_Type :=
+                      Flock.Scenarios.Grand_Tour (Boid_Count, 1, Seed);
+            Worst : Real := 0.0;
+         begin
+            for Step in 1 .. 3_000 loop
+               Flock.Simulation.Step (World, Behaviours, 0.1);
+               Worst := Real'Max (@, Flock.Metrics.Spread (World));
+            end loop;
+            Ada.Text_IO.Put_Line
+              ("     seed" & Seed'Image & ": reached"
+               & World.Reached_Count (1)'Image & " waypoints, lost"
+               & World.Lost_Count'Image & ", largest spread" & Worst'Image);
+            Check ("the flock completes a lap, seed" & Seed'Image,
+                   World.Reached_Count (1)
+                   > Flock.Scenarios.Tour_Waypoint_Count);
+            Check ("at least 90% survive the tour, seed" & Seed'Image,
+                   World.Boid_Count * 10 >= Boid_Count * 9);
+            Check ("the flock stays together, seed" & Seed'Image,
+                   Worst < 60.0);
+         end;
+      end loop;
+
+      declare
+         World : constant Flock.Worlds.World_Type :=
+                   Flock.Scenarios.Grand_Tour (10, 5, 1);
+      begin
+         Check ("teams start with different waypoints",
+                World.Goal (1).Position /= World.Goal (2).Position
+                and then World.Goal (1).Position = World.Goal (5).Position);
+      end;
+   end Test_Grand_Tour;
 
    ------------------
    -- Test_Gravity --
@@ -570,6 +698,66 @@ procedure Flock_Tests is
       end loop;
    end Test_Planet_Encounter;
 
+   -----------------
+   -- Test_Routes --
+   -----------------
+
+   procedure Test_Routes is
+      function Travel
+        (Repeats : Boolean;
+         Steps   : Natural)
+         return Flock.Worlds.World_Type;
+      --  Two boids whose centre moves 1 m along X in each step, from X = 0,
+      --  with waypoints at X = 5 and X = 10
+
+      ------------
+      -- Travel --
+      ------------
+
+      function Travel
+        (Repeats : Boolean;
+         Steps   : Natural)
+         return Flock.Worlds.World_Type
+      is
+         Route : Flock.Routes.Route_Type;
+      begin
+         Route.Repeats := Repeats;
+         for X of Vector_Array'[(5.0, 0.0, 0.0), (10.0, 0.0, 0.0)] loop
+            Route.Waypoints.Append (Flock.Routes.Waypoint_Type'(X, 0.5));
+         end loop;
+         return World : Flock.Worlds.World_Type := Empty_World do
+            World.Set_Route (1, Route);
+            World.Add_Boid (New_Boid (1, (-3.0, 0.0, 0.0), (1.0, 0.0, 0.0)));
+            World.Add_Boid (New_Boid (2, (3.0, 0.0, 0.0), (1.0, 0.0, 0.0)));
+            World.Add_Boid (New_Boid (3, (99.0, 0.0, 0.0), Team => 2));
+            for Step in 1 .. Steps loop
+               World.Step ([1 .. 3 => Zero], 1.0);
+            end loop;
+         end return;
+      end Travel;
+
+      function Goal_X (World : Flock.Worlds.World_Type) return Real
+      is (World.Goal (1).Position.X);
+
+   begin
+      Check ("only teams with a route have a goal",
+             Travel (False, 0).Has_Goal (1)
+             and then not Travel (False, 0).Has_Goal (2));
+      Check ("the centre must arrive, not one boid",
+             Goal_X (Travel (False, 4)) = 5.0
+             and then Travel (False, 4).Reached_Count (1) = 0);
+      Check ("move on to the next waypoint",
+             Goal_X (Travel (False, 5)) = 10.0
+             and then Travel (False, 5).Reached_Count (1) = 1);
+      Check ("the last waypoint stays the goal, reached once",
+             Goal_X (Travel (False, 10)) = 10.0
+             and then Travel (False, 10).Reached_Count (1) = 2
+             and then Travel (False, 20).Reached_Count (1) = 2);
+      Check ("a repeating route starts again",
+             Goal_X (Travel (True, 10)) = 5.0
+             and then Travel (True, 10).Reached_Count (1) = 2);
+   end Test_Routes;
+
    ------------------------------
    -- Test_Simultaneous_Update --
    ------------------------------
@@ -675,6 +863,10 @@ begin
    Test_Collisions;
    Test_Avoidance;
    Test_Planet_Encounter;
+   Test_Cruising;
+   Test_Goals;
+   Test_Routes;
+   Test_Grand_Tour;
 
    if Failures = 0 then
       Ada.Text_IO.Put_Line ("All tests passed");
