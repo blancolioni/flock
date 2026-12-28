@@ -100,7 +100,8 @@ export function createShip(team) {
 }
 
 // Oolite's own paint and lights, with the edges of the ship lit in the team's
-// colour. Ships too far away to see any detail get more of that colour.
+// colour. Ships too far away to see any detail get more of that colour. The
+// colour turns to red when a ship is alarmed, which needs the attribute `alarm`.
 function paint({ texture, lights = [0, 0, 0] }, highlight) {
   const map = new THREE.TextureLoader().load(texture);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -111,10 +112,11 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
     shader.uniforms.highlight = { value: highlight };
     shader.uniforms.lights = { value: new THREE.Color(...lights) };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vFar;')
+      .replace('#include <common>', '#include <common>\nattribute float alarm;\nvarying float vFar;\nvarying float vAlarm;')
       .replace(
         '#include <fog_vertex>',
         `#include <fog_vertex>
+        vAlarm = alarm;
         // The ship's size over its distance
         vFar = 1.0 - smoothstep(
           0.025, 0.1, length(instanceMatrix[0].xyz) / max(-mvPosition.z, 1e-6));`,
@@ -125,7 +127,8 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
         `#include <common>
         uniform vec3 highlight;
         uniform vec3 lights;
-        varying float vFar;`,
+        varying float vFar;
+        varying float vAlarm;`,
       )
       .replace(
         '#include <map_fragment>',
@@ -138,7 +141,8 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
         `#include <emissivemap_fragment>
         float edge = 1.0 - saturate(dot(normalize(vViewPosition), normal));
         totalEmissiveRadiance += 0.4 * lights * lit // leaves room for the exhausts
-          + highlight * (0.9 * pow(edge, 5.0) + 0.4 * vFar);`,
+          + mix(highlight, vec3(1.0, 0.05, 0.03), vAlarm)
+            * (0.9 * pow(edge, 5.0 - 3.0 * vAlarm) + (0.4 + 0.4 * vAlarm) * vFar);`,
       );
   };
   return material;

@@ -23,6 +23,8 @@ package Flock.Boids is
    --  Free boids push equally hard in any direction, at once. Classic ones
    --  fly a ship as in classic Elite: see Flock.Ships.
 
+   subtype Alarm_Level is Real range 0.0 .. 1.0;
+
    type Boid_Type is
       record
          Id         : Boid_Id;
@@ -39,6 +41,11 @@ package Flock.Boids is
          Ship       : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
          Attitude   : Flock.Ships.Attitude_Type;
          --  Ship and Attitude are only used for Classic flight
+         Alarm      : Alarm_Level       := 0.0;
+         Threat     : Flock.Vectors.Vector_3;
+         --  How alarmed the boid is, and where it thinks the hunter is
+         Rest       : Non_Negative_Real := 0.0;
+         --  Seconds until a hunter that has caught something hunts again
       end record;
 
    function Heading (Boid : Boid_Type) return Flock.Vectors.Vector_3
@@ -47,6 +54,16 @@ package Flock.Boids is
           when Classic => Boid.Attitude.Forward);
    --  The direction that Boid faces, of any length. Zero for a free boid
    --  that is not moving.
+
+   function View_Cosine (Senses : Senses_Type) return Real;
+   --  The cosine of the angle from straight ahead to the edge of the view
+
+   function Can_See
+     (Boid   : Boid_Type;
+      Offset : Flock.Vectors.Vector_3)
+      return Boolean;
+   --  Whether something at Offset from Boid is in its field of view. A boid
+   --  without a heading can see all around.
 
    procedure Board
      (Boid : in out Boid_Type;

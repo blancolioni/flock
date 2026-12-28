@@ -24,7 +24,7 @@ export default function Player({ recording, name }) {
   const [speed, setSpeed] = useState(() => defaultSpeed(times));
   const [attached, setAttached] = useState(null);
   const [colours, setColours] = useState(() =>
-    Object.fromEntries(teams.map((t, i) => [t, PALETTE[i % PALETTE.length]])),
+    Object.fromEntries(teams.map((t) => [t, PALETTE[(t - 1) % PALETTE.length]])),
   );
 
   useEffect(() => {
@@ -39,6 +39,7 @@ export default function Player({ recording, name }) {
   useEffect(() => scene.current.attach(attached), [recording, attached]);
 
   const frame = frameAt(times, time);
+  const caught = recording.caught[frame];
   const goals = new Map(recording.goals[frame].map((g) => [g.team, g.reached]));
   return (
     <div className="player">
@@ -47,8 +48,9 @@ export default function Player({ recording, name }) {
       <aside className="panel">
         <h1 title={name}>{name}</h1>
         <dl>
-          <dt>Boids</dt><dd>{boids.length - recording.lost[frame]}</dd>
+          <dt>Boids</dt><dd>{boids.length - recording.lost[frame] - (caught?.length ?? 0)}</dd>
           <dt>Lost</dt><dd>{recording.lost[frame]}</dd>
+          {caught && <><dt>Caught</dt><dd>{caught.length}</dd></>}
           <dt>Contacts</dt><dd>{recording.contacts[frame]}</dd>
           {['x', 'y', 'z'].map((axis, i) => (
             <Range key={axis} axis={axis} min={bounds.min[i]} max={bounds.max[i]} />
@@ -87,6 +89,7 @@ export default function Player({ recording, name }) {
         <BoidList
           boids={boids}
           frame={frame}
+          caught={recording.caught.at(-1)}
           colours={colours}
           attached={attached}
           onAttach={setAttached}
@@ -131,7 +134,7 @@ function Range({ axis, min, max }) {
 }
 
 // Memoised, because the player renders again on every animation frame.
-const BoidList = memo(function BoidList({ boids, frame, colours, attached, onAttach }) {
+const BoidList = memo(function BoidList({ boids, frame, caught, colours, attached, onAttach }) {
   return (
     <div className="boids">
       {boids.map((boid, index) => (
@@ -143,7 +146,9 @@ const BoidList = memo(function BoidList({ boids, frame, colours, attached, onAtt
         >
           <span className="dot" style={{ background: colours[boid.team] }} />
           {boid.name}
-          {frame > boid.last && <span className="lost">lost</span>}
+          {frame > boid.last && (
+            <span className="lost">{caught?.includes(boid.id) ? 'caught' : 'lost'}</span>
+          )}
         </button>
       ))}
     </div>

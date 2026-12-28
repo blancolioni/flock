@@ -6,8 +6,10 @@ with Flock.Behaviours.Alignment;
 with Flock.Behaviours.Avoidance;
 with Flock.Behaviours.Cohesion;
 with Flock.Behaviours.Cruising;
+with Flock.Behaviours.Fleeing;
 with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
+with Flock.Behaviours.Hunting;
 with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
 with Flock.Boids;
@@ -73,12 +75,22 @@ procedure Flock_Tests is
    procedure Test_Priorities;
    procedure Test_Ships;
    procedure Test_Ships_In_World;
+   procedure Test_Hunting;
+   procedure Test_Alarm;
+   procedure Test_Hunt;
+   procedure Test_Hunt_Without_Alarm;
    procedure Test_Teams_That_Differ;
    procedure Test_Ship_Sizes;
    procedure Test_Ship_Characters;
    procedure Test_Ship_Flock;
    procedure Test_Ship_Rock;
    procedure Test_Ship_Tour;
+
+   Hunt_Runs : constant := 4;
+
+   function Caught_In_Hunts (Alarm : Boolean) return Natural;
+   --  Total prey caught in Hunt_Runs runs, starting with 60. Checks that
+   --  nothing else goes wrong.
 
    Rock_Runs : constant := 6;
 
@@ -114,6 +126,47 @@ procedure Flock_Tests is
        Position   => Position,
        Velocity   => Velocity,
        others     => <>);
+
+   ---------------------
+   -- Caught_In_Hunts --
+   ---------------------
+
+   function Caught_In_Hunts (Alarm : Boolean) return Natural is
+      Behaviours : Flock.Behaviours.Team_Behaviours;
+      Lost       : Natural := 0;
+      Intact     : Boolean := True;
+   begin
+      Behaviours.Set_Team
+        (1, Flock.Scenarios.Prey_Behaviours
+              (Flock.Scenarios.Team_Character (1)));
+      Behaviours.Set_Team
+        (Flock.Scenarios.Hunter_Team, Flock.Scenarios.Hunter_Behaviours);
+      return Total : Natural := 0 do
+         for Seed in 1 .. Hunt_Runs loop
+            declare
+               World : Flock.Worlds.World_Type :=
+                         Flock.Scenarios.Hunt (60, 1, 3, Seed, Alarm);
+            begin
+               Flock.Scenarios.Set_All_Ships (World);
+               for Step in 1 .. 3_000 loop
+                  Flock.Simulation.Step (World, Behaviours, 0.1);
+               end loop;
+               Total := @ + World.Caught.Last_Index;
+               Lost := @ + World.Lost_Count;
+               Intact := @
+                 and then World.Boid_Count + World.Lost_Count
+                          + World.Caught.Last_Index = 63
+                 and then (for all Id of World.Caught =>
+                             Id <= 60 and then not World.Contains (Id));
+            end;
+         end loop;
+         Ada.Text_IO.Put_Line
+           ("     caught" & Total'Image & " of"
+            & Integer'Image (60 * Hunt_Runs) & " prey");
+         Check ("no boids hit a rock during a hunt", Lost = 0);
+         Check ("every boid in a hunt is accounted for", Intact);
+      end return;
+   end Caught_In_Hunts;
 
    -----------
    -- Check --
@@ -178,6 +231,103 @@ procedure Flock_Tests is
          end loop;
       end return;
    end Fly_Past_Rock;
+
+   ----------------
+   -- Test_Alarm --
+   ----------------
+
+   procedure Test_Alarm is
+      --  A line of prey 20 m apart, and a hunter 30 m in front of the first
+
+      Count : constant := 6;
+      Lair  : constant Vector_3 := (30.0, 0.0, 0.0);
+
+      function Line (Passed_On : Real) return Flock.Worlds.World_Type;
+
+      procedure Wait
+        (World   : in out Flock.Worlds.World_Type;
+         Seconds : Positive);
+
+      function Alarm
+        (World : Flock.Worlds.World_Type;
+         Index : Positive)
+         return Real
+      is (World.Boids.Element (Index).Alarm);
+
+      ----------
+      -- Line --
+      ----------
+
+      function Line (Passed_On : Real) return Flock.Worlds.World_Type is
+      begin
+         return World : Flock.Worlds.World_Type := Empty_World do
+            World.Set_Hunters (2, (Reach => 1.0, Rest_Time => 5.0));
+            World.Set_Alarm
+              ((Sight => 40.0, Hearing => 25.0, Passed_On => Passed_On,
+                others => <>));
+            for I in 1 .. Count loop
+               World.Add_Boid
+                 (New_Boid (Boid_Id (I), (-20.0 * Real (I - 1), 0.0, 0.0)));
+            end loop;
+            World.Add_Boid (New_Boid (99, Lair, Team => 2));
+         end return;
+      end Line;
+
+      ----------
+      -- Wait --
+      ----------
+
+      procedure Wait
+        (World   : in out Flock.Worlds.World_Type;
+         Seconds : Positive)
+      is
+         Still : constant Vector_Array (1 .. World.Boid_Count) :=
+                   [others => Zero];
+      begin
+         for Step in 1 .. 10 * Seconds loop
+            World.Step (Still, 0.1);
+         end loop;
+      end Wait;
+
+      World : Flock.Worlds.World_Type := Line (Passed_On => 0.8);
+   begin
+      World.Step ([1 .. Count + 1 => Zero], 0.1);
+      Check ("alarm takes time to rise",
+             Close (Alarm (World, 1), 0.2)
+             and then Alarm (World, 2) = 0.0);
+      Wait (World, 5);
+      Check ("prey that see a hunter are fully alarmed",
+             Close (Alarm (World, 1), 1.0));
+      Check ("alarm spreads, and gets weaker",
+             (for all I in 2 .. Count =>
+                Close (Alarm (World, I), 0.8 ** (I - 1), 0.1)));
+      Check ("prey learn where the hunter is",
+             (for all I in 1 .. Count =>
+                World.Boids.Element (I).Threat = Lair));
+      Check ("hunters are never alarmed", Alarm (World, Count + 1) = 0.0);
+
+      World := Line (Passed_On => 0.0);
+      Wait (World, 5);
+      Check ("alarm does not spread if that is turned off",
+             Alarm (World, 1) = 1.0 and then Alarm (World, 2) = 0.0);
+
+      World := Empty_World;
+      World.Set_Hunters (2, (Reach => 1.0, Rest_Time => 5.0));
+      World.Add_Boid
+        ((New_Boid (1, Zero) with delta Alarm => 1.0, Threat => Lair));
+      Wait (World, 5);
+      Check ("alarm fades", Alarm (World, 1) in 0.3 .. 0.4);
+      Wait (World, 10);
+      Check ("alarm ends", Alarm (World, 1) = 0.0);
+
+      World := Empty_World;
+      World.Set_Hunters (2, (Reach => 1.0, Rest_Time => 5.0));
+      World.Add_Boid (New_Boid (1, Zero, (-1.0E-6, 0.0, 0.0)));
+      World.Add_Boid (New_Boid (2, (20.0, 0.0, 0.0), Team => 2));
+      World.Set_Senses ((Field_Of_View => 4.0, others => <>));
+      Wait (World, 1);
+      Check ("prey do not see a hunter behind them", Alarm (World, 1) = 0.0);
+   end Test_Alarm;
 
    ---------------------
    -- Test_Atmosphere --
@@ -710,6 +860,139 @@ procedure Flock_Tests is
              Close (Point.Acceleration ((10.0, 0.0, 0.0), Obstacles), Zero));
    end Test_Gravity;
 
+   ---------------
+   -- Test_Hunt --
+   ---------------
+
+   --  Without alarm, between 32 and 36 of 60 prey are caught in each run
+
+   Most_Caught : constant := 30 * Hunt_Runs;
+
+   procedure Test_Hunt is
+      Total : constant Natural := Caught_In_Hunts (Alarm => True);
+   begin
+      Check ("hunters catch prey", Total > 10 * Hunt_Runs);
+      Check ("spreading alarm saves prey", Total < Most_Caught);
+   end Test_Hunt;
+
+   -----------------------------
+   -- Test_Hunt_Without_Alarm --
+   -----------------------------
+
+   procedure Test_Hunt_Without_Alarm is
+   begin
+      Check ("more prey are caught if alarm does not spread",
+             Caught_In_Hunts (Alarm => False) > Most_Caught);
+   end Test_Hunt_Without_Alarm;
+
+   ------------------
+   -- Test_Hunting --
+   ------------------
+
+   procedure Test_Hunting is
+      Hunting : constant Flock.Behaviours.Hunting.Hunting_Behaviour :=
+                  (Sight        => 50.0, Speed         => 10.0,
+                   Patrol_Speed => 5.0,  Response_Time => 1.0);
+      Fleeing : constant Flock.Behaviours.Fleeing.Fleeing_Behaviour :=
+                  (Speed => 10.0, Response_Time => 2.0);
+      Hunter  : constant Flock.Boids.Boid_Type :=
+                  New_Boid (9, Zero, Team => 2);
+
+      function Chase
+        (Hunter : Flock.Boids.Boid_Type;
+         Prey   : Vector_Array;
+         Course : Vector_3 := Zero)
+         return Vector_3;
+      --  The force on Hunter, with prey at these positions moving at Course,
+      --  another hunter close by, and a goal at +Z
+
+      -----------
+      -- Chase --
+      -----------
+
+      function Chase
+        (Hunter : Flock.Boids.Boid_Type;
+         Prey   : Vector_Array;
+         Course : Vector_3 := Zero)
+         return Vector_3
+      is
+         World : Flock.Worlds.World_Type := Empty_World;
+         Lair  : Flock.Routes.Route_Type;
+      begin
+         Lair.Waypoints.Append
+           (Flock.Routes.Waypoint_Type'
+              (Position => (0.0, 0.0, 1_000.0), others => <>));
+         World.Set_Route (2, Lair);
+         World.Set_Hunters (2, (Reach => 1.0, Rest_Time => 5.0));
+         World.Add_Boid (Hunter);
+         World.Add_Boid (New_Boid (10, (0.0, 0.0, -3.0), Team => 2));
+         for I in Prey'Range loop
+            World.Add_Boid (New_Boid (Boid_Id (I), Prey (I), Course));
+         end loop;
+         return Hunting.Force (Hunter, Zero, World);
+      end Chase;
+
+      None : constant Vector_Array (1 .. 0) := [others => Zero];
+   begin
+      Check ("hunters chase the nearest prey",
+             Close (Chase (Hunter, [(0.0, 40.0, 0.0), (-30.0, 0.0, 0.0)]),
+                    (-10.0, 0.0, 0.0)));
+      Check ("hunters aim ahead of their prey",
+             Close (Chase (Hunter, [(30.0, 0.0, 0.0)], (0.0, 10.0, 0.0)),
+                    Normalise ((1.0, 1.0, 0.0)) * 10.0, 1.0E-9));
+      Check ("hunters without prey in sight go home",
+             Close (Chase (Hunter, None), (0.0, 0.0, 1.0))
+             and then Close (Chase (Hunter, [(51.0, 0.0, 0.0)]),
+                             (0.0, 0.0, 1.0)));
+      Check ("resting hunters go home",
+             Close (Chase ((Hunter with delta Rest => 1.0),
+                           [(30.0, 0.0, 0.0)]),
+                    (0.0, 0.0, 1.0)));
+
+      declare
+         Prey  : constant Flock.Boids.Boid_Type :=
+                   (New_Boid (1, (3.0, 0.0, 0.0))
+                    with delta Alarm => 0.5, Threat => (1.0, 0.0, 0.0));
+      begin
+         Check ("alarmed prey flee from the threat",
+                Close (Fleeing.Force (Prey, Zero, Empty_World),
+                       (2.5, 0.0, 0.0)));
+         Check ("calm prey do not flee",
+                Fleeing.Force
+                  ((Prey with delta Alarm => 0.0), Zero, Empty_World)
+                = Zero);
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type := Empty_World;
+         Still : constant Vector_Array (1 .. 4) := [others => Zero];
+      begin
+         World.Set_Hunters (2, (Reach => 1.0, Rest_Time => 0.35));
+         World.Add_Boid ((New_Boid (1, (3.9, 0.0, 0.0))
+                          with delta Radius => 1.0));
+         World.Add_Boid ((Hunter with delta Radius => 2.0));
+         World.Add_Boid ((New_Boid (2, (0.0, 3.8, 0.0))
+                          with delta Radius => 1.0));
+         World.Add_Boid ((New_Boid (3, (0.0, 0.0, 4.1))
+                          with delta Radius => 1.0));
+         World.Step (Still, 0.1);
+         Check ("a hunter catches the nearest prey in reach, one at a time",
+                World.Boid_Count = 3 and then not World.Contains (2)
+                and then World.Caught.Last_Index = 1
+                and then World.Caught.First_Element = 2
+                and then World.Lost_Count = 0);
+         for Step in 1 .. 4 loop
+            World.Step (Still (1 .. 3), 0.1);
+         end loop;
+         Check ("a hunter rests before the next catch",
+                World.Caught.Last_Index = 1);
+         World.Step (Still (1 .. 3), 0.1);
+         Check ("a rested hunter catches again, but only in reach",
+                World.Contains (3) and then not World.Contains (1)
+                and then World.Contains (9));
+      end;
+   end Test_Hunting;
+
    ------------------
    -- Test_Metrics --
    ------------------
@@ -851,6 +1134,21 @@ procedure Flock_Tests is
              Close (Total (1.0, 0.5, 0.0), (0.0, 4.5, 0.0)));
       Check ("an earlier behaviour that wants nothing changes nothing",
              Close (Total (0.0, -1.0, 0.125), (1.0, -3.0, 0.0)));
+
+      --  Rounding can make a force of maximum thrust slightly too long
+      declare
+         List : Flock.Behaviours.Behaviour_List;
+      begin
+         List.Append (Upwards, 9.0, Priority => 1);
+         List.Append (Upwards, -1.0);
+         Check ("full thrust, with nothing useful to add",
+                (for all I in 1 .. 1_000 =>
+                   Close (Norm (List.Total_Force
+                                  (Boid,
+                                   (1.0, Real (I) / 7.0, Real (I) / 13.0),
+                                   Empty_World)),
+                          5.0)));
+      end;
    end Test_Priorities;
 
    -------------------------
@@ -1112,7 +1410,7 @@ procedure Flock_Tests is
 
    procedure Test_Ship_Sizes is
       Separation : constant Flock.Behaviours.Separation.Separation_Behaviour
-        := (Radius => 10.0, Between_Hulls => True);
+        := (Radius => 10.0, Between_Hulls => True, others => <>);
       Passing    : constant Flock.Behaviours.Passing.Passing_Behaviour :=
                      (Look_Ahead => 4.0, Clearance => 1.0,
                       Max_Range  => 50.0);
@@ -1630,6 +1928,18 @@ begin
    end if;
    if Chosen ("ships_in_world") then
       Test_Ships_In_World;
+   end if;
+   if Chosen ("hunting") then
+      Test_Hunting;
+   end if;
+   if Chosen ("alarm") then
+      Test_Alarm;
+   end if;
+   if Chosen ("hunt") then
+      Test_Hunt;
+   end if;
+   if Chosen ("hunt_without_alarm") then
+      Test_Hunt_Without_Alarm;
    end if;
    if Chosen ("teams_that_differ") then
       Test_Teams_That_Differ;

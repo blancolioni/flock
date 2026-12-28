@@ -42,7 +42,9 @@ package body Flock.Behaviours is
       C      : constant Real :=
                  Real'Max (0.0, Maximum ** 2 - Dot (Start, Start));
    begin
-      if Norm (Start + Useful) <= Maximum then
+      --  Start can be a rounding error longer than Maximum, even if there is
+      --  nothing to add
+      if A = 0.0 or else Norm (Start + Useful) <= Maximum then
          return Start + Useful;
       else
          --  Find the share of Useful that makes the norm exactly Maximum

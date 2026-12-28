@@ -118,6 +118,25 @@ test('ships use the attitude in the file, and only glow when gaining speed', () 
   assert.deepEqual(at(4), [[1, 0, 0], [0, 1, 0], 0]);
 });
 
+test('reads catches and alarm, which are both optional', () => {
+  const calm = boid(1, [0, 0, 0], [0, 0, 0]);
+  const prey = boid(2, [0, 0, 0], [0, 0, 0]);
+  const r = parseRecording(file([
+    { boids: [calm, prey], caught: [] },
+    { boids: [calm, { ...prey, alarm: 0.5 }], caught: [] },
+    { boids: [calm], caught: [2] },
+  ]));
+  assert.deepEqual(r.caught, [[], [], [2]]);
+  const alarm = (index, time) => {
+    const out = { position: [], velocity: [], forward: [], up: [] };
+    sampleTrack(r.boids[index], r.times, time, out);
+    return out.alarm;
+  };
+  assert.deepEqual([0, 1, 2, 4].map((t) => alarm(1, t)), [0, 0.25, 0.5, 0.5]);
+  assert.deepEqual([0, 1].map((t) => alarm(0, t)), [0, 0]);
+  assert.deepEqual(parseRecording(file([{ boids: [calm] }])).caught, [null]);
+});
+
 test('a boid without a ship faces the way it moves', () => {
   const r = parseRecording(file([{ boids: [boid(1, [0, 0, 0], [0, 5, 0])] }]));
   const out = { position: [], velocity: [], forward: [], up: [] };

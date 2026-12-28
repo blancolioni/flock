@@ -30,6 +30,8 @@ procedure Flock.Driver is
    View        : aliased GNAT.Strings.String_Access;
    Neighbours  : aliased GNAT.Strings.String_Access;
    Flight      : aliased GNAT.Strings.String_Access;
+   Hunters     : aliased GNAT.Strings.String_Access;
+   No_Alarm    : aliased Boolean := False;
    No_Avoid    : aliased Boolean := False;
    No_Priority : aliased Boolean := False;
    Teams_Alike : aliased Boolean := False;
@@ -109,6 +111,13 @@ procedure Flock.Driver is
          (Avoid_Obstacles => not No_Avoid,
           Prioritise      => not No_Priority));
 
+   function Hunt_Behaviours
+     (Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List
+   is (if Team = Flock.Scenarios.Hunter_Team
+       then Flock.Scenarios.Hunter_Behaviours
+       else Flock.Scenarios.Prey_Behaviours (Chosen_Character (Team)));
+
    function No_Behaviours
      (Unused_Team : Team_Id)
       return Flock.Behaviours.Behaviour_List;
@@ -173,7 +182,7 @@ procedure Flock.Driver is
       Define_Switch
         (Config, Scenario'Access,
          Long_Switch => "--scenario=",
-         Help        => "flock (default), tour, rock, planet or orbit",
+         Help        => "flock (default), tour, rock, hunt, planet or orbit",
          Argument    => "NAME");
       Define_Switch
         (Config, Output_Path'Access,
@@ -239,6 +248,15 @@ procedure Flock.Driver is
          Long_Switch => "--no-priorities",
          Help        => "Do not put avoiding obstacles first");
       Define_Switch
+        (Config, Hunters'Access,
+         Long_Switch => "--hunters=",
+         Help        => "Number of hunters, for hunt (default 3)",
+         Argument    => "COUNT");
+      Define_Switch
+        (Config, No_Alarm'Access,
+         Long_Switch => "--no-alarm",
+         Help        => "Prey do not warn each other, for hunt");
+      Define_Switch
         (Config, Teams_Alike'Access,
          Long_Switch => "--teams-alike",
          Help        => "Make all teams behave like team 1");
@@ -276,6 +294,8 @@ procedure Flock.Driver is
       Ada.Text_IO.Put_Line
         (" m," & World.Boid_Count'Image & " boids,"
          & World.Lost_Count'Image & " lost,"
+         & (if World.Has_Hunters
+            then World.Caught.Last_Index'Image & " caught," else "")
          & World.Contact_Count'Image & " contacts");
    end Report;
 
@@ -310,8 +330,10 @@ procedure Flock.Driver is
       Teams  : Flock.Behaviours.Team_Behaviours;
       Writer : Flock.Output.Json.Json_Writer;
    begin
-      for Team in 1 .. Team_Id (Chosen_Team_Count) loop
-         Teams.Set_Team (Team, Behaviours (Team));
+      for Boid of World.Boids loop
+         if not Teams.Has_Team (Boid.Team) then
+            Teams.Set_Team (Boid.Team, Behaviours (Boid.Team));
+         end if;
       end loop;
       World.Set_Senses (Chosen_Senses (World.Boids.First_Element.Senses));
       if Ships then
@@ -408,6 +430,26 @@ begin
               Default_Step_Count  => 1_200,
               Default_Frame_Every => 10);
       end;
+   elsif Scenario.all = "hunt" then
+      if Chosen_Team_Count > Flock.Scenarios.Max_Prey_Teams then
+         raise Usage_Error with "--teams must be at most 3 for hunt";
+      end if;
+      declare
+         World : Flock.Worlds.World_Type :=
+                   Flock.Scenarios.Hunt
+                     (Prey_Count   => Chosen_Boid_Count,
+                      Prey_Teams   => Chosen_Team_Count,
+                      Hunter_Count => To_Integer
+                        ("--hunters", Hunters.all, 3, 0),
+                      Seed         => Chosen_Seed,
+                      Alarm        => not No_Alarm);
+      begin
+         Run (World,
+              Hunt_Behaviours'Access,
+              Default_Time_Step   => 0.1,
+              Default_Step_Count  => 3_000,
+              Default_Frame_Every => 10);
+      end;
    elsif Scenario.all = "planet" then
       declare
          World : Flock.Worlds.World_Type :=
@@ -433,7 +475,7 @@ begin
       end;
    else
       raise Usage_Error with
-        "--scenario must be flock, tour, rock, planet or orbit";
+        "--scenario must be flock, tour, rock, hunt, planet or orbit";
    end if;
 
 exception

@@ -18,6 +18,7 @@ in December 2026, and the milestones are new.
 - Gravity and drag act on free boids whatever they decide, and are not limited
   by their thrust. They do not affect boids that fly ships.
 - Obstacles move at constant velocity. A boid that hits one is lost.
+- Alarm is part of the state of a boid, and changes after all boids have moved.
 - The simulator writes JSON. The viewer only reads that file, and does not
   simulate anything itself.
 
@@ -36,6 +37,7 @@ that measure whether the flock does what it should.
 - Milestone 3, priorities (`--no-priorities` turns them off)
 - Milestone 4, classic flight (`--flight=free` turns it off)
 - Milestone 5, teams that differ (`--teams-alike` turns it off)
+- Milestone 6, predators and prey (`hunt`, `--hunters`, `--no-alarm`)
 
 ## Milestones
 
@@ -99,10 +101,20 @@ their actual size, on the same scale of 1 to 25 as their speeds. What we found:
   right through each other until ships looked ahead for collisions with other
   ships, as they do for obstacles.
 
-### 6. Predators and prey
+### 6. Predators and prey (done)
 
-One team hunts and another flees, and alarm spreads through the flock. This
-uses the separate behaviours of milestone 5.
+One team hunts and the others flee, and alarm spreads through the flock. A hunter
+chases the nearest prey that it sees, and rests after each catch. Prey that see
+a hunter become alarmed and flee. They warn the teammates that follow them, who
+warn others in turn, and pass on where the hunter is. What we found:
+
+- Warnings save about a quarter of a single flock: three hunters catch about 26
+  of 60 prey, instead of 35.
+- They only matter if prey do not see far. Prey that see 80 m nearly all round
+  hardly gain from them.
+- Alarm has a price. A flock that spreads it gets less far along its route.
+- Alarm has to end, not just fade. Fleeing comes before goals, so a trace of
+  alarm was enough to keep prey from ever going back to their route.
 
 ### 7. Newtonian flight
 

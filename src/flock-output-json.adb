@@ -1,4 +1,5 @@
 with Ada.Strings.Fixed;
+with Ada.Strings.Unbounded;
 
 with Flock.Boids;
 with Flock.Obstacles;
@@ -43,7 +44,10 @@ package body Flock.Output.Json is
        & ", ""team"": " & Trim (Boid.Team'Image)
        & ", ""position"": " & To_Json (Boid.Position)
        & ", ""velocity"": " & To_Json (Boid.Velocity)
-       & Attitude_To_Json (Boid) & "}");
+       & Attitude_To_Json (Boid)
+       & (if Boid.Alarm < 0.01 then ""
+          else ", ""alarm"": " & Trim (Unit_Component (Boid.Alarm)'Image))
+       & "}");
 
    function To_Json (Obstacle : Flock.Obstacles.Obstacle_Type) return String
    is ("{""id"": " & Trim (Obstacle.Id'Image)
@@ -76,6 +80,8 @@ package body Flock.Output.Json is
        & ", ""radius"": " & To_Json (Waypoint.Radius)
        & ", ""reached"": " & Trim (Reached'Image) & "}");
 
+   function To_Json (Ids : Flock.Worlds.Boid_Id_Vectors.Vector) return String;
+
    ------------
    -- Create --
    ------------
@@ -100,6 +106,25 @@ package body Flock.Output.Json is
       Ada.Text_IO.Put_Line (Writer.File, "]}");
       Ada.Text_IO.Close (Writer.File);
    end Finish_Run;
+
+   -------------
+   -- To_Json --
+   -------------
+
+   function To_Json
+     (Ids : Flock.Worlds.Boid_Id_Vectors.Vector)
+      return String
+   is
+      use Ada.Strings.Unbounded;
+      Result : Unbounded_String;
+   begin
+      for Id of Ids loop
+         Append (Result,
+                 (if Result = Null_Unbounded_String then "" else ", ")
+                 & Trim (Id'Image));
+      end loop;
+      return "[" & To_String (Result) & "]";
+   end To_Json;
 
    ---------------
    -- Start_Run --
@@ -145,6 +170,8 @@ package body Flock.Output.Json is
          "{""step"": " & Trim (World.Step_Count'Image)
          & ", ""time"": " & To_Json (World.Time)
          & ", ""lost"": " & Trim (World.Lost_Count'Image)
+         & (if World.Has_Hunters
+            then ", ""caught"": " & To_Json (World.Caught) else "")
          & ", ""contacts"": " & Trim (World.Contact_Count'Image)
          & ", ""obstacles"": [");
       for Obstacle of World.Obstacles loop

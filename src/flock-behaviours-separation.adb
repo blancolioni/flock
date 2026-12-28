@@ -42,7 +42,10 @@ package body Flock.Behaviours.Separation is
                           (0.0, Distance - Boid.Radius - Neighbour.Radius)
                    else Distance);
       begin
-         if Gap <= Behaviour.Radius then
+         if Gap <= Behaviour.Radius
+           and then (not Behaviour.Teammates_Only
+                     or else Neighbour.Team = Boid.Team)
+         then
             Acceleration := @ + Away * (1.0 - Gap / Behaviour.Radius);
          end if;
       end Add;

@@ -25,7 +25,7 @@ export class FlockScene {
     this.chaseLengths = 4; // distance behind a boid, in lengths of that boid
     this.state = {
       position: [0, 0, 0], velocity: [0, 0, 0],
-      forward: [0, 0, 1], up: [0, 1, 0], thrust: 0,
+      forward: [0, 0, 1], up: [0, 1, 0], thrust: 0, alarm: 0,
     };
     this.right = new THREE.Vector3();
     this.up = new THREE.Vector3();
@@ -86,11 +86,14 @@ export class FlockScene {
       for (const boid of boids) {
         this.sizes.set(boid, boid.radius ? boid.radius / reach : FREE_SIZE);
       }
+      const alarm = new THREE.InstancedBufferAttribute(new Float32Array(boids.length), 1);
+      alarm.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('alarm', alarm);
       const mesh = new THREE.InstancedMesh(geometry, materials, boids.length);
       mesh.frustumCulled = false;
       const exhausts = new Exhausts(nozzles, boids.length);
       this.scene.add(mesh, exhausts.mesh);
-      return { team, boids, mesh, exhausts, highlight };
+      return { team, boids, mesh, exhausts, highlight, alarm };
     });
   }
 
@@ -282,7 +285,7 @@ export class FlockScene {
     const matrix = new THREE.Matrix4();
     const position = new THREE.Vector3();
     const scale = new THREE.Vector3();
-    for (const { boids, mesh, exhausts } of this.fleets) {
+    for (const { boids, mesh, exhausts, alarm } of this.fleets) {
       boids.forEach((boid, index) => {
         const present = sampleTrack(boid, times, this.time, this.state);
         position.fromArray(this.state.position);
@@ -299,8 +302,10 @@ export class FlockScene {
           .setPosition(position);
         mesh.setMatrixAt(index, matrix);
         exhausts.set(index, matrix, this.state.thrust);
+        alarm.setX(index, this.state.alarm);
       });
       mesh.instanceMatrix.needsUpdate = true;
+      alarm.needsUpdate = true;
       exhausts.update();
     }
   }

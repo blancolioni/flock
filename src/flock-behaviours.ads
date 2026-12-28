@@ -51,6 +51,11 @@ package Flock.Behaviours is
       List  : Behaviour_List'Class);
    --  Give Team its own list, in place of any earlier one
 
+   function Has_Team
+     (Teams : Team_Behaviours;
+      Team  : Team_Id)
+      return Boolean;
+
    function Total_Force
      (Teams   : Team_Behaviours;
       Boid    : Flock.Boids.Boid_Type;
@@ -86,5 +91,11 @@ private
       record
          Lists : Team_Maps.Map;
       end record;
+
+   function Has_Team
+     (Teams : Team_Behaviours;
+      Team  : Team_Id)
+      return Boolean
+   is (Teams.Lists.Contains (Team));
 
 end Flock.Behaviours;

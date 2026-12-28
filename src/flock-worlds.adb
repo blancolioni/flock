@@ -1,10 +1,4 @@
-with Ada.Containers.Vectors;
-with Ada.Numerics.Generic_Elementary_Functions;
-
 package body Flock.Worlds is
-
-   package Real_Functions is
-     new Ada.Numerics.Generic_Elementary_Functions (Real);
 
    procedure Move_Obstacles
      (World     : in out World_Type'Class;
@@ -19,12 +13,15 @@ package body Flock.Worlds is
 
    procedure Count_Contacts (World : in out World_Type'Class);
 
-   function View_Cosine
-     (Senses : Flock.Boids.Senses_Type)
-      return Real
-   is (if Senses.Field_Of_View >= Flock.Boids.Full_Circle then -1.0
-       else Real_Functions.Cos (Senses.Field_Of_View / 2.0));
-   --  The cosine of the angle from straight ahead to the edge of the view
+   procedure Catch_Prey
+     (World     : in out World_Type'Class;
+      Time_Step : Positive_Real);
+   --  Remove prey that a hunter can reach, and let hunters rest
+
+   procedure Update_Alarm
+     (World     : in out World_Type'Class;
+      Time_Step : Positive_Real);
+   --  Alarm prey that see a hunter, or an alarmed teammate
 
    procedure Update_Journeys (World : in out World_Type'Class);
    --  Give a new goal to each team that has reached its present one
@@ -53,6 +50,84 @@ package body Flock.Worlds is
    begin
       World.Obstacles.Append (Obstacle);
    end Add_Obstacle;
+
+   ----------------
+   -- Catch_Prey --
+   ----------------
+
+   procedure Catch_Prey
+     (World     : in out World_Type'Class;
+      Time_Step : Positive_Real)
+   is
+      use Flock.Vectors;
+
+      function Nearest_In_Reach
+        (Hunter : Flock.Boids.Boid_Type;
+         Reach  : Non_Negative_Real)
+         return Natural;
+      --  The index of the nearest prey within Reach, or zero if there is
+      --  none
+
+      ----------------------
+      -- Nearest_In_Reach --
+      ----------------------
+
+      function Nearest_In_Reach
+        (Hunter : Flock.Boids.Boid_Type;
+         Reach  : Non_Negative_Real)
+         return Natural
+      is
+         Best : Real := Reach;
+      begin
+         return Result : Natural := 0 do
+            for I in 1 .. World.Boids.Last_Index loop
+               declare
+                  Prey : Flock.Boids.Boid_Type renames World.Boids (I);
+                  Gap  : constant Real :=
+                           Norm (Prey.Position - Hunter.Position)
+                           - Prey.Radius - Hunter.Radius;
+               begin
+                  if not World.Is_Hunter (Prey.Team) and then Gap <= Best then
+                     Best := Gap;
+                     Result := I;
+                  end if;
+               end;
+            end loop;
+         end return;
+      end Nearest_In_Reach;
+
+      Index : Positive := 1;
+      Prey  : Natural;
+   begin
+      if World.Hunters.Is_Empty then
+         return;
+      end if;
+
+      while Index <= World.Boids.Last_Index loop
+         if World.Is_Hunter (World.Boids (Index).Team) then
+            if World.Boids (Index).Rest > 0.0 then
+               World.Boids (Index).Rest := Real'Max (0.0, @ - Time_Step);
+            else
+               declare
+                  Habits : constant Hunter_Type :=
+                             World.Hunters (World.Boids (Index).Team);
+               begin
+                  Prey :=
+                    Nearest_In_Reach (World.Boids (Index), Habits.Reach);
+                  if Prey > 0 then
+                     World.Boids (Index).Rest := Habits.Rest_Time;
+                     World.Caught.Append (World.Boids (Prey).Id);
+                     World.Boids.Delete (Prey);
+                     if Prey < Index then
+                        Index := @ - 1;
+                     end if;
+                  end if;
+               end;
+            end if;
+         end if;
+         Index := @ + 1;
+      end loop;
+   end Catch_Prey;
 
    --------------------
    -- Count_Contacts --
@@ -158,7 +233,8 @@ package body Flock.Worlds is
       Heading : constant Vector_3 := Flock.Boids.Heading (Boid);
       Length  : constant Real := Norm (Heading);
       Edge    : constant Real :=
-                  (if Length = 0.0 then -1.0 else View_Cosine (Boid.Senses));
+                  (if Length = 0.0 then -1.0 else Flock.Boids.View_Cosine
+                              (Boid.Senses));
       --  A free boid that is not moving can see all around
 
       procedure Look
@@ -298,6 +374,18 @@ package body Flock.Worlds is
    end Remove_Lost_Boids;
 
    ---------------
+   -- Set_Alarm --
+   ---------------
+
+   procedure Set_Alarm
+     (World : in out World_Type;
+      Alarm : Alarm_Type)
+   is
+   begin
+      World.Alarm := Alarm;
+   end Set_Alarm;
+
+   ---------------
    -- Set_Route --
    ---------------
 
@@ -325,6 +413,19 @@ package body Flock.Worlds is
          Boid.Senses := Senses;
       end loop;
    end Set_Senses;
+
+   -----------------
+   -- Set_Hunters --
+   -----------------
+
+   procedure Set_Hunters
+     (World  : in out World_Type;
+      Team   : Team_Id;
+      Habits : Hunter_Type)
+   is
+   begin
+      World.Hunters.Include (Team, Habits);
+   end Set_Hunters;
 
    --------------
    -- Set_Ship --
@@ -387,12 +488,132 @@ package body Flock.Worlds is
 
       Move_Obstacles (World, Time_Step);
       Remove_Lost_Boids (World, Starts, Time_Step);
+      Catch_Prey (World, Time_Step);
       Count_Contacts (World);
       Update_Journeys (World);
+      Update_Alarm (World, Time_Step);
 
       World.Step_Count := @ + 1;
       World.Time := @ + Time_Step;
    end Step;
+
+   ------------------
+   -- Update_Alarm --
+   ------------------
+
+   procedure Update_Alarm
+     (World     : in out World_Type'Class;
+      Time_Step : Positive_Real)
+   is
+      use Flock.Vectors;
+
+      type Alarm_State is
+         record
+            Level  : Flock.Boids.Alarm_Level;
+            Threat : Vector_3;
+         end record;
+
+      Settings : Alarm_Type renames World.Alarm;
+      States   : array (1 .. World.Boids.Last_Index) of Alarm_State;
+      --  All boids look before any of them changes
+
+      function Next_State
+        (Boid : Flock.Boids.Boid_Type)
+         return Alarm_State;
+
+      ----------------
+      -- Next_State --
+      ----------------
+
+      function Next_State
+        (Boid : Flock.Boids.Boid_Type)
+         return Alarm_State
+      is
+         Calm   : constant Real :=
+                    Boid.Alarm / (1.0 + Time_Step / Settings.Duration);
+         Level  : Real := 0.0;
+         Threat : Vector_3 := Boid.Threat;
+         Near   : Real := Settings.Sight;
+
+         procedure Look
+           (Neighbour : Flock.Boids.Boid_Type;
+            Offset    : Vector_3;
+            Distance  : Non_Negative_Real);
+
+         procedure Listen
+           (Neighbour : Flock.Boids.Boid_Type;
+            Offset    : Vector_3;
+            Distance  : Non_Negative_Real);
+
+         ------------
+         -- Listen --
+         ------------
+
+         procedure Listen
+           (Neighbour : Flock.Boids.Boid_Type;
+            Offset    : Vector_3;
+            Distance  : Non_Negative_Real)
+         is
+            pragma Unreferenced (Offset, Distance);
+         begin
+            if Neighbour.Alarm * Settings.Passed_On > Level then
+               Level := Neighbour.Alarm * Settings.Passed_On;
+               Threat := Neighbour.Threat;
+            end if;
+         end Listen;
+
+         ----------
+         -- Look --
+         ----------
+
+         procedure Look
+           (Neighbour : Flock.Boids.Boid_Type;
+            Offset    : Vector_3;
+            Distance  : Non_Negative_Real)
+         is
+         begin
+            if World.Is_Hunter (Neighbour.Team)
+              and then Distance <= Near
+              and then Flock.Boids.Can_See (Boid, Offset)
+            then
+               Near := Distance;
+               Level := 1.0;
+               Threat := Neighbour.Position;
+            end if;
+         end Look;
+
+      begin
+         World.For_Each_Neighbour (Boid, Settings.Sight, Look'Access);
+         if Level = 0.0 and then Settings.Passed_On > 0.0 then
+            World.For_Each_Teammate (Boid, Settings.Hearing, Listen'Access);
+         end if;
+         if Level > Calm then
+            return
+              (Level  =>
+                 Real'Min (Level, Calm + Time_Step / Settings.Rise_Time),
+               Threat => Threat);
+         elsif Calm < Settings.Calm_Below then
+            return (Level => 0.0, Threat => Zero);
+         else
+            return (Level => Calm, Threat => Boid.Threat);
+         end if;
+      end Next_State;
+
+   begin
+      if World.Hunters.Is_Empty then
+         return;
+      end if;
+
+      for I in States'Range loop
+         States (I) :=
+           (if World.Is_Hunter (World.Boids (I).Team) then (0.0, Zero)
+            else Next_State (World.Boids (I)));
+      end loop;
+      for I in States'Range loop
+         World.Boids (I).Alarm := States (I).Level;
+         World.Boids (I).Threat := States (I).Threat;
+      end loop;
+   end Update_Alarm;
 
    ---------------------
    -- Update_Journeys --

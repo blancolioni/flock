@@ -11,6 +11,7 @@ All quantities are in SI units.
     bin/flock-driver --scenario=rock --field-of-view=200 --neighbours=5
     bin/flock-driver --scenario=tour --teams=4 --teams-alike
     bin/flock-driver --scenario=tour --teams=4 --flight=free
+    bin/flock-driver --scenario=hunt --boids=60 --hunters=3
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=orbit
     bin/flock-driver --help
@@ -28,6 +29,8 @@ what is planned.
   halfway along each leg.
 - `rock`: a flock with a goal has to split around a large rock and join up
   again.
+- `hunt`: Thargoids wait at the centre of the route of `tour`, and hunt the
+  Cobras that fly along it. `--boids` is the number of prey, in up to 3 teams.
 - `planet`: a flock flies through moving rocks, straight at a miniature planet
   with an atmosphere. Add `--no-avoidance` to see what happens when boids do
   not steer around obstacles.
@@ -53,10 +56,12 @@ forces up as equals. To add a behaviour, implement
 - Goals: fly to the next waypoint on the team's route. The team moves on when
   its centre arrives.
 - Cruising: keep a steady speed, in any direction
+- Hunting: chase the nearest prey in sight, aiming ahead of it
+- Fleeing: fly away from the hunter that the boid is alarmed about
 
 ## Flight
 
-In `flock`, `tour` and `rock`, boids fly ships as in classic Elite. A ship always
+In `flock`, `tour`, `rock` and `hunt`, boids fly ships as in classic Elite. A ship always
 moves the way it points, and controls only its speed, roll and pitch. The total
 force from the behaviours is what the pilot aims for: it rolls until the way it
 wants to go is straight above or below, pitches towards it, and slows down if it
@@ -90,10 +95,21 @@ Each team of ships also behaves in its own way:
 Use `--teams-alike` to make every team behave like the Cobras. They still fly
 their own ships. Free boids all behave alike.
 
+## Hunters and prey
+
+A hunter sees prey up to 150 m away. It catches one when their hulls are within
+3 m of each other, and then rests for 15 seconds. Hunters without prey in sight
+go back to the centre.
+
+Prey see a hunter up to 40 m away, become alarmed, and flee. Alarm passes from
+one boid to the teammates that follow it, a little weaker each time, along with
+where the hunter is. It fades once the danger is out of sight. With
+`--no-alarm`, prey do not warn each other, and hunters catch more of them.
+
 ## Senses
 
 A boid aligns and groups only with teammates that it can see, and only with the
-nearest few of those. In `tour` and `rock`, boids see 270 degrees and follow 7
+nearest few of those. In `tour`, `rock` and `hunt`, boids see 270 degrees and follow 7
 teammates; in other scenarios they see and follow everyone in range. Change this
 with `--field-of-view=DEGREES` and `--neighbours=COUNT` (or `all`). Boids notice
 obstacles, and other boids that come too close, all around.
@@ -117,11 +133,11 @@ One JSON document, with one frame per line:
                     "atmosphere": {"surface_density", "scale_height",
                                    "height"} or null}],
      "frames": [
-       {"step", "time", "lost", "contacts",
+       {"step", "time", "lost", "caught", "contacts",
         "obstacles": [{"id", "position", "velocity"}],
         "goals": [{"team", "position", "radius", "reached"}],
         "boids": [{"id", "team", "position", "velocity",
-                   "radius", "forward", "up"}]}
+                   "radius", "forward", "up", "alarm"}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
@@ -130,6 +146,8 @@ Lost boids no longer appear in `boids`. `goals` has the waypoint that each team
 with a route is heading for, and how many it has reached so far. `forward` and
 `up` are unit vectors that say which way a ship points, and `radius` is that of
 the sphere that just holds it. Boids that do not fly a ship do not have them.
+`caught` lists the ids of the prey caught so far, if there are hunters. `alarm`
+is from 0 to 1, and is left out for calm boids.
 
 ## Viewer
 
@@ -146,7 +164,8 @@ to zoom. Choose a boid in the panel to follow it.
 Team 1 flies the Cobra Mark III, team 2 the Fer-de-Lance, team 3 the Viper and
 team 4 the Thargoid. Further teams start again with the Cobra. Ships are drawn
 at their real size, except that distant ones are enlarged so that you can see
-them. Each ship's edges are lit in its team's colour. The ships are from [Oolite](https://oolite.space),
+them. Each ship's edges are lit in its team's colour, which
+turns to red when it is alarmed. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md).
 Engines glow when a ship gains speed. For boids that do not fly a ship, they glow
 with thrust, which the viewer works out from the change in velocity that gravity

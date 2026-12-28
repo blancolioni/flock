@@ -59,6 +59,8 @@ export function parseRecording(text) {
     obstacles: bodies,
     lost: frames.map((frame) => frame.lost),
     contacts: frames.map((frame) => frame.contacts),
+    // The ids of the boids caught so far, or null if there are no hunters
+    caught: frames.map((frame) => frame.caught ?? null),
   };
   recording.teams = [...new Set(recording.boids.map((b) => b.team))].sort(
     (a, b) => a - b,
@@ -89,6 +91,10 @@ function buildTracks(frames, key) {
       }
       track.states.set(item.position, index * STRIDE);
       track.states.set(item.velocity, index * STRIDE + 3);
+      if (item.alarm) {
+        track.alarms ??= new Float32Array(frames.length); // calm if not in the file
+        track.alarms[index] = item.alarm;
+      }
       if (track.forwards) {
         track.forwards.set(item.forward, index * 3);
         track.ups.set(item.up, index * 3);
@@ -220,7 +226,7 @@ export function frameAt(times, time) {
 
 // Writes the position and velocity at the given time to `out`, and returns
 // whether the item exists then. A lost item keeps its last known state.
-// For boids, also writes the thrust, and the forward and up directions, which
+// For boids, also writes how alarmed they are, the thrust, and the forward and up directions, which
 // are only roughly unit vectors at right angles.
 // Between frames, a cubic curve matches position and velocity at both ends.
 export function sampleTrack(track, times, time, out) {
@@ -243,6 +249,7 @@ export function sampleTrack(track, times, time, out) {
       }
     }
     if (track.thrusts) out.thrust = track.thrusts[frame];
+    out.alarm = track.alarms?.[frame] ?? 0;
     return present;
   }
 
@@ -272,6 +279,8 @@ export function sampleTrack(track, times, time, out) {
       }
     }
   }
+  const alarm = track.alarms?.[frame] ?? 0;
+  out.alarm = alarm + ((track.alarms?.[frame + 1] ?? 0) - alarm) * s;
   if (track.thrusts) {
     out.thrust =
       track.thrusts[frame] + (track.thrusts[frame + 1] - track.thrusts[frame]) * s;

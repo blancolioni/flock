@@ -1,3 +1,5 @@
+with Ada.Containers.Vectors;
+
 with Flock.Boids;
 with Flock.Gravity;
 with Flock.Obstacles;
@@ -36,6 +38,49 @@ package Flock.Worlds is
       Team  : Team_Id;
       Ship  : Flock.Ships.Ship_Type);
    --  Put every boid now in Team in a ship, with Classic flight
+
+   type Hunter_Type is
+      record
+         Reach     : Non_Negative_Real;
+         --  A hunter catches prey when the gap between them is this small
+         Rest_Time : Non_Negative_Real;
+         --  Seconds that it rests after catching something
+      end record;
+
+   procedure Set_Hunters
+     (World  : in out World_Type;
+      Team   : Team_Id;
+      Habits : Hunter_Type);
+   --  Make Team hunt. All teams that do not hunt are prey.
+
+   function Is_Hunter
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean;
+
+   function Has_Hunters (World : World_Type) return Boolean;
+
+   type Alarm_Type is
+      record
+         Sight      : Non_Negative_Real       := 40.0;
+         --  Prey are alarmed when they see a hunter within this distance
+         Hearing    : Non_Negative_Real       := 50.0;
+         Passed_On  : Flock.Boids.Alarm_Level := 0.9;
+         --  Prey that do not see a hunter take over this share of the alarm
+         --  of the teammates that they follow, within the distance Hearing.
+         --  Zero stops alarm from spreading.
+         Rise_Time  : Positive_Real           := 0.5;
+         --  Seconds to become fully alarmed
+         Duration   : Positive_Real           := 5.0;
+         --  Alarm falls to about a third in this many seconds
+         Calm_Below : Flock.Boids.Alarm_Level := 0.1;
+         --  Alarm that falls below this is over. Fleeing comes before goals,
+         --  so a trace of alarm would be enough to keep prey away from them.
+      end record;
+
+   procedure Set_Alarm
+     (World : in out World_Type;
+      Alarm : Alarm_Type);
 
    procedure Move_Apart
      (World : in out World_Type;
@@ -123,6 +168,13 @@ package Flock.Worlds is
    --  Number of boids that have hit an obstacle. These boids are removed
    --  from the world.
 
+   package Boid_Id_Vectors is
+     new Ada.Containers.Vectors (Positive, Boid_Id);
+
+   function Caught (World : World_Type) return Boid_Id_Vectors.Vector;
+   --  The prey that hunters have caught so far, in order. These boids are
+   --  removed from the world too, but are not counted as lost.
+
    function Contact_Count (World : World_Type) return Natural;
    --  Number of times that two boids have touched. A pair that stays in
    --  contact is counted once. Contact does not affect the boids.
@@ -139,7 +191,8 @@ package Flock.Worlds is
    with Pre'Class => Forces'First = 1
      and then Forces'Last = World.Boid_Count;
    --  Advance the world: move the boids, then the obstacles, then look for
-   --  collisions, then see which teams have reached their goals. Obstacles
+   --  collisions and catches, then see which teams have reached their goals
+   --  and which boids are alarmed. Obstacles
    --  move at constant velocity. Forces has the thrust wanted by each boid,
    --  in the same order as Boids. Gravity and air do not affect boids with
    --  Classic flight.
@@ -174,12 +227,18 @@ private
    package Journey_Maps is
      new Ada.Containers.Ordered_Maps (Team_Id, Journey_Type);
 
+   package Hunter_Maps is
+     new Ada.Containers.Ordered_Maps (Team_Id, Hunter_Type);
+
    type World_Type is tagged
       record
          Gravity    : Gravity_Holders.Holder;
          Boids      : Flock.Boids.Boid_Vectors.Vector;
          Obstacles  : Flock.Obstacles.Obstacle_Vectors.Vector;
          Journeys   : Journey_Maps.Map;
+         Hunters    : Hunter_Maps.Map;
+         Alarm      : Alarm_Type;
+         Caught     : Boid_Id_Vectors.Vector;
          Touching   : Boid_Pair_Sets.Set;
          Largest    : Non_Negative_Real := 0.0;
          Lost       : Natural           := 0;
@@ -239,8 +298,20 @@ private
    is (World.Gravity.Constant_Reference.Acceleration
          (Position, World.Obstacles));
 
+   function Has_Hunters (World : World_Type) return Boolean
+   is (not World.Hunters.Is_Empty);
+
+   function Is_Hunter
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean
+   is (World.Hunters.Contains (Team));
+
    function Lost_Count (World : World_Type) return Natural
    is (World.Lost);
+
+   function Caught (World : World_Type) return Boid_Id_Vectors.Vector
+   is (World.Caught);
 
    function Contact_Count (World : World_Type) return Natural
    is (World.Contacts);

@@ -93,6 +93,30 @@ package Flock.Scenarios is
    --  Flocking_Behaviours, following a route and avoiding obstacles.
    --  Avoiding obstacles comes first if Prioritise is True.
 
+   Hunter_Team     : constant Team_Id := 4;
+   Max_Prey_Teams  : constant := 3;
+
+   function Hunt
+     (Prey_Count   : Positive;
+      Prey_Teams   : Positive;
+      Hunter_Count : Natural;
+      Seed         : Integer;
+      Alarm        : Boolean := True)
+      return Flock.Worlds.World_Type
+   with Pre => Prey_Teams <= Max_Prey_Teams;
+   --  Prey that fly laps of the same route as in Grand_Tour, each team
+   --  starting at a different waypoint, and hunters that wait at the centre.
+   --  Boids have Natural_Senses. Alarm spreads from one boid to the next if
+   --  Alarm is True: otherwise, each has to see the danger for itself.
+
+   function Prey_Behaviours
+     (Character : Character_Type := Plain)
+      return Flock.Behaviours.Behaviour_List;
+   --  Tour_Behaviours, and fleeing from hunters
+
+   function Hunter_Behaviours return Flock.Behaviours.Behaviour_List;
+   --  Hunting alone, while avoiding obstacles and other boids
+
    Rock_Radius : constant := 40.0;
 
    function Rock_Encounter

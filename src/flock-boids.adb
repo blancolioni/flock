@@ -1,4 +1,9 @@
+with Ada.Numerics.Generic_Elementary_Functions;
+
 package body Flock.Boids is
+
+   package Real_Functions is
+     new Ada.Numerics.Generic_Elementary_Functions (Real);
 
    ----------------
    -- Apply_Drag --
@@ -39,6 +44,24 @@ package body Flock.Boids is
       Boid.Attitude := Flock.Ships.Level (Boid.Velocity);
       Boid.Velocity := Boid.Attitude.Forward * Speed;
    end Board;
+
+   -------------
+   -- Can_See --
+   -------------
+
+   function Can_See
+     (Boid   : Boid_Type;
+      Offset : Flock.Vectors.Vector_3)
+      return Boolean
+   is
+      use Flock.Vectors;
+      Facing : constant Vector_3 := Heading (Boid);
+   begin
+      return Facing = Zero
+        or else Boid.Senses.Field_Of_View >= Full_Circle
+        or else Dot (Offset, Facing)
+                >= View_Cosine (Boid.Senses) * Norm (Offset) * Norm (Facing);
+   end Can_See;
 
    ---------
    -- Fly --
@@ -86,5 +109,13 @@ package body Flock.Boids is
       Boid.Velocity := @ + (Gravity + Thrust / Boid.Mass) * Time_Step;
       Boid.Position := @ + Boid.Velocity * Time_Step;
    end Update;
+
+   -----------------
+   -- View_Cosine --
+   -----------------
+
+   function View_Cosine (Senses : Senses_Type) return Real
+   is (if Senses.Field_Of_View >= Full_Circle then -1.0
+       else Real_Functions.Cos (Senses.Field_Of_View / 2.0));
 
 end Flock.Boids;
