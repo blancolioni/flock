@@ -60,21 +60,43 @@ Safety comes first when thrust is limited. At present all forces are added up
 and then cut to the maximum thrust, so cohesion can weaken avoidance just when
 it matters.
 
-### 4. Teams that differ
+### 4. Thrusters
+
+The result of the flocking step becomes a goal, and each boid does its best to
+meet it with the thrusters it has. At present that result is a force, which is
+applied directly: a boid can push equally hard in any direction, at once.
+
+- Behaviours decide what a boid wants: a change in velocity. They do not need
+  to know how it will be achieved.
+- A boid has a heading, and a set of thrusters, each with a direction and a
+  maximum thrust. A typical ship has a strong main engine at the back and weak
+  manoeuvring thrusters. Turning takes time.
+- A separate flight controller chooses the heading and the thrust of each
+  thruster to get as close to the goal as it can. It may have to turn around
+  to brake.
+- The output includes the heading and thrust, so that the viewer can show them
+  instead of working them out from the velocity.
+
+The tests should measure how closely boids meet their goals, and whether
+flocks still hold together and avoid obstacles. Avoidance will probably have to
+look further ahead, to allow for the time it takes to turn.
+
+### 5. Teams that differ
 
 Each team has its own behaviours and limits. At present all boids share one
 list of behaviours, and teams differ only in their route and in whom they
 align and group with.
 
-### 5. Predators and prey
+### 6. Predators and prey
 
 One team hunts and another flees, and alarm spreads through the flock. This
-needs milestone 4.
+needs milestone 5.
 
-### 6. Limited fuel
+### 7. Limited fuel
 
 Thrust uses up fuel, so boids have to coast, use gravity, or slow down in an
-atmosphere.
+atmosphere. This works best after milestone 4, when each thruster can use fuel
+at its own rate.
 
 ## Also worth doing
 
