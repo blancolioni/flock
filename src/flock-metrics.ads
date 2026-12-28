@@ -13,4 +13,11 @@ package Flock.Metrics is
       return Non_Negative_Real;
    --  Root mean square distance of boids from their centre, in metres
 
+   function Group_Count
+     (World : Flock.Worlds.World_Type'Class;
+      Gap   : Positive_Real)
+      return Natural;
+   --  Number of separate groups of boids. Two boids belong to the same group
+   --  if a chain of boids, each within Gap metres of the next, connects them.
+
 end Flock.Metrics;

@@ -5,8 +5,8 @@ package Flock.Behaviours.Alignment is
          Radius        : Positive_Real;
          Response_Time : Positive_Real;
       end record;
-   --  Match the mean velocity of teammates within Radius, closing the
-   --  difference over about Response_Time seconds.
+   --  Match the mean velocity of teammates within Radius that the boid pays
+   --  attention to, closing the difference over about Response_Time seconds.
 
    overriding function Force
      (Behaviour : Alignment_Behaviour;

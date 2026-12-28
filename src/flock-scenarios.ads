@@ -1,4 +1,7 @@
+with Ada.Numerics;
+
 with Flock.Behaviours;
+with Flock.Boids;
 with Flock.Worlds;
 
 package Flock.Scenarios is
@@ -7,6 +10,13 @@ package Flock.Scenarios is
    Asteroid_Mass   : constant := 1.0E16;
    Asteroid_Mu     : constant := Gravitational_Constant * Asteroid_Mass;
    Orbit_Radius    : constant := 15_000.0;
+
+   Natural_Senses : constant Flock.Boids.Senses_Type :=
+                      (Field_Of_View => 1.5 * Ada.Numerics.Pi,
+                       Max_Teammates => 7);
+   --  Roughly what starlings are thought to use. This suits flocks that have
+   --  a goal. Without one, parts of a flock that lose sight of each other
+   --  have nothing to bring them back together.
 
    function Circular_Orbit return Flock.Worlds.World_Type;
    --  A single boid in a circular orbit around an asteroid at the origin.
@@ -39,10 +49,22 @@ package Flock.Scenarios is
       return Flock.Worlds.World_Type;
    --  Teams that start together at the origin and fly laps of the same
    --  route, with a rock halfway along each leg. Each team starts with a
-   --  different waypoint, as far as there are enough of them.
+   --  different waypoint, as far as there are enough of them. Boids have
+   --  Natural_Senses.
 
    function Tour_Behaviours return Flock.Behaviours.Behaviour_List;
    --  Flocking_Behaviours, following a route and avoiding obstacles
+
+   Rock_Radius : constant := 40.0;
+
+   function Rock_Encounter
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type;
+   --  A flock that starts at -X, with a goal at +X, and a large rock at the
+   --  origin directly in the way. Boids have Natural_Senses. Use
+   --  Tour_Behaviours with this.
 
    Planet_Radius          : constant := 200.0;
    Planet_Surface_Gravity : constant := 1.0;

@@ -8,11 +8,13 @@ All quantities are in SI units.
     bin/flock-driver --boids=200 --teams=2 --seed=42
     bin/flock-driver --cruise-speed=5
     bin/flock-driver --scenario=tour --teams=2
+    bin/flock-driver --scenario=rock --field-of-view=200 --neighbours=5
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=orbit
     bin/flock-driver --help
 
-Run the tests with `cd tests && alr run`. See [ROADMAP.md](ROADMAP.md) for
+Run the tests with `cd tests && alr run`. To run only some of them, name the
+sections: `tests/bin/flock_tests senses routes`. See [ROADMAP.md](ROADMAP.md) for
 what is planned.
 
 ## Scenarios
@@ -22,6 +24,8 @@ what is planned.
   `--cruise-speed` to keep the flock moving.
 - `tour`: each team flies laps of a route with four waypoints, with a rock
   halfway along each leg.
+- `rock`: a flock with a goal has to split around a large rock and join up
+  again.
 - `planet`: a flock flies through moving rocks, straight at a miniature planet
   with an atmosphere. Add `--no-avoidance` to see what happens when boids do
   not steer around obstacles.
@@ -42,6 +46,14 @@ its maximum thrust. To add a behaviour, implement
 - Goals: fly to the next waypoint on the team's route. The team moves on when
   its centre arrives.
 - Cruising: keep a steady speed, in any direction
+
+## Senses
+
+A boid aligns and groups only with teammates that it can see, and only with the
+nearest few of those. In `tour` and `rock`, boids see 270 degrees and follow 7
+teammates; in other scenarios they see and follow everyone in range. Change this
+with `--field-of-view=DEGREES` and `--neighbours=COUNT` (or `all`). Boids notice
+obstacles, and other boids that come too close, all around.
 
 ## Environment
 

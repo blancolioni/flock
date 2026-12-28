@@ -5,8 +5,9 @@ package Flock.Behaviours.Cohesion is
          Radius        : Positive_Real;
          Response_Time : Positive_Real;
       end record;
-   --  Steer towards the centre of teammates within Radius, as if attached to
-   --  it by a spring: the acceleration is distance / Response_Time ** 2.
+   --  Steer towards the centre of teammates within Radius that the boid pays
+   --  attention to, as if attached to it by a spring: the acceleration is
+   --  distance / Response_Time ** 2.
 
    overriding function Force
      (Behaviour : Cohesion_Behaviour;

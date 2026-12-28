@@ -10,6 +10,49 @@ package body Flock.Metrics is
    package Real_Functions is
      new Ada.Numerics.Generic_Elementary_Functions (Real);
 
+   -----------------
+   -- Group_Count --
+   -----------------
+
+   function Group_Count
+     (World : Flock.Worlds.World_Type'Class;
+      Gap   : Positive_Real)
+      return Natural
+   is
+      Boids   : constant Flock.Boids.Boid_Vectors.Vector := World.Boids;
+      Visited : array (1 .. Boids.Last_Index) of Boolean := [others => False];
+
+      procedure Visit (Index : Positive);
+      --  Mark the whole group that this boid belongs to
+
+      -----------
+      -- Visit --
+      -----------
+
+      procedure Visit (Index : Positive) is
+      begin
+         Visited (Index) := True;
+         for Other in Visited'Range loop
+            if not Visited (Other)
+              and then Norm (Boids (Other).Position - Boids (Index).Position)
+                       <= Gap
+            then
+               Visit (Other);
+            end if;
+         end loop;
+      end Visit;
+
+   begin
+      return Count : Natural := 0 do
+         for Index in Visited'Range loop
+            if not Visited (Index) then
+               Count := @ + 1;
+               Visit (Index);
+            end if;
+         end loop;
+      end return;
+   end Group_Count;
+
    ------------------
    -- Polarisation --
    ------------------

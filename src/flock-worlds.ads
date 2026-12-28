@@ -25,6 +25,11 @@ package Flock.Worlds is
      (World    : in out World_Type;
       Obstacle : Flock.Obstacles.Obstacle_Type);
 
+   procedure Set_Senses
+     (World  : in out World_Type;
+      Senses : Flock.Boids.Senses_Type);
+   --  Give every boid now in the world the same senses
+
    procedure Set_Route
      (World : in out World_Type;
       Team  : Team_Id;
@@ -77,6 +82,17 @@ package Flock.Worlds is
                    Distance  : Non_Negative_Real));
    --  Call Process for every other boid within Radius of Boid.
    --  Offset is the vector from Boid to Neighbour, and Distance its norm.
+
+   procedure For_Each_Teammate
+     (World   : World_Type;
+      Boid    : Flock.Boids.Boid_Type;
+      Radius  : Non_Negative_Real;
+      Process : not null access
+        procedure (Neighbour : Flock.Boids.Boid_Type;
+                   Offset    : Flock.Vectors.Vector_3;
+                   Distance  : Non_Negative_Real));
+   --  The same, but only for the teammates that Boid can see and pays
+   --  attention to, according to its senses
 
    function Obstacles
      (World : World_Type)

@@ -66,6 +66,7 @@ package body Flock.Scenarios is
                 Max_Thrust => 5.0,
                 Radius     => 0.25,
                 Drag_Area  => 0.01,
+                Senses     => <>,
                 Position   => Centre + Offset,
                 Velocity   => Velocity + Extra));
          end;
@@ -191,6 +192,7 @@ package body Flock.Scenarios is
             Centre    => Zero,
             Velocity  => Zero,
             Max_Speed => 5.0);
+         World.Set_Senses (Natural_Senses);
       end return;
    end Grand_Tour;
 
@@ -325,6 +327,41 @@ package body Flock.Scenarios is
       end loop;
       return V * Radius;
    end Random_In_Sphere;
+
+   --------------------
+   -- Rock_Encounter --
+   --------------------
+
+   function Rock_Encounter
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type
+   is
+      Gravity   : Flock.Gravity.Uniform_Gravity;
+      Generator : Ada.Numerics.Float_Random.Generator;
+      Route     : Flock.Routes.Route_Type;
+   begin
+      Ada.Numerics.Float_Random.Reset (Generator, Seed);
+      Route.Waypoints.Append
+        (Flock.Routes.Waypoint_Type'
+           (Position => (500.0, 0.0, 0.0), Radius => 40.0));
+
+      return World : Flock.Worlds.World_Type :=
+        Flock.Worlds.Create (Gravity)
+      do
+         World.Add_Obstacle ((Id => 1, Radius => Rock_Radius, others => <>));
+         for Team in 1 .. Team_Count loop
+            World.Set_Route (Team_Id (Team), Route);
+         end loop;
+         Add_Random_Boids
+           (World, Generator, Boid_Count, Team_Count,
+            Centre    => (-300.0, 0.0, 0.0),
+            Velocity  => (8.0, 0.0, 0.0),
+            Max_Speed => 1.0);
+         World.Set_Senses (Natural_Senses);
+      end return;
+   end Rock_Encounter;
 
    ---------------------
    -- Tour_Behaviours --

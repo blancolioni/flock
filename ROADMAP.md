@@ -31,6 +31,8 @@ that measure whether the flock does what it should.
   gravity compensation (`planet`)
 - Web viewer
 - Milestone 1, goals (`tour`, `--cruise-speed`)
+- Milestone 2, more realistic perception (`rock`, `--field-of-view`,
+  `--neighbours`)
 
 ## Milestones
 
@@ -39,12 +41,18 @@ that measure whether the flock does what it should.
 A flock used to form and then drift. Teams can now follow a route of
 waypoints, and boids without a goal can keep a cruising speed.
 
-### 2. More realistic perception
+### 2. More realistic perception (done)
 
-Boids have a limited field of view, and respond to their nearest few
-neighbours instead of everyone within a fixed distance. Starlings appear to
-track about seven neighbours. This should help a flock to split around an
-obstacle and join up again.
+Boids have a limited field of view, and follow their nearest few teammates
+instead of everyone within a fixed distance. Starlings appear to track about
+seven neighbours. What we found:
+
+- With a goal, a flock splits around an obstacle and joins up again, and loses
+  far fewer boids than an all-seeing one.
+- Without a goal, groups that lose sight of each other never meet again. That
+  is why `flock` and `planet` still use all-seeing boids.
+- Separation has to work all around. When boids did not notice others close
+  behind them, slow flocks lost their common direction.
 
 ### 3. Priorities
 

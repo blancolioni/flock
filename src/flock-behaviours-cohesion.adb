@@ -31,16 +31,14 @@ package body Flock.Behaviours.Cohesion is
          Offset    : Vector_3;
          Distance  : Non_Negative_Real)
       is
-         pragma Unreferenced (Distance);
+         pragma Unreferenced (Neighbour, Distance);
       begin
-         if Neighbour.Team = Boid.Team then
-            Total := @ + Offset;
-            Count := @ + 1;
-         end if;
+         Total := @ + Offset;
+         Count := @ + 1;
       end Add;
 
    begin
-      World.For_Each_Neighbour (Boid, Behaviour.Radius, Add'Access);
+      World.For_Each_Teammate (Boid, Behaviour.Radius, Add'Access);
       return (if Count = 0 then Zero
               else Total / Real (Count)
                    * (Boid.Mass / Behaviour.Response_Time ** 2));

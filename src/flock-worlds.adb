@@ -1,4 +1,10 @@
+with Ada.Containers.Vectors;
+with Ada.Numerics.Generic_Elementary_Functions;
+
 package body Flock.Worlds is
+
+   package Real_Functions is
+     new Ada.Numerics.Generic_Elementary_Functions (Real);
 
    procedure Move_Obstacles
      (World     : in out World_Type'Class;
@@ -12,6 +18,13 @@ package body Flock.Worlds is
    --  position of each boid before the step.
 
    procedure Count_Contacts (World : in out World_Type'Class);
+
+   function View_Cosine
+     (Senses : Flock.Boids.Senses_Type)
+      return Real
+   is (if Senses.Field_Of_View >= Flock.Boids.Full_Circle then -1.0
+       else Real_Functions.Cos (Senses.Field_Of_View / 2.0));
+   --  The cosine of the angle from straight ahead to the edge of the view
 
    procedure Update_Journeys (World : in out World_Type'Class);
    --  Give a new goal to each team that has reached its present one
@@ -111,6 +124,86 @@ package body Flock.Worlds is
       end loop;
    end For_Each_Neighbour;
 
+   -----------------------
+   -- For_Each_Teammate --
+   -----------------------
+
+   procedure For_Each_Teammate
+     (World   : World_Type;
+      Boid    : Flock.Boids.Boid_Type;
+      Radius  : Non_Negative_Real;
+      Process : not null access
+        procedure (Neighbour : Flock.Boids.Boid_Type;
+                   Offset    : Flock.Vectors.Vector_3;
+                   Distance  : Non_Negative_Real))
+   is
+      use Flock.Vectors;
+
+      type Sighting is
+         record
+            Neighbour : Flock.Boids.Boid_Type;
+            Offset    : Flock.Vectors.Vector_3;
+            Distance  : Non_Negative_Real;
+         end record;
+
+      package Sighting_Vectors is
+        new Ada.Containers.Vectors (Positive, Sighting);
+
+      Nearest : Sighting_Vectors.Vector;
+      --  The nearest teammates so far, nearest first
+
+      Limit : constant Positive := Boid.Senses.Max_Teammates;
+
+      --  A boid that is not moving can see all around
+      Speed : constant Real := Norm (Boid.Velocity);
+      Edge  : constant Real :=
+                (if Speed = 0.0 then -1.0 else View_Cosine (Boid.Senses));
+
+      procedure Look
+        (Neighbour : Flock.Boids.Boid_Type;
+         Offset    : Flock.Vectors.Vector_3;
+         Distance  : Non_Negative_Real);
+
+      ----------
+      -- Look --
+      ----------
+
+      procedure Look
+        (Neighbour : Flock.Boids.Boid_Type;
+         Offset    : Flock.Vectors.Vector_3;
+         Distance  : Non_Negative_Real)
+      is
+         Place : Positive := Nearest.Last_Index + 1;
+      begin
+         if Neighbour.Team /= Boid.Team
+           or else (Edge > -1.0
+                    and then Dot (Offset, Boid.Velocity)
+                             < Edge * Distance * Speed)
+         then
+            return;
+         elsif Limit = Positive'Last then
+            Process (Neighbour, Offset, Distance);
+            return;
+         end if;
+
+         while Place > 1 and then Nearest (Place - 1).Distance > Distance loop
+            Place := @ - 1;
+         end loop;
+         if Place <= Limit then
+            Nearest.Insert (Place, Sighting'(Neighbour, Offset, Distance));
+            if Nearest.Last_Index > Limit then
+               Nearest.Delete_Last;
+            end if;
+         end if;
+      end Look;
+
+   begin
+      World.For_Each_Neighbour (Boid, Radius, Look'Access);
+      for Item of Nearest loop
+         Process (Item.Neighbour, Item.Offset, Item.Distance);
+      end loop;
+   end For_Each_Teammate;
+
    --------------------
    -- Move_Obstacles --
    --------------------
@@ -175,6 +268,20 @@ package body Flock.Worlds is
       World.Journeys.Include
         (Team, (Route => Route, Current => First, others => <>));
    end Set_Route;
+
+   ----------------
+   -- Set_Senses --
+   ----------------
+
+   procedure Set_Senses
+     (World  : in out World_Type;
+      Senses : Flock.Boids.Senses_Type)
+   is
+   begin
+      for Boid of World.Boids loop
+         Boid.Senses := Senses;
+      end loop;
+   end Set_Senses;
 
    ----------
    -- Step --

@@ -1,11 +1,13 @@
 with Ada.Command_Line;
 with Ada.Exceptions;
+with Ada.Numerics;
 with Ada.Text_IO;
 
 with GNAT.Command_Line;
 with GNAT.Strings;
 
 with Flock.Behaviours;
+with Flock.Boids;
 with Flock.Metrics;
 with Flock.Output.Json;
 with Flock.Scenarios;
@@ -25,6 +27,8 @@ procedure Flock.Driver is
    Team_Count  : aliased GNAT.Strings.String_Access;
    Seed        : aliased GNAT.Strings.String_Access;
    Cruise      : aliased GNAT.Strings.String_Access;
+   View        : aliased GNAT.Strings.String_Access;
+   Neighbours  : aliased GNAT.Strings.String_Access;
    No_Avoid    : aliased Boolean := False;
 
    procedure Load_Options;
@@ -62,6 +66,37 @@ procedure Flock.Driver is
      (Label : String;
       World : Flock.Worlds.World_Type);
 
+   function Chosen_Senses
+     (Default : Flock.Boids.Senses_Type)
+      return Flock.Boids.Senses_Type;
+
+   -------------------
+   -- Chosen_Senses --
+   -------------------
+
+   function Chosen_Senses
+     (Default : Flock.Boids.Senses_Type)
+      return Flock.Boids.Senses_Type
+   is
+      Degree : constant := Ada.Numerics.Pi / 180.0;
+      Angle  : constant Positive_Real :=
+                 To_Positive_Real
+                   ("--field-of-view", View.all,
+                    Default.Field_Of_View / Degree);
+   begin
+      if View.all /= "" and then Angle > 360.0 then
+         raise Usage_Error with "--field-of-view must be at most 360";
+      end if;
+      return
+        (Field_Of_View =>
+           (if View.all = "" then Default.Field_Of_View else Angle * Degree),
+         Max_Teammates =>
+           (if Neighbours.all = "all" then Positive'Last
+            else To_Integer
+                   ("--neighbours", Neighbours.all,
+                    Default.Max_Teammates, 1)));
+   end Chosen_Senses;
+
    ------------------
    -- Load_Options --
    ------------------
@@ -77,7 +112,7 @@ procedure Flock.Driver is
       Define_Switch
         (Config, Scenario'Access,
          Long_Switch => "--scenario=",
-         Help        => "flock (default), tour, planet or orbit",
+         Help        => "flock (default), tour, rock, planet or orbit",
          Argument    => "NAME");
       Define_Switch
         (Config, Output_Path'Access,
@@ -123,6 +158,16 @@ procedure Flock.Driver is
          Long_Switch => "--cruise-speed=",
          Help        => "Speed for boids to keep, m/s (flock only)",
          Argument    => "SPEED");
+      Define_Switch
+        (Config, View'Access,
+         Long_Switch => "--field-of-view=",
+         Help        => "Angle that boids can see, up to 360",
+         Argument    => "DEGREES");
+      Define_Switch
+        (Config, Neighbours'Access,
+         Long_Switch => "--neighbours=",
+         Help        => "Teammates that each boid follows, or all",
+         Argument    => "COUNT");
       Getopt (Config);
    end Load_Options;
 
@@ -172,6 +217,7 @@ procedure Flock.Driver is
                     Default_Frame_Every, 1);
       Writer : Flock.Output.Json.Json_Writer;
    begin
+      World.Set_Senses (Chosen_Senses (World.Boids.First_Element.Senses));
       Writer.Create (Path);
       Report ("Start", World);
       Flock.Simulation.Run (World, Behaviours, Writer, Dt, Steps, Every);
@@ -253,6 +299,17 @@ begin
               Default_Step_Count  => 3_000,
               Default_Frame_Every => 10);
       end;
+   elsif Scenario.all = "rock" then
+      declare
+         World : Flock.Worlds.World_Type :=
+                   Flock.Scenarios.Rock_Encounter
+                     (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
+      begin
+         Run (World, Flock.Scenarios.Tour_Behaviours,
+              Default_Time_Step   => 0.1,
+              Default_Step_Count  => 1_200,
+              Default_Frame_Every => 10);
+      end;
    elsif Scenario.all = "planet" then
       declare
          World : Flock.Worlds.World_Type :=
@@ -278,7 +335,8 @@ begin
               Default_Frame_Every => 100);
       end;
    else
-      raise Usage_Error with "--scenario must be flock, tour, planet or orbit";
+      raise Usage_Error with
+        "--scenario must be flock, tour, rock, planet or orbit";
    end if;
 
 exception

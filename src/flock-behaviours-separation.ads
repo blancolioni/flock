@@ -4,9 +4,9 @@ package Flock.Behaviours.Separation is
       record
          Radius : Positive_Real;
       end record;
-   --  Steer away from every boid within Radius, whatever its team. Each one
-   --  contributes an acceleration of 1 m/s^2 at zero distance, falling
-   --  linearly to nothing at Radius.
+   --  Steer away from every boid within Radius, whatever its team.
+   --  Each one contributes an acceleration of 1 m/s^2 at zero distance,
+   --  falling linearly to nothing at Radius.
 
    overriding function Force
      (Behaviour : Separation_Behaviour;

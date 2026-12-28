@@ -1,4 +1,5 @@
 with Ada.Command_Line;
+with Ada.Numerics;
 with Ada.Text_IO;
 
 with Flock.Behaviours.Alignment;
@@ -29,6 +30,13 @@ procedure Flock_Tests is
 
    procedure Check (Name : String; Success : Boolean);
 
+   function Chosen (Section : String) return Boolean
+   is (Ada.Command_Line.Argument_Count = 0
+       or else (for some I in 1 .. Ada.Command_Line.Argument_Count =>
+                  Ada.Command_Line.Argument (I) = Section));
+   --  Whether to run a section of the tests: those named on the command
+   --  line, or all of them if there are none
+
    function Close
      (Left, Right : Real;
       Tolerance   : Real := 1.0E-12)
@@ -57,6 +65,8 @@ procedure Flock_Tests is
    procedure Test_Goals;
    procedure Test_Routes;
    procedure Test_Grand_Tour;
+   procedure Test_Senses;
+   procedure Test_Rock_Encounter;
 
    function Empty_World return Flock.Worlds.World_Type
    is (Flock.Worlds.Create (Flock.Gravity.Uniform_Gravity'(Field => Zero)));
@@ -638,6 +648,12 @@ procedure Flock_Tests is
       World.Add_Boid (New_Boid (4, Zero, (-1.0, 0.0, 0.0)));
       Check ("opposite directions cancel",
              Close (Flock.Metrics.Polarisation (World), 0.0));
+      Check ("a chain of boids is one group",
+             Flock.Metrics.Group_Count (World, 3.0) = 1);
+      Check ("boids too far apart are separate groups",
+             Flock.Metrics.Group_Count (World, 2.9) = 3);
+      Check ("an empty world has no groups",
+             Flock.Metrics.Group_Count (Empty_World, 1.0) = 0);
    end Test_Metrics;
 
    ---------------------------
@@ -698,6 +714,81 @@ procedure Flock_Tests is
       end loop;
    end Test_Planet_Encounter;
 
+   -------------------------
+   -- Test_Rock_Encounter --
+   -------------------------
+
+   procedure Test_Rock_Encounter is
+      Boid_Count : constant := 50;
+      Seed_Count : constant := 6;
+      Gap        : constant := 20.0;
+      Behaviours : constant Flock.Behaviours.Behaviour_List :=
+                     Flock.Scenarios.Tour_Behaviours;
+      All_Seeing : constant Flock.Boids.Senses_Type := (others => <>);
+
+      type Result_Type is
+         record
+            Lost, Splits, Rejoined, Arrived : Natural := 0;
+         end record;
+
+      function Run (Senses : Flock.Boids.Senses_Type) return Result_Type;
+      --  Totals over all seeds. Splits counts the runs with separate groups
+      --  behind the rock, and Rejoined those that end as one group.
+
+      ---------
+      -- Run --
+      ---------
+
+      function Run (Senses : Flock.Boids.Senses_Type) return Result_Type is
+      begin
+         return Result : Result_Type do
+            for Seed in 1 .. Seed_Count loop
+               declare
+                  World : Flock.Worlds.World_Type :=
+                            Flock.Scenarios.Rock_Encounter
+                              (Boid_Count, 1, Seed);
+                  Split : Boolean := False;
+               begin
+                  World.Set_Senses (Senses);
+                  for Step in 1 .. 1_200 loop
+                     Flock.Simulation.Step (World, Behaviours, 0.1);
+                     if Step mod 10 = 0
+                       and then (for all Boid of World.Boids =>
+                         Boid.Position.X > Flock.Scenarios.Rock_Radius)
+                       and then Flock.Metrics.Group_Count (World, Gap) > 1
+                     then
+                        Split := True;
+                     end if;
+                  end loop;
+                  Result.Lost := @ + World.Lost_Count;
+                  Result.Splits := @ + Boolean'Pos (Split);
+                  Result.Rejoined := @
+                    + Boolean'Pos (Flock.Metrics.Group_Count (World, Gap) = 1);
+                  Result.Arrived := @ + World.Reached_Count (1);
+               end;
+            end loop;
+         end return;
+      end Run;
+
+      Natural_Result : constant Result_Type :=
+                         Run (Flock.Scenarios.Natural_Senses);
+      Other_Result   : constant Result_Type := Run (All_Seeing);
+   begin
+      Ada.Text_IO.Put_Line
+        ("     lost" & Natural_Result.Lost'Image & " with natural senses,"
+         & Other_Result.Lost'Image & " all-seeing; split in"
+         & Natural_Result.Splits'Image & " of" & Integer'Image (Seed_Count)
+         & " runs");
+      Check ("natural senses save boids from a rock",
+             Natural_Result.Lost * 2 < Other_Result.Lost);
+      Check ("the flock splits around the rock",
+             Natural_Result.Splits > 0);
+      Check ("the flock joins up again",
+             Natural_Result.Rejoined = Seed_Count);
+      Check ("the flock still reaches its goal",
+             Natural_Result.Arrived = Seed_Count);
+   end Test_Rock_Encounter;
+
    -----------------
    -- Test_Routes --
    -----------------
@@ -757,6 +848,70 @@ procedure Flock_Tests is
              Goal_X (Travel (True, 10)) = 5.0
              and then Travel (True, 10).Reached_Count (1) = 2);
    end Test_Routes;
+
+   -----------------
+   -- Test_Senses --
+   -----------------
+
+   procedure Test_Senses is
+      Alignment  : constant Flock.Behaviours.Alignment.Alignment_Behaviour
+        := (Radius => 50.0, Response_Time => 1.0);
+      Cohesion   : constant Flock.Behaviours.Cohesion.Cohesion_Behaviour
+        := (Radius => 50.0, Response_Time => 1.0);
+      Separation : constant Flock.Behaviours.Separation.Separation_Behaviour
+        := (Radius => 50.0);
+
+      Forward : constant Vector_3 := (1.0, 0.0, 0.0);
+      World   : Flock.Worlds.World_Type := Empty_World;
+
+      function Watcher
+        (Degrees   : Real;
+         Teammates : Positive := Positive'Last;
+         Velocity  : Vector_3 := (1.0, 0.0, 0.0))
+         return Flock.Boids.Boid_Type
+      is ((New_Boid (1, Zero, Velocity)
+           with delta Senses =>
+             (Field_Of_View => Degrees / 180.0 * Ada.Numerics.Pi,
+              Max_Teammates => Teammates)));
+
+   begin
+      --  Ahead, to the side, and behind, at increasing distances
+      World.Add_Boid (New_Boid (2, (30.0, 0.0, 0.0), Forward));
+      World.Add_Boid (New_Boid (3, (0.0, 20.0, 0.0), Forward));
+      World.Add_Boid (New_Boid (4, (-10.0, 0.0, 0.0), Forward));
+      World.Add_Boid (New_Boid (5, (1.0, 0.0, 0.0), Forward, Team => 2));
+
+      Check ("a full view includes boids behind",
+             Close (Cohesion.Force (Watcher (360.0), Zero, World),
+                    (20.0 / 3.0, 20.0 / 3.0, 0.0)));
+      Check ("boids behind are out of view",
+             Close (Cohesion.Force (Watcher (270.0), Zero, World),
+                    (15.0, 10.0, 0.0)));
+      Check ("a narrow view only includes boids ahead",
+             Close (Cohesion.Force (Watcher (90.0), Zero, World),
+                    (30.0, 0.0, 0.0)));
+      Check ("a boid that is not moving sees all around",
+             Close (Cohesion.Force
+                      (Watcher (90.0, Velocity => Zero), Zero, World),
+                    (20.0 / 3.0, 20.0 / 3.0, 0.0)));
+      Check ("only the nearest teammate counts, whatever other teams do",
+             Close (Cohesion.Force (Watcher (360.0, 1), Zero, World),
+                    (-10.0, 0.0, 0.0)));
+      Check ("the two nearest teammates count",
+             Close (Cohesion.Force (Watcher (360.0, 2), Zero, World),
+                    (-5.0, 10.0, 0.0)));
+      Check ("hidden teammates do not use up attention",
+             Close (Cohesion.Force (Watcher (270.0, 1), Zero, World),
+                    (0.0, 20.0, 0.0)));
+      Check ("alignment uses the same senses",
+             Close (Alignment.Force
+                      (Watcher (90.0, Velocity => (2.0, 0.0, 0.0)),
+                       Zero, World),
+                    (-1.0, 0.0, 0.0)));
+      Check ("separation works all around",
+             Separation.Force (Watcher (90.0, 1), Zero, World)
+             = Separation.Force (Watcher (360.0), Zero, World));
+   end Test_Senses;
 
    ------------------------------
    -- Test_Simultaneous_Update --
@@ -851,22 +1006,60 @@ procedure Flock_Tests is
    end Test_Vectors;
 
 begin
-   Test_Vectors;
-   Test_Gravity;
-   Test_Update;
-   Test_Circular_Orbit;
-   Test_Behaviours;
-   Test_Simultaneous_Update;
-   Test_Metrics;
-   Test_Flocking;
-   Test_Atmosphere;
-   Test_Collisions;
-   Test_Avoidance;
-   Test_Planet_Encounter;
-   Test_Cruising;
-   Test_Goals;
-   Test_Routes;
-   Test_Grand_Tour;
+   if Chosen ("vectors") then
+      Test_Vectors;
+   end if;
+   if Chosen ("gravity") then
+      Test_Gravity;
+   end if;
+   if Chosen ("update") then
+      Test_Update;
+   end if;
+   if Chosen ("circular_orbit") then
+      Test_Circular_Orbit;
+   end if;
+   if Chosen ("behaviours") then
+      Test_Behaviours;
+   end if;
+   if Chosen ("simultaneous_update") then
+      Test_Simultaneous_Update;
+   end if;
+   if Chosen ("metrics") then
+      Test_Metrics;
+   end if;
+   if Chosen ("flocking") then
+      Test_Flocking;
+   end if;
+   if Chosen ("atmosphere") then
+      Test_Atmosphere;
+   end if;
+   if Chosen ("collisions") then
+      Test_Collisions;
+   end if;
+   if Chosen ("avoidance") then
+      Test_Avoidance;
+   end if;
+   if Chosen ("planet_encounter") then
+      Test_Planet_Encounter;
+   end if;
+   if Chosen ("cruising") then
+      Test_Cruising;
+   end if;
+   if Chosen ("goals") then
+      Test_Goals;
+   end if;
+   if Chosen ("routes") then
+      Test_Routes;
+   end if;
+   if Chosen ("grand_tour") then
+      Test_Grand_Tour;
+   end if;
+   if Chosen ("senses") then
+      Test_Senses;
+   end if;
+   if Chosen ("rock_encounter") then
+      Test_Rock_Encounter;
+   end if;
 
    if Failures = 0 then
       Ada.Text_IO.Put_Line ("All tests passed");

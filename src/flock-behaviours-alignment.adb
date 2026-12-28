@@ -33,14 +33,12 @@ package body Flock.Behaviours.Alignment is
       is
          pragma Unreferenced (Offset, Distance);
       begin
-         if Neighbour.Team = Boid.Team then
-            Total := @ + (Neighbour.Velocity - Boid.Velocity);
-            Count := @ + 1;
-         end if;
+         Total := @ + (Neighbour.Velocity - Boid.Velocity);
+         Count := @ + 1;
       end Add;
 
    begin
-      World.For_Each_Neighbour (Boid, Behaviour.Radius, Add'Access);
+      World.For_Each_Teammate (Boid, Behaviour.Radius, Add'Access);
       return (if Count = 0 then Zero
               else Total / Real (Count)
                    * (Boid.Mass / Behaviour.Response_Time));
