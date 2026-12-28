@@ -1,0 +1,20 @@
+package Flock.Behaviours.Avoidance is
+
+   type Avoidance_Behaviour is new Behaviour_Interface with
+      record
+         Look_Ahead : Positive_Real;
+         Clearance  : Non_Negative_Real;
+      end record;
+   --  Steer around obstacles that the boid would pass within Clearance
+   --  metres of in the next Look_Ahead seconds, if both kept their present
+   --  velocity. The prediction ignores gravity, so this works best together
+   --  with gravity compensation.
+
+   overriding function Force
+     (Behaviour : Avoidance_Behaviour;
+      Boid      : Flock.Boids.Boid_Type;
+      Gravity   : Flock.Vectors.Vector_3;
+      World     : Flock.Worlds.World_Type'Class)
+      return Flock.Vectors.Vector_3;
+
+end Flock.Behaviours.Avoidance;

@@ -25,4 +25,25 @@ package Flock.Scenarios is
    function Flocking_Behaviours return Flock.Behaviours.Behaviour_List;
    --  Separation, alignment and cohesion, tuned for Random_Flock
 
+   Planet_Radius          : constant := 200.0;
+   Planet_Surface_Gravity : constant := 1.0;
+   Planet_Mu              : constant :=
+                              Planet_Surface_Gravity * Planet_Radius ** 2;
+   --  A miniature planet: small enough for a flock to fly around in a few
+   --  minutes, but far denser than anything real so that gravity matters.
+
+   function Planet_Encounter
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type;
+   --  A flock heading through moving rocks, straight at a planet with an
+   --  atmosphere. The planet is at the origin; the flock starts at -X.
+
+   function Planet_Behaviours
+     (Avoid_Obstacles : Boolean)
+      return Flock.Behaviours.Behaviour_List;
+   --  Flocking_Behaviours and gravity compensation, and obstacle avoidance
+   --  if Avoid_Obstacles is True
+
 end Flock.Scenarios;

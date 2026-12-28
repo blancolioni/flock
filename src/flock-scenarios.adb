@@ -2,7 +2,9 @@ with Ada.Numerics.Float_Random;
 with Ada.Numerics.Generic_Elementary_Functions;
 
 with Flock.Behaviours.Alignment;
+with Flock.Behaviours.Avoidance;
 with Flock.Behaviours.Cohesion;
+with Flock.Behaviours.Gravity_Compensation;
 with Flock.Behaviours.Separation;
 with Flock.Gravity;
 with Flock.Vectors;
@@ -14,6 +16,58 @@ package body Flock.Scenarios is
 
    Orbit_Speed : constant Positive_Real :=
                    Real_Functions.Sqrt (Asteroid_Mu / Orbit_Radius);
+
+   function Random_In_Sphere
+     (Generator : Ada.Numerics.Float_Random.Generator;
+      Radius    : Positive_Real)
+      return Flock.Vectors.Vector_3;
+
+   procedure Add_Random_Boids
+     (World      : in out Flock.Worlds.World_Type;
+      Generator  : Ada.Numerics.Float_Random.Generator;
+      Boid_Count : Positive;
+      Team_Count : Positive;
+      Centre     : Flock.Vectors.Vector_3;
+      Velocity   : Flock.Vectors.Vector_3;
+      Max_Speed  : Positive_Real);
+   --  Add boids within 50 m of Centre. Each has a random velocity of up to
+   --  Max_Speed added to Velocity.
+
+   ----------------------
+   -- Add_Random_Boids --
+   ----------------------
+
+   procedure Add_Random_Boids
+     (World      : in out Flock.Worlds.World_Type;
+      Generator  : Ada.Numerics.Float_Random.Generator;
+      Boid_Count : Positive;
+      Team_Count : Positive;
+      Centre     : Flock.Vectors.Vector_3;
+      Velocity   : Flock.Vectors.Vector_3;
+      Max_Speed  : Positive_Real)
+   is
+      use Flock.Vectors;
+      Start_Radius : constant := 50.0;
+   begin
+      for I in 1 .. Boid_Count loop
+         declare
+            Offset : constant Vector_3 :=
+                       Random_In_Sphere (Generator, Start_Radius);
+            Extra  : constant Vector_3 :=
+                       Random_In_Sphere (Generator, Max_Speed);
+         begin
+            World.Add_Boid
+              ((Id         => Boid_Id (I),
+                Team       => Team_Id ((I - 1) mod Team_Count + 1),
+                Mass       => 1.0,
+                Max_Thrust => 5.0,
+                Radius     => 0.25,
+                Drag_Area  => 0.01,
+                Position   => Centre + Offset,
+                Velocity   => Velocity + Extra));
+         end;
+      end loop;
+   end Add_Random_Boids;
 
    --------------------
    -- Circular_Orbit --
@@ -29,7 +83,8 @@ package body Flock.Scenarios is
            ((Id       => 1,
              Position => (0.0, 0.0, 0.0),
              Radius   => Asteroid_Radius,
-             Mu       => Asteroid_Mu));
+             Mu       => Asteroid_Mu,
+             others   => <>));
          World.Add_Boid
            ((Id       => 1,
              Position => (Orbit_Radius, 0.0, 0.0),
@@ -67,6 +122,90 @@ package body Flock.Scenarios is
       end return;
    end Flocking_Behaviours;
 
+   -----------------------
+   -- Planet_Behaviours --
+   -----------------------
+
+   function Planet_Behaviours
+     (Avoid_Obstacles : Boolean)
+      return Flock.Behaviours.Behaviour_List
+   is
+   begin
+      return List : Flock.Behaviours.Behaviour_List := Flocking_Behaviours do
+         List.Append
+           (Flock.Behaviours.Gravity_Compensation
+              .Gravity_Compensation_Behaviour'(null record),
+            Weight => 1.0);
+         if Avoid_Obstacles then
+            List.Append
+              (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
+                 (Look_Ahead => 20.0, Clearance => 15.0),
+               Weight => 2.0);
+         end if;
+      end return;
+   end Planet_Behaviours;
+
+   ----------------------
+   -- Planet_Encounter --
+   ----------------------
+
+   function Planet_Encounter
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type
+   is
+      use Ada.Numerics.Float_Random;
+
+      Rock_Count : constant := 8;
+
+      Gravity   : Flock.Gravity.Point_Mass_Gravity;
+      Generator : Ada.Numerics.Float_Random.Generator;
+
+      function Between (Low, High : Real) return Real
+      is (Low + (High - Low) * Real (Random (Generator)));
+
+   begin
+      Reset (Generator, Seed);
+      return World : Flock.Worlds.World_Type :=
+        Flock.Worlds.Create (Gravity)
+      do
+         World.Add_Obstacle
+           ((Id         => 1,
+             Radius     => Planet_Radius,
+             Mu         => Planet_Mu,
+             Atmosphere =>
+               (Surface_Density => 1.2,
+                Scale_Height    => 15.0,
+                Height          => 60.0),
+             others     => <>));
+
+         for I in 1 .. Rock_Count loop
+            declare
+               X        : constant Real := Between (-450.0, -250.0);
+               Y        : constant Real := Between (-100.0, 100.0);
+               Z        : constant Real := Between (-100.0, 100.0);
+               Y_Speed  : constant Real := Between (-3.0, 3.0);
+               Z_Speed  : constant Real := Between (-3.0, 3.0);
+               Radius   : constant Real := Between (5.0, 15.0);
+            begin
+               World.Add_Obstacle
+                 ((Id       => Obstacle_Id (I + 1),
+                   Position => (X, Y, Z),
+                   Velocity => (0.0, Y_Speed, Z_Speed),
+                   Radius   => Radius,
+                   others   => <>));
+            end;
+         end loop;
+
+         Add_Random_Boids
+           (World, Generator, Boid_Count, Team_Count,
+            Centre    => (-600.0, 0.0, 0.0),
+            Velocity  => (10.0, 0.0, 0.0),
+            Max_Speed => 1.0);
+      end return;
+   end Planet_Encounter;
+
    ------------------
    -- Random_Flock --
    ------------------
@@ -77,56 +216,42 @@ package body Flock.Scenarios is
       Seed       : Integer)
       return Flock.Worlds.World_Type
    is
-      use Ada.Numerics.Float_Random;
-      use Flock.Vectors;
-
-      Start_Radius : constant := 50.0;
-      Max_Speed    : constant := 5.0;
-      Max_Thrust   : constant := 5.0;
-
       Gravity   : Flock.Gravity.Uniform_Gravity;
       Generator : Ada.Numerics.Float_Random.Generator;
-
-      function Random_In_Sphere (Radius : Positive_Real) return Vector_3;
-
-      ----------------------
-      -- Random_In_Sphere --
-      ----------------------
-
-      function Random_In_Sphere (Radius : Positive_Real) return Vector_3 is
-         V : Vector_3;
-      begin
-         --  Try points in the enclosing cube until one is in the sphere
-         loop
-            V.X := 2.0 * Real (Random (Generator)) - 1.0;
-            V.Y := 2.0 * Real (Random (Generator)) - 1.0;
-            V.Z := 2.0 * Real (Random (Generator)) - 1.0;
-            exit when Norm (V) <= 1.0;
-         end loop;
-         return V * Radius;
-      end Random_In_Sphere;
-
    begin
-      Reset (Generator, Seed);
+      Ada.Numerics.Float_Random.Reset (Generator, Seed);
       return World : Flock.Worlds.World_Type :=
         Flock.Worlds.Create (Gravity)
       do
-         for I in 1 .. Boid_Count loop
-            declare
-               Position : constant Vector_3 :=
-                            Random_In_Sphere (Start_Radius);
-               Velocity : constant Vector_3 := Random_In_Sphere (Max_Speed);
-            begin
-               World.Add_Boid
-                 ((Id         => Boid_Id (I),
-                   Team       => Team_Id ((I - 1) mod Team_Count + 1),
-                   Mass       => 1.0,
-                   Max_Thrust => Max_Thrust,
-                   Position   => Position,
-                   Velocity   => Velocity));
-            end;
-         end loop;
+         Add_Random_Boids
+           (World, Generator, Boid_Count, Team_Count,
+            Centre    => Flock.Vectors.Zero,
+            Velocity  => Flock.Vectors.Zero,
+            Max_Speed => 5.0);
       end return;
    end Random_Flock;
+
+   ----------------------
+   -- Random_In_Sphere --
+   ----------------------
+
+   function Random_In_Sphere
+     (Generator : Ada.Numerics.Float_Random.Generator;
+      Radius    : Positive_Real)
+      return Flock.Vectors.Vector_3
+   is
+      use Ada.Numerics.Float_Random;
+      use Flock.Vectors;
+      V : Vector_3;
+   begin
+      --  Try points in the enclosing cube until one is in the sphere
+      loop
+         V.X := 2.0 * Real (Random (Generator)) - 1.0;
+         V.Y := 2.0 * Real (Random (Generator)) - 1.0;
+         V.Z := 2.0 * Real (Random (Generator)) - 1.0;
+         exit when Norm (V) <= 1.0;
+      end loop;
+      return V * Radius;
+   end Random_In_Sphere;
 
 end Flock.Scenarios;

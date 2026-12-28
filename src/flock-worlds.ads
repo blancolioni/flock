@@ -4,6 +4,7 @@ with Flock.Obstacles;
 with Flock.Vectors;
 
 private with Ada.Containers.Indefinite_Holders;
+private with Ada.Containers.Ordered_Sets;
 
 package Flock.Worlds is
 
@@ -53,6 +54,14 @@ package Flock.Worlds is
       Position : Flock.Vectors.Vector_3)
       return Flock.Vectors.Vector_3;
 
+   function Lost_Count (World : World_Type) return Natural;
+   --  Number of boids that have hit an obstacle. These boids are removed
+   --  from the world.
+
+   function Contact_Count (World : World_Type) return Natural;
+   --  Number of times that two boids have touched. A pair that stays in
+   --  contact is counted once. Contact does not affect the boids.
+
    function Step_Count (World : World_Type) return Natural;
 
    function Time (World : World_Type) return Non_Negative_Real;
@@ -64,8 +73,9 @@ package Flock.Worlds is
       Time_Step : Positive_Real)
    with Pre'Class => Forces'First = 1
      and then Forces'Last = World.Boid_Count;
-   --  Advance the world. Forces has the thrust wanted by each boid, in the
-   --  same order as Boids.
+   --  Advance the world: move the boids, then the obstacles, then look for
+   --  collisions. Obstacles move at constant velocity. Forces has the thrust
+   --  wanted by each boid, in the same order as Boids.
 
 private
 
@@ -73,11 +83,27 @@ private
      new Ada.Containers.Indefinite_Holders
        (Flock.Gravity.Gravity_Interface'Class, Flock.Gravity."=");
 
+   type Boid_Pair is
+      record
+         First, Second : Boid_Id;
+      end record;
+
+   function "<" (Left, Right : Boid_Pair) return Boolean
+   is (Left.First < Right.First
+       or else (Left.First = Right.First
+                and then Left.Second < Right.Second));
+
+   package Boid_Pair_Sets is
+     new Ada.Containers.Ordered_Sets (Boid_Pair);
+
    type World_Type is tagged
       record
          Gravity    : Gravity_Holders.Holder;
          Boids      : Flock.Boids.Boid_Vectors.Vector;
          Obstacles  : Flock.Obstacles.Obstacle_Vectors.Vector;
+         Touching   : Boid_Pair_Sets.Set;
+         Lost       : Natural           := 0;
+         Contacts   : Natural           := 0;
          Step_Count : Natural           := 0;
          Time       : Non_Negative_Real := 0.0;
       end record;
@@ -107,6 +133,12 @@ private
       return Flock.Vectors.Vector_3
    is (World.Gravity.Constant_Reference.Acceleration
          (Position, World.Obstacles));
+
+   function Lost_Count (World : World_Type) return Natural
+   is (World.Lost);
+
+   function Contact_Count (World : World_Type) return Natural
+   is (World.Contacts);
 
    function Step_Count (World : World_Type) return Natural
    is (World.Step_Count);

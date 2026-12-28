@@ -25,9 +25,24 @@ package body Flock.Output.Json is
 
    function To_Json (Obstacle : Flock.Obstacles.Obstacle_Type) return String
    is ("{""id"": " & Trim (Obstacle.Id'Image)
-       & ", ""position"": " & To_Json (Obstacle.Position)
        & ", ""radius"": " & To_Json (Obstacle.Radius)
-       & ", ""mu"": " & To_Json (Obstacle.Mu) & "}");
+       & ", ""mu"": " & To_Json (Obstacle.Mu)
+       & ", ""atmosphere"": "
+       & (if Obstacle.Atmosphere.Surface_Density = 0.0 then "null"
+          else "{""surface_density"": "
+          & To_Json (Obstacle.Atmosphere.Surface_Density)
+          & ", ""scale_height"": "
+          & To_Json (Obstacle.Atmosphere.Scale_Height)
+          & ", ""height"": " & To_Json (Obstacle.Atmosphere.Height) & "}")
+       & "}");
+   --  The properties of an obstacle that do not change
+
+   function Motion_To_Json
+     (Obstacle : Flock.Obstacles.Obstacle_Type)
+      return String
+   is ("{""id"": " & Trim (Obstacle.Id'Image)
+       & ", ""position"": " & To_Json (Obstacle.Position)
+       & ", ""velocity"": " & To_Json (Obstacle.Velocity) & "}");
 
    ------------
    -- Create --
@@ -67,7 +82,7 @@ package body Flock.Output.Json is
    begin
       Ada.Text_IO.Put
         (Writer.File,
-         "{""format"": ""flock-1"", ""units"": ""SI"", ""time_step"": "
+         "{""format"": ""flock-2"", ""units"": ""SI"", ""time_step"": "
          & To_Json (Time_Step) & ", ""obstacles"": [");
       for Obstacle of World.Obstacles loop
          Ada.Text_IO.Put
@@ -97,7 +112,18 @@ package body Flock.Output.Json is
         (Writer.File,
          "{""step"": " & Trim (World.Step_Count'Image)
          & ", ""time"": " & To_Json (World.Time)
-         & ", ""boids"": [");
+         & ", ""lost"": " & Trim (World.Lost_Count'Image)
+         & ", ""contacts"": " & Trim (World.Contact_Count'Image)
+         & ", ""obstacles"": [");
+      for Obstacle of World.Obstacles loop
+         Ada.Text_IO.Put
+           (Writer.File,
+            (if First then "" else ", ") & Motion_To_Json (Obstacle));
+         First := False;
+      end loop;
+
+      Ada.Text_IO.Put (Writer.File, "], ""boids"": [");
+      First := True;
       for Boid of World.Boids loop
          Ada.Text_IO.Put
            (Writer.File, (if First then "" else ", ") & To_Json (Boid));

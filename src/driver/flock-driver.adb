@@ -24,6 +24,7 @@ procedure Flock.Driver is
    Boid_Count  : aliased GNAT.Strings.String_Access;
    Team_Count  : aliased GNAT.Strings.String_Access;
    Seed        : aliased GNAT.Strings.String_Access;
+   No_Avoid    : aliased Boolean := False;
 
    procedure Load_Options;
 
@@ -38,6 +39,15 @@ procedure Flock.Driver is
      (Image   : String;
       Default : Positive_Real)
       return Positive_Real;
+
+   function Chosen_Boid_Count return Positive
+   is (To_Integer ("--boids", Boid_Count.all, 100, 1));
+
+   function Chosen_Team_Count return Positive
+   is (To_Integer ("--teams", Team_Count.all, 1, 1));
+
+   function Chosen_Seed return Integer
+   is (To_Integer ("--seed", Seed.all, 1, Integer'First));
 
    procedure Run
      (World               : in out Flock.Worlds.World_Type;
@@ -65,7 +75,7 @@ procedure Flock.Driver is
       Define_Switch
         (Config, Scenario'Access,
          Long_Switch => "--scenario=",
-         Help        => "flock (default) or orbit",
+         Help        => "flock (default), planet or orbit",
          Argument    => "NAME");
       Define_Switch
         (Config, Output_Path'Access,
@@ -75,33 +85,37 @@ procedure Flock.Driver is
       Define_Switch
         (Config, Time_Step'Access,
          Long_Switch => "--time-step=",
-         Help        => "Seconds per step (flock 0.1, orbit 1.0)",
+         Help        => "Seconds per step (default 0.1, orbit 1.0)",
          Argument    => "SECONDS");
       Define_Switch
         (Config, Step_Count'Access,
          Long_Switch => "--steps=",
-         Help        => "Number of steps (flock 1200, orbit 15000)",
+         Help        => "Steps to run (flock 1200, planet 1800, orbit 15000)",
          Argument    => "COUNT");
       Define_Switch
         (Config, Frame_Every'Access,
          Long_Switch => "--frame-every=",
-         Help        => "Steps between output frames (flock 10, orbit 100)",
+         Help        => "Steps between output frames (default 10, orbit 100)",
          Argument    => "COUNT");
       Define_Switch
         (Config, Boid_Count'Access,
          Long_Switch => "--boids=",
-         Help        => "Number of boids, flock only (default 100)",
+         Help        => "Number of boids, not for orbit (default 100)",
          Argument    => "COUNT");
       Define_Switch
         (Config, Team_Count'Access,
          Long_Switch => "--teams=",
-         Help        => "Number of teams, flock only (default 1)",
+         Help        => "Number of teams, not for orbit (default 1)",
          Argument    => "COUNT");
       Define_Switch
         (Config, Seed'Access,
          Long_Switch => "--seed=",
-         Help        => "Random seed, flock only (default 1)",
+         Help        => "Random seed, not for orbit (default 1)",
          Argument    => "INTEGER");
+      Define_Switch
+        (Config, No_Avoid'Access,
+         Long_Switch => "--no-avoidance",
+         Help        => "Do not steer around obstacles (planet only)");
       Getopt (Config);
    end Load_Options;
 
@@ -119,7 +133,10 @@ procedure Flock.Driver is
       Real_IO.Put (Flock.Metrics.Polarisation (World), 1, 3, 0);
       Ada.Text_IO.Put (", spread ");
       Real_IO.Put (Flock.Metrics.Spread (World), 1, 1, 0);
-      Ada.Text_IO.Put_Line (" m");
+      Ada.Text_IO.Put_Line
+        (" m," & World.Boid_Count'Image & " boids,"
+         & World.Lost_Count'Image & " lost,"
+         & World.Contact_Count'Image & " contacts");
    end Report;
 
    ---------
@@ -205,16 +222,24 @@ begin
       declare
          World : Flock.Worlds.World_Type :=
                    Flock.Scenarios.Random_Flock
-                     (Boid_Count =>
-                        To_Integer ("--boids", Boid_Count.all, 100, 1),
-                      Team_Count =>
-                        To_Integer ("--teams", Team_Count.all, 1, 1),
-                      Seed       =>
-                        To_Integer ("--seed", Seed.all, 1, Integer'First));
+                     (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
       begin
          Run (World, Flock.Scenarios.Flocking_Behaviours,
               Default_Time_Step   => 0.1,
               Default_Step_Count  => 1_200,
+              Default_Frame_Every => 10);
+      end;
+   elsif Scenario.all = "planet" then
+      declare
+         World : Flock.Worlds.World_Type :=
+                   Flock.Scenarios.Planet_Encounter
+                     (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
+      begin
+         Run (World,
+              Flock.Scenarios.Planet_Behaviours
+                (Avoid_Obstacles => not No_Avoid),
+              Default_Time_Step   => 0.1,
+              Default_Step_Count  => 1_800,
               Default_Frame_Every => 10);
       end;
    elsif Scenario.all = "orbit" then
@@ -229,7 +254,7 @@ begin
               Default_Frame_Every => 100);
       end;
    else
-      raise Usage_Error with "--scenario must be flock or orbit";
+      raise Usage_Error with "--scenario must be flock, planet or orbit";
    end if;
 
 exception

@@ -43,6 +43,15 @@ package Flock.Vectors is
    function Normalise (V : Vector_3) return Vector_3;
    --  Unit vector in the direction of V, or Zero if V is Zero
 
+   function Any_Perpendicular (V : Vector_3) return Vector_3
+   with Pre => V /= Zero;
+   --  A unit vector at right angles to V; always the same one for a given V
+
+   function Distance_To_Segment
+     (Start, Finish : Vector_3)
+      return Non_Negative_Real;
+   --  Shortest distance from the origin to the line from Start to Finish
+
    function Clamp
      (V       : Vector_3;
       Maximum : Non_Negative_Real)

@@ -2,7 +2,9 @@ with Ada.Command_Line;
 with Ada.Text_IO;
 
 with Flock.Behaviours.Alignment;
+with Flock.Behaviours.Avoidance;
 with Flock.Behaviours.Cohesion;
+with Flock.Behaviours.Gravity_Compensation;
 with Flock.Behaviours.Separation;
 with Flock.Boids;
 with Flock.Gravity;
@@ -16,6 +18,7 @@ with Flock.Worlds;
 procedure Flock_Tests is
 
    use Flock;
+   use Flock.Obstacles;
    use Flock.Vectors;
    use type Flock.Boids.Boid_Vectors.Vector;
 
@@ -43,6 +46,10 @@ procedure Flock_Tests is
    procedure Test_Simultaneous_Update;
    procedure Test_Metrics;
    procedure Test_Flocking;
+   procedure Test_Atmosphere;
+   procedure Test_Collisions;
+   procedure Test_Avoidance;
+   procedure Test_Planet_Encounter;
 
    function Empty_World return Flock.Worlds.World_Type
    is (Flock.Worlds.Create (Flock.Gravity.Uniform_Gravity'(Field => Zero)));
@@ -54,7 +61,13 @@ procedure Flock_Tests is
       Team     : Team_Id  := 1;
       Mass     : Real     := 1.0)
       return Flock.Boids.Boid_Type
-   is (Id, Team, Mass, 100.0, Position, Velocity);
+   is (Id         => Id,
+       Team       => Team,
+       Mass       => Mass,
+       Max_Thrust => 100.0,
+       Position   => Position,
+       Velocity   => Velocity,
+       others     => <>);
 
    -----------
    -- Check --
@@ -67,6 +80,129 @@ procedure Flock_Tests is
          Failures := @ + 1;
       end if;
    end Check;
+
+   ---------------------
+   -- Test_Atmosphere --
+   ---------------------
+
+   procedure Test_Atmosphere is
+      Planet : constant Flock.Obstacles.Obstacle_Type :=
+                 (Id         => 1,
+                  Radius     => 100.0,
+                  Velocity   => (0.0, 3.0, 0.0),
+                  Atmosphere => (Surface_Density => 2.0,
+                                 Scale_Height    => 10.0,
+                                 Height          => 50.0),
+                  others     => <>);
+      Boid   : Flock.Boids.Boid_Type :=
+                 New_Boid (1, (100.0, 0.0, 0.0), (10.0, 0.0, 0.0));
+
+      function Density (Altitude : Real) return Real
+      is (Flock.Obstacles.Air_Density
+            (Planet, (100.0 + Altitude, 0.0, 0.0)));
+
+   begin
+      Check ("air density at the surface", Close (Density (0.0), 2.0));
+      Check ("air thins with altitude",
+             Close (Density (10.0), 2.0 / 2.718_281_828, 1.0E-9));
+      Check ("no air above the atmosphere", Density (50.1) = 0.0);
+
+      --  0.5 * density * area * speed ** 2 = 1 N
+      Boid.Drag_Area := 0.01;
+      Flock.Boids.Apply_Drag (Boid, 2.0, Zero, 0.001);
+      Check ("drag force",
+             Close (Boid.Velocity, (10.0 - 0.001, 0.0, 0.0), 1.0E-6));
+
+      Boid.Drag_Area := 1.0E6;
+      Flock.Boids.Apply_Drag (Boid, 2.0, Zero, 10.0);
+      Check ("extreme drag stops a boid without reversing it",
+             Boid.Velocity.X in 0.0 .. 0.001);
+
+      declare
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Add_Obstacle (Planet);
+         World.Add_Boid
+           ((New_Boid (1, (110.0, 0.0, 0.0))
+             with delta Drag_Area => 1.0E6));
+         World.Step ([1 => Zero], 1.0);
+         Check ("air moves with its planet",
+                Close (World.Boids.First_Element.Velocity,
+                       (0.0, 3.0, 0.0), 0.01));
+      end;
+   end Test_Atmosphere;
+
+   --------------------
+   -- Test_Avoidance --
+   --------------------
+
+   procedure Test_Avoidance is
+      Avoidance    : constant Flock.Behaviours.Avoidance.Avoidance_Behaviour
+        := (Look_Ahead => 10.0, Clearance => 1.0);
+      Compensation : constant Flock.Behaviours.Gravity_Compensation
+                                .Gravity_Compensation_Behaviour :=
+                                  (null record);
+
+      function Force
+        (Position : Vector_3;
+         Velocity : Vector_3;
+         Drift    : Vector_3 := Zero)
+         return Vector_3;
+      --  Force on a boid of mass 2 near an obstacle of radius 4 at the
+      --  origin with velocity Drift
+
+      -----------
+      -- Force --
+      -----------
+
+      function Force
+        (Position : Vector_3;
+         Velocity : Vector_3;
+         Drift    : Vector_3 := Zero)
+         return Vector_3
+      is
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Add_Obstacle
+           (Obstacle_Type'
+              (Id       => 1,
+               Radius   => 4.0,
+               Velocity => Drift,
+               others   => <>));
+         return Avoidance.Force
+           (New_Boid (1, Position, Velocity, Mass => 2.0), Zero, World);
+      end Force;
+
+      Head_On : constant Vector_3 :=
+                  Force ((-20.0, 0.0, 0.0), (10.0, 0.0, 0.0));
+   begin
+      --  Misses by 3 m in 2 s and wants 5 m: a = 2 * 2 / 2 ** 2
+      Check ("avoidance steers sideways",
+             Close (Force ((-20.0, 3.0, 0.0), (10.0, 0.0, 0.0)),
+                    (0.0, 2.0, 0.0)));
+      Check ("avoidance picks a side when head on",
+             Norm (Head_On) > 0.0 and then Close (Head_On.X, 0.0));
+      Check ("a clear path is left alone",
+             Force ((-20.0, 5.1, 0.0), (10.0, 0.0, 0.0)) = Zero);
+      Check ("obstacles beyond the look-ahead are ignored",
+             Force ((-200.0, 0.0, 0.0), (10.0, 0.0, 0.0)) = Zero);
+      Check ("obstacles behind are ignored",
+             Force ((20.0, 0.0, 0.0), (10.0, 0.0, 0.0)) = Zero);
+      Check ("obstacles moving towards the boid are avoided",
+             Close (Force ((-20.0, 3.0, 0.0), Zero, (-10.0, 0.0, 0.0)),
+                    (0.0, 2.0, 0.0)));
+      Check ("obstacles moving with the boid are ignored",
+             Force ((-20.0, 0.0, 0.0), (10.0, 0.0, 0.0), (10.0, 0.0, 0.0))
+             = Zero);
+      Check ("too close and not moving: back away",
+             Close (Force ((-4.5, 0.0, 0.0), Zero), (-2.0, 0.0, 0.0)));
+
+      Check ("gravity compensation",
+             Close (Compensation.Force
+                      (New_Boid (1, Zero, Mass => 2.0),
+                       (0.0, 0.0, -3.0), Empty_World),
+                    (0.0, 0.0, 6.0)));
+   end Test_Avoidance;
 
    ---------------------
    -- Test_Behaviours --
@@ -185,6 +321,77 @@ procedure Flock_Tests is
              and then Close (World.Time, Real (Steps) * Dt, 1.0E-6));
    end Test_Circular_Orbit;
 
+   ---------------------
+   -- Test_Collisions --
+   ---------------------
+
+   procedure Test_Collisions is
+      Rock : constant Obstacle_Type :=
+               (Id => 1, Radius => 1.0, others => <>);
+
+      function With_Radius
+        (Boid   : Flock.Boids.Boid_Type;
+         Radius : Real)
+         return Flock.Boids.Boid_Type
+      is ((Boid with delta Radius => Radius));
+
+   begin
+      declare
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Add_Obstacle (Rock);
+         World.Add_Boid (New_Boid (1, (-50.0, 5.0, 0.0), (100.0, 0.0, 0.0)));
+         World.Add_Boid (New_Boid (2, (-50.0, 0.0, 0.0), (100.0, 0.0, 0.0)));
+         World.Add_Boid (New_Boid (3, (-50.0, 9.0, 0.0), (100.0, 0.0, 0.0)));
+         World.Step ([1 .. 3 => Zero], 1.0);
+         Check ("fast boids cannot jump over a rock",
+                World.Lost_Count = 1
+                and then World.Boid_Count = 2
+                and then not World.Contains (2));
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Add_Obstacle
+           ((Rock with delta
+               Position => (-50.0, 0.0, 0.0),
+               Velocity => (100.0, 0.0, 0.0)));
+         World.Add_Boid (New_Boid (1, Zero));
+         World.Step ([1 => Zero], 1.0);
+         Check ("obstacles move",
+                World.Obstacles.First_Element.Position = (50.0, 0.0, 0.0));
+         Check ("a moving rock hits a stationary boid",
+                World.Lost_Count = 1);
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Add_Obstacle
+           ((Rock with delta Velocity => (100.0, 0.0, 0.0)));
+         World.Add_Boid (New_Boid (1, (3.0, 0.0, 0.0), (100.0, 0.0, 0.0)));
+         World.Step ([1 => Zero], 1.0);
+         Check ("a boid keeping ahead of a rock is not hit",
+                World.Lost_Count = 0);
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Add_Boid
+           (With_Radius (New_Boid (1, Zero, (1.0, 0.0, 0.0)), 0.5));
+         World.Add_Boid (With_Radius (New_Boid (2, (3.0, 0.0, 0.0)), 0.5));
+         World.Step ([1 .. 2 => Zero], 1.0);
+         Check ("no contact yet", World.Contact_Count = 0);
+         for Step in 1 .. 4 loop
+            World.Step ([1 .. 2 => Zero], 0.5);
+         end loop;
+         Check ("one contact, counted once",
+                World.Contact_Count = 1 and then World.Boid_Count = 2);
+      end;
+   end Test_Collisions;
+
    -------------------
    -- Test_Flocking --
    -------------------
@@ -247,7 +454,6 @@ procedure Flock_Tests is
    ------------------
 
    procedure Test_Gravity is
-      use Flock.Obstacles;
       Point     : Flock.Gravity.Point_Mass_Gravity;
       Uniform   : constant Flock.Gravity.Uniform_Gravity :=
                     (Field => (0.0, 0.0, -9.8));
@@ -261,7 +467,10 @@ procedure Flock_Tests is
 
       Obstacles.Append
         (Obstacle_Type'
-           (Id => 1, Position => Zero, Radius => 2.0, Mu => 100.0));
+           (Id     => 1,
+            Radius => 2.0,
+            Mu     => 100.0,
+            others => <>));
       Check ("inverse square attraction",
              Close (Point.Acceleration ((10.0, 0.0, 0.0), Obstacles),
                     (-1.0, 0.0, 0.0)));
@@ -276,7 +485,8 @@ procedure Flock_Tests is
            (Id       => 2,
             Position => (20.0, 0.0, 0.0),
             Radius   => 2.0,
-            Mu       => 100.0));
+            Mu       => 100.0,
+            others   => <>));
       Check ("equal masses cancel at the midpoint",
              Close (Point.Acceleration ((10.0, 0.0, 0.0), Obstacles), Zero));
    end Test_Gravity;
@@ -301,6 +511,64 @@ procedure Flock_Tests is
       Check ("opposite directions cancel",
              Close (Flock.Metrics.Polarisation (World), 0.0));
    end Test_Metrics;
+
+   ---------------------------
+   -- Test_Planet_Encounter --
+   ---------------------------
+
+   procedure Test_Planet_Encounter is
+      Boid_Count : constant := 50;
+
+      function Run
+        (Seed  : Integer;
+         Avoid : Boolean)
+         return Flock.Worlds.World_Type;
+
+      ---------
+      -- Run --
+      ---------
+
+      function Run
+        (Seed  : Integer;
+         Avoid : Boolean)
+         return Flock.Worlds.World_Type
+      is
+         Behaviours : constant Flock.Behaviours.Behaviour_List :=
+                        Flock.Scenarios.Planet_Behaviours (Avoid);
+      begin
+         return World : Flock.Worlds.World_Type :=
+           Flock.Scenarios.Planet_Encounter (Boid_Count, 1, Seed)
+         do
+            for Step in 1 .. 1_800 loop
+               Flock.Simulation.Step (World, Behaviours, 0.1);
+            end loop;
+         end return;
+      end Run;
+
+   begin
+      for Seed in 1 .. 3 loop
+         declare
+            Avoiding : constant Flock.Worlds.World_Type := Run (Seed, True);
+            Careless : constant Flock.Worlds.World_Type := Run (Seed, False);
+            Past     : Natural := 0;
+         begin
+            for Boid of Avoiding.Boids loop
+               if Boid.Position.X > 0.0 then
+                  Past := @ + 1;
+               end if;
+            end loop;
+            Ada.Text_IO.Put_Line
+              ("     seed" & Seed'Image & ": lost"
+               & Avoiding.Lost_Count'Image & " avoiding,"
+               & Careless.Lost_Count'Image & " not avoiding;"
+               & Past'Image & " got past");
+            Check ("avoidance saves boids, seed" & Seed'Image,
+                   Avoiding.Lost_Count < Careless.Lost_Count);
+            Check ("at least 90% get past the planet, seed" & Seed'Image,
+                   Past * 10 >= Boid_Count * 9);
+         end;
+      end loop;
+   end Test_Planet_Encounter;
 
    ------------------------------
    -- Test_Simultaneous_Update --
@@ -336,7 +604,8 @@ procedure Flock_Tests is
                    Mass       => 2.0,
                    Max_Thrust => 4.0,
                    Position   => Zero,
-                   Velocity   => (1.0, 0.0, 0.0));
+                   Velocity   => (1.0, 0.0, 0.0),
+                   others     => <>);
       Boid    : Flock.Boids.Boid_Type := Initial;
    begin
       Flock.Boids.Update (Boid, Zero, Zero, 0.5);
@@ -378,6 +647,19 @@ procedure Flock_Tests is
       Check ("clamp shortens", Close (Clamp (V, 6.5), V / 2.0));
       Check ("clamp leaves short vectors", Clamp (V, 20.0) = V);
       Check ("clamp zero to zero", Clamp (Zero, 0.0) = Zero);
+      Check ("perpendicular",
+             (for all U of Vector_Array'
+                (V, W, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)) =>
+                  Close (Dot (Any_Perpendicular (U), U), 0.0)
+                  and then Close (Norm (Any_Perpendicular (U)), 1.0)));
+      Check ("distance to the middle of a segment",
+             Close (Distance_To_Segment
+                      ((-5.0, 2.0, 0.0), (5.0, 2.0, 0.0)), 2.0));
+      Check ("distance to the end of a segment",
+             Close (Distance_To_Segment
+                      ((3.0, 4.0, 0.0), (9.0, 4.0, 0.0)), 5.0));
+      Check ("distance to a segment of no length",
+             Close (Distance_To_Segment (V, V), 13.0));
    end Test_Vectors;
 
 begin
@@ -389,6 +671,10 @@ begin
    Test_Simultaneous_Update;
    Test_Metrics;
    Test_Flocking;
+   Test_Atmosphere;
+   Test_Collisions;
+   Test_Avoidance;
+   Test_Planet_Encounter;
 
    if Failures = 0 then
       Ada.Text_IO.Put_Line ("All tests passed");
