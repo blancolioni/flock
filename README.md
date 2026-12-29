@@ -138,6 +138,10 @@ A beam stops at the first ship or rock that it meets. A hit takes energy, and a
 ship without energy is destroyed. A ship with less than 25% of its energy turns
 red and flees until it is back to 60%.
 
+The run stops 50 steps after only one team is left; thargons that have gone dead do not
+count. If nobody wins, it goes on for 1800 steps, or 3000 with `--planet`, or as many as
+`--steps` says.
+
 Ships attack at 86% of their top speed and flee flat out. With Newtonian flight there
 is no top speed, and pilots go no faster than they can brake from within 15 m:
 

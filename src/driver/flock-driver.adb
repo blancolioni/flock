@@ -406,7 +406,8 @@ procedure Flock.Driver is
       Define_Switch
         (Config, Step_Count'Access,
          Long_Switch => "--steps=",
-         Help        => "Steps to run (default depends on the scenario)",
+         Help        => "Steps to run (default depends on the scenario). A"
+                        & " battle stops 50 steps after one team is left.",
          Argument    => "COUNT");
       Define_Switch
         (Config, Frame_Every'Access,

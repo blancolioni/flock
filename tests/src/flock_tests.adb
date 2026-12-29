@@ -20,6 +20,7 @@ with Flock.Builds.Modular;
 with Flock.Gravity;
 with Flock.Metrics;
 with Flock.Missiles;
+with Flock.Output;
 with Flock.Obstacles;
 with Flock.Routes;
 with Flock.Scenarios;
@@ -105,6 +106,7 @@ procedure Flock_Tests is
    procedure Test_Pace;
    procedure Test_Part_Damage;
    procedure Test_Turrets;
+   procedure Test_Run_Length;
    procedure Test_Battle;
    procedure Test_Battle_Of_Models;
    procedure Test_Battle_Of_Tactics;
@@ -3035,6 +3037,105 @@ procedure Flock_Tests is
              and then Travel (True, 10).Reached_Count (1) = 2);
    end Test_Routes;
 
+   ---------------------
+   -- Test_Run_Length --
+   ---------------------
+
+   procedure Test_Run_Length is
+
+      type Counter is limited new Flock.Output.Writer_Interface with
+         record
+            Frames : Natural := 0;
+            Last   : Natural := 0;
+            --  The step of the last frame
+            Won_At : Natural := 0;
+            --  The step of the first frame without enemies
+         end record;
+
+      overriding procedure Start_Run
+        (Writer    : in out Counter;
+         World     : Flock.Worlds.World_Type'Class;
+         Time_Step : Positive_Real) is null;
+
+      overriding procedure Write_Frame
+        (Writer : in out Counter;
+         World  : Flock.Worlds.World_Type'Class);
+
+      overriding procedure Finish_Run (Writer : in out Counter) is null;
+
+      function New_World (Teams : Team_Id) return Flock.Worlds.World_Type;
+      --  A Cobra that is about to win from a ship that takes two hits, or
+      --  that is of its own team if there is only one
+
+      ---------------
+      -- New_World --
+      ---------------
+
+      function New_World (Teams : Team_Id) return Flock.Worlds.World_Type is
+      begin
+         return World : Flock.Worlds.World_Type := Empty_World do
+            World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+            World.Add_Boid
+              (New_Boid (2, (50.0, 0.0, 0.0), (0.0, 0.0, 0.1), Teams));
+            World.Set_Ship (1, Elite.Cobra_Mark_III);
+            World.Set_Ship (2, Fragile_Builds.Fragile_Build'(Hits => 0));
+            for Team in 1 .. Teams loop
+               World.Set_Fighters (Team);
+            end loop;
+         end return;
+      end New_World;
+
+      -----------------
+      -- Write_Frame --
+      -----------------
+
+      overriding procedure Write_Frame
+        (Writer : in out Counter;
+         World  : Flock.Worlds.World_Type'Class)
+      is
+      begin
+         Writer.Frames := @ + 1;
+         Writer.Last := World.Step_Count;
+         if Writer.Won_At = 0 and then not World.Has_Enemies then
+            Writer.Won_At := World.Step_Count;
+         end if;
+      end Write_Frame;
+
+      Nothing : Flock.Behaviours.Behaviour_List;
+      Teams   : Flock.Behaviours.Team_Behaviours;
+   begin
+      for Team in Team_Id range 1 .. 2 loop
+         Teams.Set_Team (Team, Nothing);
+      end loop;
+
+      declare
+         World  : Flock.Worlds.World_Type := New_World (Teams => 2);
+         Writer : Counter;
+      begin
+         Flock.Simulation.Run (World, Teams, Writer, 0.1, 500);
+         Check ("run length: a battle stops 50 steps after the last enemy",
+                Writer.Won_At in 1 .. 20
+                and then Writer.Last = Writer.Won_At + 50
+                and then Writer.Frames = Writer.Last + 1);
+      end;
+      declare
+         World  : Flock.Worlds.World_Type := New_World (Teams => 2);
+         Writer : Counter;
+      begin
+         Flock.Simulation.Run (World, Teams, Writer, 0.1, 30);
+         Check ("run length: but not later than it would have",
+                Writer.Last = 30);
+      end;
+      declare
+         World  : Flock.Worlds.World_Type := New_World (Teams => 1);
+         Writer : Counter;
+      begin
+         Flock.Simulation.Run (World, Teams, Writer, 0.1, 200, 7);
+         Check ("run length: a run that is not a battle goes on",
+                Writer.Last = 200);
+      end;
+   end Test_Run_Length;
+
    -----------------
    -- Test_Senses --
    -----------------
@@ -4007,6 +4108,9 @@ begin
    end if;
    if Chosen ("part_damage") then
       Test_Part_Damage;
+   end if;
+   if Chosen ("run_length") then
+      Test_Run_Length;
    end if;
    if Chosen ("turrets") then
       Test_Turrets;

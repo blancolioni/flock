@@ -123,6 +123,10 @@ package Flock.Worlds is
 
    function Has_Fighters (World : World_Type) return Boolean;
 
+   function Has_Enemies (World : World_Type) return Boolean;
+   --  Whether ships of different teams are left to fight each other. Dead
+   --  thargons do not count.
+
    type Alarm_Type is
       record
          Sight      : Non_Negative_Real       := 40.0;
@@ -477,6 +481,15 @@ private
       Team  : Team_Id)
       return Boolean
    is (World.Hunters.Contains (Team));
+
+   function Has_Enemies (World : World_Type) return Boolean
+   is (for some Boid of World.Boids =>
+         World.Is_Fighter (Boid.Team)
+         and then not Boid.Inert
+         and then (for some Other of World.Boids =>
+                     Other.Team /= Boid.Team
+                     and then World.Is_Fighter (Other.Team)
+                     and then not Other.Inert));
 
    function Has_Fighters (World : World_Type) return Boolean
    is (not World.Fighters.Is_Empty);
