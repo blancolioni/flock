@@ -32,6 +32,17 @@ package Fragile_Builds is
       return Flock.Builds.Condition_Array
    is ([]);
 
+   overriding function Shield_Conditions
+     (Build : Fragile_Build)
+      return Flock.Builds.Condition_Array
+   is ([]);
+
+   overriding function Can_Stop
+     (Build : Fragile_Build;
+      Hit   : Flock.Builds.Hit_Type)
+      return Boolean
+   is (False);
+
    overriding procedure Take_Damage
      (Build : in out Fragile_Build;
       Hits  : Flock.Builds.Hit_Array);

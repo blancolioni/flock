@@ -36,6 +36,7 @@ procedure Flock.Driver is
    Neighbours  : aliased GNAT.Strings.String_Access;
    Flight      : aliased GNAT.Strings.String_Access;
    Hunters     : aliased GNAT.Strings.String_Access;
+   Shields     : aliased GNAT.Strings.String_Access;
    Tactics     : aliased GNAT.Strings.String_Access;
    Ships       : aliased GNAT.Strings.String_Access;
    Fuel        : aliased GNAT.Strings.String_Access;
@@ -116,8 +117,10 @@ procedure Flock.Driver is
 
    function Chosen_Design
      (Kind : Flock.Builds.Modular.Modular_Kind)
-      return Flock.Builds.Build_Interface'Class;
+      return Flock.Builds.Modular.Modular_Build;
    --  A ship made from parts, with the chosen amount of fuel
+
+   function Has_Shields (Team : Team_Id) return Boolean;
 
    function Flies_Modular_Ship (Team : Team_Id) return Boolean
    is (Chosen_Ship (Team).Performance.Kind
@@ -221,7 +224,7 @@ procedure Flock.Driver is
 
    function Chosen_Design
      (Kind : Flock.Builds.Modular.Modular_Kind)
-      return Flock.Builds.Build_Interface'Class
+      return Flock.Builds.Modular.Modular_Build
    is
       Percentage : constant Positive_Real :=
                      To_Positive_Real ("--fuel", Fuel.all, Default => 100.0);
@@ -337,23 +340,35 @@ procedure Flock.Driver is
       return Flock.Builds.Build_Interface'Class is
       Number : constant Team_Id := (if Same_Ships then 1 else Team);
       Choice : constant String := Item (Ship_List, Positive (Number));
+
+      function Elite_Ship
+        (Build : Flock.Builds.Elite.Elite_Build)
+         return Flock.Builds.Elite.Elite_Build
+      is (if Has_Shields (Team) then Build.With_Shields else Build);
+
+      function Modular_Ship
+        (Kind : Flock.Builds.Modular.Modular_Kind)
+         return Flock.Builds.Modular.Modular_Build
+      is (if Has_Shields (Team) then Chosen_Design (Kind).With_Shields
+          else Chosen_Design (Kind));
+
    begin
       if Ship_List = "" then
-         return Flock.Builds.Elite.Team_Ship (Number);
+         return Elite_Ship (Flock.Builds.Elite.Team_Ship (Number));
       elsif Choice = "cobra" then
-         return Flock.Builds.Elite.Cobra_Mark_III;
+         return Elite_Ship (Flock.Builds.Elite.Cobra_Mark_III);
       elsif Choice = "fer-de-lance" then
-         return Flock.Builds.Elite.Fer_De_Lance;
+         return Elite_Ship (Flock.Builds.Elite.Fer_De_Lance);
       elsif Choice = "viper" then
-         return Flock.Builds.Elite.Viper;
+         return Elite_Ship (Flock.Builds.Elite.Viper);
       elsif Choice = "thargoid" then
-         return Flock.Builds.Elite.Thargoid;
+         return Elite_Ship (Flock.Builds.Elite.Thargoid);
       elsif Choice = "light-fighter" then
-         return Chosen_Design (Flock.Ships.Kind_Light_Fighter);
+         return Modular_Ship (Flock.Ships.Kind_Light_Fighter);
       elsif Choice = "scout" then
-         return Chosen_Design (Flock.Ships.Kind_Scout);
+         return Modular_Ship (Flock.Ships.Kind_Scout);
       elsif Choice = "trader" then
-         return Chosen_Design (Flock.Ships.Kind_Trader);
+         return Modular_Ship (Flock.Ships.Kind_Trader);
       else
          raise Usage_Error with
            "--ships must be cobra, fer-de-lance, viper, thargoid,"
@@ -428,6 +443,19 @@ procedure Flock.Driver is
            "--tactics must be flock, spread, focus, alone or motherships";
       end if;
    end Chosen_Tactics;
+
+   -----------------
+   -- Has_Shields --
+   -----------------
+
+   function Has_Shields (Team : Team_Id) return Boolean is
+      Choice : constant String := Item (Shields.all, Positive (Team));
+   begin
+      if Choice not in "" | "on" | "off" then
+         raise Usage_Error with "--shields must be on or off";
+      end if;
+      return Choice = "on";
+   end Has_Shields;
 
    ----------
    -- Item --
@@ -559,6 +587,13 @@ procedure Flock.Driver is
          Help        =>
            "How full the tanks of ships made from parts are (default 100)",
          Argument    => "PERCENT");
+      Define_Switch
+        (Config, Shields'Access,
+         Long_Switch => "--shields=",
+         Help        =>
+           "on or off (default), for battle and convoy. A,B gives each team"
+           & " its own.",
+         Argument    => "SHIELDS");
       Define_Switch
         (Config, Planet'Access,
          Long_Switch => "--planet",
@@ -768,6 +803,8 @@ begin
          raise Usage_Error with "--ships is only for battle and convoy";
       elsif Fuel.all /= "" then
          raise Usage_Error with "--fuel is only for battle and convoy";
+      elsif Shields.all /= "" then
+         raise Usage_Error with "--shields is only for battle and convoy";
       end if;
    end if;
 

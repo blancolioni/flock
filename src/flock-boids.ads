@@ -37,12 +37,14 @@ package Flock.Boids is
 
    type Shot_Type is
       record
-         Time : Real         := Never;
-         Hit  : Boid_Id'Base := 0;
-         Stop : Flock.Vectors.Vector_3;
+         Time     : Real         := Never;
+         Hit      : Boid_Id'Base := 0;
+         Stop     : Flock.Vectors.Vector_3;
          --  When it was fired, which boid it hit, and how far it went
-         From : Flock.Vectors.Vector_3;
+         From     : Flock.Vectors.Vector_3;
          --  The Position of the weapon on the ship
+         Shielded : Boolean      := False;
+         --  Whether a shield stopped it
       end record;
 
    type Shot_Array is array (Flock.Ships.Weapon_Index) of Shot_Type;

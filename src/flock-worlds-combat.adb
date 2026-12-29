@@ -657,10 +657,11 @@ package body Flock.Worlds.Combat is
 
       Boid.Last_Shot := World.Time;
       Boid.Shots (Number) :=
-        (Time => World.Time,
-         Hit  => (if Hit > 0 then World.Boids (Hit).Id else 0),
-         Stop => Boid.Position + Beam * Reach,
-         From => Laser.Position);
+        (Time     => World.Time,
+         Hit      => (if Hit > 0 then World.Boids (Hit).Id else 0),
+         Stop     => Boid.Position + Beam * Reach,
+         From     => Laser.Position,
+         Shielded => False);
       if Hit > 0 then
          if Is_Enemy (World, Boid, World.Boids (Hit)) then
             if Laser.Damage > 0.0 then
@@ -668,17 +669,21 @@ package body Flock.Worlds.Combat is
                   Seed : constant Hash :=
                            (Hash (World.Step_Count) * 2 ** 32
                             + Hash (Boid.Id) * 8 + Hash (Number)) * 4;
+                  Impact : constant Flock.Builds.Hit_Type :=
+                             (Kind      => Flock.Builds.Beam,
+                              Damage    => Real (Shots) * Laser.Damage,
+                              Direction =>
+                                Flock.Ships.To_Ship
+                                  (World.Boids (Hit).Attitude, Beam),
+                              Place     =>
+                                (Chance (Seed + 1), Chance (Seed + 2),
+                                 Chance (Seed + 3)));
+                  Id     : constant Boid_Id := World.Boids (Hit).Id;
                begin
-                  Damage (Hit).Append
-                    (Flock.Builds.Hit_Type'
-                       (Kind      => Flock.Builds.Beam,
-                        Damage    => Real (Shots) * Laser.Damage,
-                        Direction =>
-                          Flock.Ships.To_Ship
-                            (World.Boids (Hit).Attitude, Beam),
-                        Place     =>
-                          (Chance (Seed + 1), Chance (Seed + 2),
-                           Chance (Seed + 3))));
+                  Damage (Hit).Append (Impact);
+                  Boid.Shots (Number).Shielded :=
+                    World.Builds.Contains (Id)
+                    and then World.Builds (Id).Can_Stop (Impact);
                end;
             end if;
             World.Boids (Hit).Last_Hit := World.Time;

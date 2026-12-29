@@ -56,6 +56,7 @@ package body Flock.Output.Json is
    is ("{""end"": " & To_Json (Shot.Stop)
        & (if Shot.Hit = 0 then ""
           else ", ""hit"": " & Trim (Shot.Hit'Image))
+       & (if Shot.Shielded then ", ""shielded"": true" else "")
        & (if Flock.Vectors."=" (Shot.From, Flock.Vectors.Zero) then ""
           else ", ""from"": " & Direction_To_Json (Shot.From))
        & "}");
@@ -95,11 +96,27 @@ package body Flock.Output.Json is
       return String;
    --  Nothing if all parts are as good as new
 
+   function Condition_To_Json
+     (Condition : Flock.Ships.Condition_Type)
+      return String
+   is (Trim (Part_Condition
+               (if Condition = 0.0 then 0.0
+                else Real'Max (Condition, 0.01))'Image));
+   --  Only zero if it is exactly that
+
+   function Shields_To_Json
+     (Shields : Flock.Builds.Condition_Array)
+      return String
+   is (if Shields'Length = 0 then ""
+       else ", ""shields"": [" & Condition_To_Json (Shields (1))
+            & ", " & Condition_To_Json (Shields (2)) & "]");
+
    function To_Json
-     (Boid   : Flock.Boids.Boid_Type;
-      Parts  : Flock.Builds.Condition_Array;
-      Fights : Boolean;
-      Since  : Real)
+     (Boid    : Flock.Boids.Boid_Type;
+      Parts   : Flock.Builds.Condition_Array;
+      Shields : Flock.Builds.Condition_Array;
+      Fights  : Boolean;
+      Since   : Real)
       return String
    is ("{""id"": " & Trim (Boid.Id'Image)
        & ", ""team"": " & Trim (Boid.Team'Image)
@@ -109,7 +126,8 @@ package body Flock.Output.Json is
        & (if Boid.Alarm < 0.01 then ""
           else ", ""alarm"": " & Trim (Unit_Component (Boid.Alarm)'Image))
        & (if Fights
-          then Fight_To_Json (Boid, Since) & Conditions_To_Json (Parts)
+          then Fight_To_Json (Boid, Since) & Shields_To_Json (Shields)
+               & Conditions_To_Json (Parts)
           else "")
        & "}");
 
@@ -202,9 +220,7 @@ package body Flock.Output.Json is
       for Condition of Parts loop
          Append (Result,
                  (if Result = "" then ", ""parts"": [" else ", ")
-                 & Trim (Part_Condition
-                            (if Condition = 0.0 then 0.0
-                             else Real'Max (Condition, 0.01))'Image));
+                 & Condition_To_Json (Condition));
       end loop;
       return To_String (Result) & "]";
    end Conditions_To_Json;
@@ -231,6 +247,16 @@ package body Flock.Output.Json is
    is
       use Ada.Strings.Unbounded;
       use type Flock.Ships.Ship_Kind;
+
+      function Has_Shields
+        (Kind : Flock.Builds.Modular.Modular_Kind)
+         return Boolean
+      is (for some Boid of World.Boids =>
+            Boid.Ship.Kind = Kind
+            and then World.Shield_Conditions (Boid.Id)'Length > 0);
+      --  Of ships of the same kind, some can have shields. They have their
+      --  generator after all the parts that the others have too.
+
       Result : Unbounded_String;
    begin
       for Kind in Flock.Builds.Modular.Modular_Kind loop
@@ -239,7 +265,10 @@ package body Flock.Output.Json is
                     (if Result = "" then ", ""designs"": [" else ", ")
                     & "{""ship"": """ & Ship_Name (Kind) & """, ""parts"": "
                     & Parts_To_Json
-                        (Flock.Builds.Modular.Design (Kind).Parts)
+                        (if Has_Shields (Kind)
+                         then Flock.Builds.Modular.Design (Kind)
+                                .With_Shields.Parts
+                         else Flock.Builds.Modular.Design (Kind).Parts)
                     & "}");
          end if;
       end loop;
@@ -466,9 +495,10 @@ package body Flock.Output.Json is
            (Writer.File,
             (if First then "" else ", ")
             & To_Json (Boid,
-                       Parts  => World.Part_Conditions (Boid.Id),
-                       Fights => World.Is_Fighter (Boid.Team),
-                       Since  => Writer.Last_Time));
+                       Parts   => World.Part_Conditions (Boid.Id),
+                       Shields => World.Shield_Conditions (Boid.Id),
+                       Fights  => World.Is_Fighter (Boid.Team),
+                       Since   => Writer.Last_Time));
          First := False;
       end loop;
       Ada.Text_IO.Put (Writer.File, "]}");

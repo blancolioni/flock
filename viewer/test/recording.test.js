@@ -284,6 +284,19 @@ test('has no battle in other files', () => {
   assert.deepEqual(findExplosions(r), []);
 });
 
+test('reads shields, and which shots they stop', () => {
+  const target = (shields) => ({ ...boid(2, [0, 0, 0], [0, 0, 0], 2), shields });
+  const shooter = boid(1, [60, 0, 0], [0, 0, 0]);
+  const shot = { end: [0, 0, 0], hit: 2 };
+  const r = parseRecording(file([
+    { boids: [shooter, target([0.5, 1])] },
+    { boids: [{ ...shooter, shot: { ...shot, shielded: true } }, target([0.25, 1])] },
+    { boids: [{ ...shooter, shot }, target([0, 1])] },
+  ]));
+  assert.deepEqual(findBolts(r).map((b) => b.shielded), [true, undefined]);
+  assert.deepEqual([...r.boids[1].shields], [0.5, 1, 0.25, 1, 0, 1]);
+});
+
 test('turns shots into bolts that arrive before the frame that has them', () => {
   const ships = [boid(1, [0, 0, 0], [0, 0, 0]), boid(2, [60, 0, 0], [0, 0, 0], 2)];
   const firing = [

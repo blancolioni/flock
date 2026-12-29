@@ -1,10 +1,12 @@
 with Flock.Ships;
 
+private with Flock.Builds.Shields;
+
 package Flock.Builds.Elite is
 
    --  Ships as in classic Elite. All there is to one is its energy: hits use
    --  it up, it comes back slowly, and the ship is as good as new until
-   --  there is none left.
+   --  there is none left. They can have shields as well.
 
    type Elite_Build is new Build_Interface with private;
 
@@ -35,6 +37,12 @@ package Flock.Builds.Elite is
    with Pre => Energy <= Build.Max_Energy;
    --  The same ship with this much energy left
 
+   function With_Shields (Build : Elite_Build) return Elite_Build;
+   --  The same ship with full shields, as strong as those of the player in
+   --  Oolite. Other ships do not have any there. They use energy of the ship
+   --  to recharge, but do not touch the last quarter unless one of them has
+   --  less than a quarter left.
+
    overriding function Performance
      (Build : Elite_Build)
       return Flock.Ships.Performance_Type;
@@ -52,10 +60,19 @@ package Flock.Builds.Elite is
       return Condition_Array
    is ([]);
 
+   overriding function Shield_Conditions
+     (Build : Elite_Build)
+      return Condition_Array;
+
+   overriding function Can_Stop
+     (Build : Elite_Build;
+      Hit   : Hit_Type)
+      return Boolean;
+
    overriding procedure Take_Damage
      (Build : in out Elite_Build;
       Hits  : Hit_Array);
-   --  It does not matter where they come from
+   --  It only matters for the shields where they come from
 
    overriding procedure Recover
      (Build     : in out Elite_Build;
@@ -98,6 +115,7 @@ private
          Missiles      : Natural           := 0;
          ECM_Share     : Non_Negative_Real := 0.0;
          --  The share of these ships that have ECM
+         Shield        : Flock.Builds.Shields.Shield_Type;
       end record;
 
    --  From Oolite's equipment.plist
@@ -151,7 +169,8 @@ private
           Recharge_Rate => Recharge,
           Drones        => Drones,
           Missiles      => Missiles,
-          ECM_Share     => ECM_Share);
+          ECM_Share     => ECM_Share,
+          Shield        => <>);
       --  Reach is the distance from the centre of Oolite's model to its
       --  furthest point. The other arguments are max_flight_speed, thrust,
       --  max_flight_roll, max_flight_pitch, max_energy, energy_recharge_rate,
@@ -216,6 +235,22 @@ private
       Energy : Positive_Real)
       return Elite_Build
    is (Build with delta Energy => Energy);
+
+   function With_Shields (Build : Elite_Build) return Elite_Build
+   is (Build with delta
+         Shield => Flock.Builds.Shields.Full
+                     (Strength => 128.0, Recharge_Rate => 2.0));
+
+   overriding function Shield_Conditions
+     (Build : Elite_Build)
+      return Condition_Array
+   is (Flock.Builds.Shields.Conditions (Build.Shield));
+
+   overriding function Can_Stop
+     (Build : Elite_Build;
+      Hit   : Hit_Type)
+      return Boolean
+   is (Flock.Builds.Shields.Can_Stop (Build.Shield, Hit));
 
    overriding function Performance
      (Build : Elite_Build)

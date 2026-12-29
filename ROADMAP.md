@@ -52,6 +52,7 @@ that measure whether the flock does what it should.
 - Milestone 13, ships made from parts (`--ships=light-fighter,scout,trader`)
 - Milestone 14, damage to parts (no options)
 - Milestone 15, convoys (`convoy`, `--fuel`, `--tactics=fight`)
+- Milestone 17, shields (`--shields`)
 
 ## Milestones
 
@@ -339,15 +340,36 @@ with 6 traders against 12 light fighters:
 Attackers come from where no turret covers them, or from behind, where there is no armour.
 Ships with turrets roll to bring both of them to bear, or turn their armour or an
 undamaged side to the enemy. Behaviours only see the performance of a ship, so that has to
-say from which sides it is weak.
+say from which sides it is weak. The same goes for shields, which can be down on one side
+only.
 
-### 17. Shields
+### 17. Shields (done)
 
 Shields take damage before the ship does, and come back slowly if they have power. The
 ships from Elite have them in Oolite, and we left them out. For ships made from parts, a
 shield generator is one more part that needs power and can break. Shields could cover the
 front and back separately, as in Elite, so that it helps to turn the other side to the
 enemy.
+
+Both are done, for the ships and teams that ask for them. The viewer lights up a shield that
+is hit. What we found, from 24 battles of each kind and 32 convoys:
+
+- With the same ships on both sides and shields on one, that side wins every battle between
+  20 Vipers, 10 scouts or 8 traders each.
+- Light fighters are better off without: 15 of them with shields win 6 of 24 battles against
+  15 without. The generator takes 9% of the power, so they fire and accelerate more slowly,
+  and that costs more than the shields give. With one that weighs nothing and needs no power
+  they win 22.
+- If everyone has shields, battles take longer. Vipers against Fers-de-Lance take 96 seconds
+  instead of 59, and 4 of 24 are not decided in time. Ships that flee come back later,
+  because their energy goes to their shields first.
+- 20 Vipers still do badly against 5 Thargoids, but they last longer: 15 of 24 battles are
+  decided in time, instead of all of them.
+- Shields help traders less than an escort does. In a flock, 1.4 of 6 arrive instead of 0.4,
+  and with an escort 3.7 instead of 3.1.
+
+Pilots do not know about shields yet. Turning the stronger side to the enemy belongs with
+milestone 16.
 
 ### 18. Designs in a file
 

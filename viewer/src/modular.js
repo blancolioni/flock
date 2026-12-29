@@ -13,6 +13,7 @@ const COLOURS = {
   missile_rack: '#7a3b32',
   sensors: '#2f6f8f',
   cargo: '#77705f',
+  shield_generator: '#5b7fa8',
 };
 
 // The shape of a part in the ship's own directions, where x is left, y is up and

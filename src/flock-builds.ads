@@ -49,6 +49,18 @@ package Flock.Builds is
       is abstract;
    --  How well each part of the ship is, or nothing if it has no parts
 
+   function Shield_Conditions (Build : Build_Interface) return Condition_Array
+      is abstract;
+   --  How full the shields at the front and the back are, in that order, or
+   --  nothing if it has no shields that work
+
+   function Can_Stop
+     (Build : Build_Interface;
+      Hit   : Hit_Type)
+      return Boolean
+      is abstract;
+   --  Whether the shield on that side can take all of the damage of Hit
+
    procedure Take_Damage
      (Build : in out Build_Interface;
       Hits  : Hit_Array)

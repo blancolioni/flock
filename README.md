@@ -19,6 +19,7 @@ All quantities are in SI units.
     bin/flock-driver --scenario=battle --ships=viper,thargoid --boids=20,5 --planet --tactics=motherships
     bin/flock-driver --scenario=battle --ships=viper,fer-de-lance --missiles=early,save --ecm
     bin/flock-driver --scenario=battle --ships=trader,light-fighter --boids=6,12
+    bin/flock-driver --scenario=battle --ships=scout --boids=10,10 --shields=on,off
     bin/flock-driver --scenario=convoy
     bin/flock-driver --scenario=convoy --boids=6,12 --tactics=alone,flock
     bin/flock-driver --scenario=planet
@@ -168,8 +169,8 @@ divided by 100 and not by 25, or they would reach across the whole battle:
 | Thargoid | 600 | 4.0 per second | turret | 12.5 every second | 175 m |
 | Thargon | 150 | 3.0 per second | pulse | 15 every 0.5 s | 125 m |
 
-The turret of a Thargoid fires in any direction, so it does not have to aim. Shields, and
-the heat and energy that lasers cost in Oolite, are left out.
+The turret of a Thargoid fires in any direction, so it does not have to aim. The heat
+and energy that lasers cost in Oolite are left out.
 
 Choose how teams fight with `--tactics`, one for all or a list with one for each:
 
@@ -219,6 +220,29 @@ With `--planet`, a planet with gravity and an atmosphere takes the place of the
 rocks. The teams start on different sides of it and head for a point above one of
 its poles. It blocks sight and lasers. Ships fly with Newtonian flight, because
 classic flight ignores gravity.
+
+## Shields
+
+`--shields=on` gives every ship shields, in a battle or convoy, and `--shields=on,off` only
+those of team 1. One shield covers the front half of a ship and another the back. Each takes
+the damage that comes from its side until it is empty, and comes back slowly.
+
+Elite ships get those of the player in Oolite, where other ships have none: 128 on each
+side, and 2 more per second. They recharge with the ship's energy, but leave it the last
+quarter unless one of them is down to a quarter itself. Thargons have no shields.
+
+Ships made from parts get a shield generator, which has mass and needs power that they were
+not designed for. That makes them slower, and their lasers take longer to reload. If the
+generator breaks, the shields are gone. If power runs short, they recharge more slowly.
+
+| Ship | Each side | Recharges | Generator | Power left for everything |
+|---|---|---|---|---|
+| Light fighter | 40 | 1.5 per second | 0.5 t | 91% |
+| Scout | 90 | 3 per second | 5 t | 90% |
+| Trader | 130 | 4 per second | 8 t | 95% |
+
+Pilots do not take shields into account yet: they flee when the ship itself is weak, and do
+not turn their stronger side to the enemy.
 
 ## Convoys
 
@@ -323,9 +347,9 @@ One JSON document, with one frame per line:
         "boids": [{"id", "team", "position", "velocity",
                    "radius", "engine", "forward", "up", "alarm",
                    "ship", "inert",
-                   "energy", "target", "shot": {"end", "hit", "from"},
-                   "more_shots": [{"end", "hit", "from"}],
-                   "parts": [...]}]}
+                   "energy", "target", "shot": {"end", "hit", "shielded", "from"},
+                   "more_shots": [{"end", "hit", "shielded", "from"}],
+                   "shields": [front, back], "parts": [...]}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
@@ -346,7 +370,8 @@ of its maximum, `target`, the id of the ship that it attacks, and `shot`, if it
 has fired since the previous frame. `end` is where that shot ended, and `hit` the
 id of the ship that it hit, if any. A ship that has fired several weapons has the
 others in `more_shots`. `from` is where the weapon is on a ship made from parts, as
-`[forward, up, right]` from its centre. `parts` has the condition of each part of a damaged ship, from 0
+`[forward, up, right]` from its centre. `shields` is how full they are, from 0 to 1, for
+ships that have them, and `shielded` is true for a shot that one of them stopped. `parts` has the condition of each part of a damaged ship, from 0
 for a broken one to 1, in the same order as in `designs`. A thargon also has `ship`, because it differs
 from that of its team, and `inert`, which is true once it has gone dead. Thargons
 appear in `boids` when they are launched, with new ids.
@@ -379,13 +404,14 @@ one. Ships are drawn
 at their real size, except that distant ones are enlarged so that you can see
 them. Each ship's edges are lit in its team's colour, which
 turns to red when it is alarmed. In a battle, lasers fire bolts in the colour of the
-team, which light up what they hit. A recording has at most one shot of each weapon per
+team. A shield that stops one lights up as a blue bubble, and a hit on the ship itself is an
+orange spark. A recording has at most one shot of each weapon per
 frame; record with `--frame-every=1` to see them all. The panel shows the energy of each ship, or
 the hull of those made from parts. Energy comes back, and a hull does not. Thargons go dark
 when they go dead. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md). Ships made
 from parts are drawn from the parts in the file. Damaged parts get darker, and broken ones
-are black. The panel lists what the ship that you follow has lost.
+are black. The panel lists what the ship that you follow has lost, and shows its shields.
 Engines glow when a ship gains speed or, with Newtonian flight, when they fire. For boids that do not fly a ship, they glow
 with thrust, which the viewer works out from the change in velocity that gravity
 does not explain.

@@ -321,6 +321,13 @@ package Flock.Worlds is
    --  How well each part of the ship of this boid is, or nothing if it is not
    --  made from parts
 
+   function Shield_Conditions
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Flock.Builds.Condition_Array;
+   --  How full the front and back shields of this boid are, or nothing if it
+   --  has none
+
    function Can_Shoot_Down
      (World : World_Type;
       Boid  : Flock.Boids.Boid_Type;
@@ -465,6 +472,13 @@ private
       return Flock.Builds.Condition_Array
    is (if World.Builds.Contains (Id)
        then World.Builds (Id).Part_Conditions else []);
+
+   function Shield_Conditions
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Flock.Builds.Condition_Array
+   is (if World.Builds.Contains (Id)
+       then World.Builds (Id).Shield_Conditions else []);
 
    function Contains
      (World : World_Type;

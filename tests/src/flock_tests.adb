@@ -106,6 +106,7 @@ procedure Flock_Tests is
    procedure Test_Fighter_Behaviours;
    procedure Test_Pace;
    procedure Test_Part_Damage;
+   procedure Test_Shields;
    procedure Test_Turrets;
    procedure Test_Run_Length;
    procedure Test_Convoy;
@@ -2875,6 +2876,149 @@ procedure Flock_Tests is
              Close (Flee (Damaged) ** 2, Flee (Whole) ** 2 / 2.0));
    end Test_Pace;
 
+   ------------------
+   -- Test_Shields --
+   ------------------
+
+   procedure Test_Shields is
+      use Flock.Builds;
+      use Flock.Builds.Modular;
+
+      Ahead  : constant Vector_3 := (-1.0, 0.0, 0.0);
+      Behind : constant Vector_3 := (1.0, 0.0, 0.0);
+      --  Ways that hits from there go
+
+      function Has
+        (Build     : Build_Interface'Class;
+         Fore, Aft : Real)
+         return Boolean
+      is (Build.Shield_Conditions'Length = 2
+          and then Close (Build.Shield_Conditions (1), Fore)
+          and then Close (Build.Shield_Conditions (2), Aft));
+
+      function Hit (Damage : Real; Direction : Vector_3) return Hit_Array
+      is ([(Beam, Damage, Direction, (0.5, 0.5, 0.5))]);
+
+      procedure Break_Generator (Build : in out Modular_Build);
+      --  Wear out one part of a ship, as a hit would
+
+      ---------------------
+      -- Break_Generator --
+      ---------------------
+
+      procedure Break_Generator (Build : in out Modular_Build) is
+         Parts : Part_Array := Build.Parts;
+      begin
+         for Part of Parts loop
+            if Part.Kind = Shield_Generator then
+               Part.Worn := Part.Strength;
+            end if;
+         end loop;
+         Build := Create (Build.Performance.Kind, Parts);
+      end Break_Generator;
+
+      Viper  : Elite.Elite_Build := Elite.Viper.With_Shields;
+      Scout  : constant Modular_Build := Design (Flock.Ships.Kind_Scout);
+      Safe   : constant Modular_Build := Scout.With_Shields;
+      Target : Modular_Build := Safe;
+   begin
+      Check ("shields: ships have none unless they get them",
+             Elite.Viper.Shield_Conditions'Length = 0
+             and then Scout.Shield_Conditions'Length = 0);
+
+      --  180 energy and 128 on each side
+      Viper.Take_Damage (Hit (96.0, Ahead));
+      Check ("shields: they take damage before the ship does",
+             Has (Viper, 0.25, 1.0) and then Viper.Condition = 1.0);
+      Viper.Take_Damage (Hit (122.0, Ahead));
+      Check ("shields: and the ship what they cannot take",
+             Has (Viper, 0.0, 1.0) and then Close (Viper.Condition, 0.5));
+      Viper.Take_Damage (Hit (128.0, Behind));
+      Check ("shields: the back has its own",
+             Has (Viper, 0.0, 0.0) and then Close (Viper.Condition, 0.5));
+      Viper.Recover (8.0);
+      Check ("shields: they recharge with the energy of an Elite ship",
+             Has (Viper, 0.125, 0.125)
+             and then Close (Viper.Condition, 0.5));
+
+      Viper := Elite.Viper.With_Energy (40.0).With_Shields;
+      Viper.Take_Damage (Hit (64.0, Ahead));
+      Viper.Recover (1.0);
+      Check ("shields: but leave it a quarter of its energy",
+             Has (Viper, 0.5, 1.0)
+             and then Close (Viper.Condition, 44.0 / 180.0));
+      Viper.Take_Damage (Hit (64.0, Ahead));
+      Viper.Recover (1.0);
+      Check ("shields: unless they are nearly empty",
+             Has (Viper, 2.0 / 128.0, 1.0)
+             and then Close (Viper.Condition, 46.0 / 180.0));
+      Viper := Elite.Viper.With_Energy (0.05).With_Shields;
+      Viper.Take_Damage (Hit (128.0, Ahead));
+      Viper.Recover (0.001);
+      Check ("shields: they never take the last energy",
+             not Viper.Is_Destroyed);
+
+      --  A scout has 90 on each side, and gains 3 per second with full power
+      Check ("shields: a generator makes a ship heavier and slower",
+             Safe.Mass > Scout.Mass and then Safe.Power < 1.0
+             and then Safe.Performance.Acceleration
+                      < Scout.Performance.Acceleration);
+      Target.Take_Damage (Hit (45.0, Ahead));
+      Check ("shields: no part is damaged behind them",
+             Has (Target, 0.5, 1.0)
+             and then (for all Part of Target.Part_Conditions =>
+                         Part = 1.0));
+      Target.Recover (5.0);
+      Check ("shields: they need power to recharge",
+             Has (Target, 0.5 + 15.0 * Safe.Power / 90.0, 1.0));
+      Target.Recover (1_000.0);
+      Check ("shields: up to the maximum", Has (Target, 1.0, 1.0));
+      Target.Take_Damage
+        ([(Blast, 100.0, Behind, (0.5, 0.5, 0.5))]);
+      Check ("shields: they take blasts too",
+             Has (Target, 1.0, 0.0)
+             and then not (for all Part of Target.Part_Conditions =>
+                             Part = 1.0));
+      Break_Generator (Target);
+      Check ("shields: without a generator they are gone",
+             Target.Shield_Conditions'Length = 0);
+      Target := Safe;
+      Break_Generator (Target);
+      Target.Take_Damage (Hit (50.0, Ahead));
+      Check ("shields: and do not stop anything",
+             not (for all Part of Target.Part_Conditions (1 .. 12) =>
+                    Part = 1.0));
+
+      --  Two Vipers with a little less than one shot left at the front, that
+      --  face each other, and then two with full shields
+      for Full in Boolean loop
+         declare
+            World : Flock.Worlds.World_Type := Empty_World;
+         begin
+            Viper := Elite.Viper.With_Shields;
+            if not Full then
+               Viper.Take_Damage (Hit (123.0, Ahead));
+            end if;
+            World.Add_Boid (New_Boid (1, Zero, (0.1, 0.0, 0.0)));
+            World.Add_Boid
+              (New_Boid (2, (50.0, 0.0, 0.0), (-0.1, 0.0, 0.0), 2));
+            for Team in Team_Id range 1 .. 2 loop
+               World.Set_Ship (Team, Viper, Flock.Boids.Newtonian);
+               World.Set_Fighters (Team, (others => <>));
+            end loop;
+            for Step in 1 .. 50 loop
+               World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+               exit when World.Boid (1).Shots (1).Hit = 2;
+            end loop;
+            Check ("shields: a shot says whether one stopped it, "
+                   & (if Full then "full" else "empty"),
+                   World.Boid (1).Shots (1).Hit = 2
+                   and then World.Boid (1).Shots (1).Shielded = Full
+                   and then (World.Boid (2).Condition = 1.0) = Full);
+         end;
+      end loop;
+   end Test_Shields;
+
    ----------------------
    -- Test_Part_Damage --
    ----------------------
@@ -4332,6 +4476,9 @@ begin
    end if;
    if Chosen ("part_damage") then
       Test_Part_Damage;
+   end if;
+   if Chosen ("shields") then
+      Test_Shields;
    end if;
    if Chosen ("convoy") then
       Test_Convoy;

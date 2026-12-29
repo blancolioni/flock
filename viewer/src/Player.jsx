@@ -91,6 +91,13 @@ export default function Player({ recording, name }) {
         >
           Overview
         </button>
+        {followed?.shields && present.includes(followed) && (
+          <p className="shields">
+            Shields
+            <Strength name="Front" value={followed.shields[frame * 2]} />
+            <Strength name="Back" value={followed.shields[frame * 2 + 1]} />
+          </p>
+        )}
         {broken.length > 0 && (
           <p className="broken">{followed.name} has lost: {broken.join(', ')}</p>
         )}

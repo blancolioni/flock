@@ -1,3 +1,4 @@
+with Flock.Builds.Shields;
 with Flock.Ships;
 with Flock.Vectors;
 
@@ -11,7 +12,7 @@ package Flock.Builds.Modular is
 
    type Part_Kind is
      (Hull, Armour, Drive, Thrusters, Power_Plant, Fuel_Tank, Weapon,
-      Missile_Rack, Sensors, Cargo);
+      Missile_Rack, Sensors, Cargo, Shield_Generator);
 
    subtype Share_Type is Real range 0.0 .. 1.0;
 
@@ -54,6 +55,8 @@ package Flock.Builds.Modular is
                Sight      : Non_Negative_Real;
             when Cargo        =>
                null;
+            when Shield_Generator =>
+               Shield     : Flock.Builds.Shields.Shield_Type;
          end case;
       end record;
 
@@ -113,6 +116,12 @@ package Flock.Builds.Modular is
       return Modular_Build;
    --  The same ship with its tanks filled up to Share
 
+   function With_Shields (Build : Modular_Build) return Modular_Build
+   with Pre => Count (Build.Parts, Shield_Generator) = 0;
+   --  The same ship with a shield generator that suits its size. This has
+   --  mass and needs power that the ship was not designed for, so it gets a
+   --  little slower.
+
    function Power (Build : Modular_Build) return Share_Type;
    --  The share of the power that its parts need that the ship can give
    --  them. Broken parts do not need any. With less, drives and thrusters
@@ -138,9 +147,24 @@ package Flock.Builds.Modular is
      (Build : Modular_Build)
       return Condition_Array;
 
+   overriding function Shield_Conditions
+     (Build : Modular_Build)
+      return Condition_Array;
+   --  Of the first shield generator that works, or nothing if none does
+
+   overriding function Can_Stop
+     (Build : Modular_Build;
+      Hit   : Hit_Type)
+      return Boolean
+   is (for some Part of Parts (Build) =>
+         Part.Kind = Shield_Generator
+         and then Works (Part)
+         and then Flock.Builds.Shields.Can_Stop (Part.Shield, Hit));
+
    overriding procedure Take_Damage
      (Build : in out Modular_Build;
       Hits  : Hit_Array);
+   --  Shields come first. They are gone if their generator is broken.
    --  A beam goes through the whole ship. Each part that it meets takes half
    --  of the damage that is left, or less if that breaks it, and the hull
    --  takes the rest. If the beam does not meet the hull, the parts take all
@@ -152,8 +176,9 @@ package Flock.Builds.Modular is
 
    overriding procedure Recover
      (Build     : in out Modular_Build;
-      Time_Step : Positive_Real) is null;
-   --  There is no time for repairs in a fight
+      Time_Step : Positive_Real);
+   --  Shields recharge, more slowly if there is not enough power. There is no
+   --  time for repairs in a fight.
 
    overriding procedure Use_Engine
      (Build        : in out Modular_Build;

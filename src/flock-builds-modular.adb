@@ -85,6 +85,17 @@ package body Flock.Builds.Modular is
        Sight => 220.0),
       (Cargo, 70.0, (0.5, 0.0, 0.0), (0.9, 0.42, 0.65), 0.0, 100.0, 0.0)];
 
+   Shield_Generators : constant array (Modular_Kind) of Part_Type :=
+     [Flock.Ships.Kind_Light_Fighter =>
+        (Shield_Generator, 0.5, (0.0, 0.0, 0.0), (0.15, 0.12, 0.2), 1.0,
+         15.0, 0.0, Shield => Flock.Builds.Shields.Full (40.0, 1.5)),
+      Flock.Ships.Kind_Scout         =>
+        (Shield_Generator, 5.0, (0.0, 0.1, 0.0), (0.25, 0.15, 0.3), 5.0,
+         30.0, 0.0, Shield => Flock.Builds.Shields.Full (90.0, 3.0)),
+      Flock.Ships.Kind_Trader        =>
+        (Shield_Generator, 8.0, (-0.8, 0.1, 0.0), (0.25, 0.25, 0.35), 6.0,
+         40.0, 0.0, Shield => Flock.Builds.Shields.Full (130.0, 4.0))];
+
    Fastest_Turn : constant := 4.0;
    --  What a crew can take, in rad/s
 
@@ -505,6 +516,46 @@ package body Flock.Builds.Modular is
       return (if Output >= Needs then 1.0 else Output / Needs);
    end Power;
 
+   -------------
+   -- Recover --
+   -------------
+
+   overriding procedure Recover
+     (Build     : in out Modular_Build;
+      Time_Step : Positive_Real)
+   is
+      Power : constant Share_Type := Build.Power;
+   begin
+      for Part of Build.Parts loop
+         if Part.Kind = Shield_Generator and then Works (Part) then
+            declare
+               Unlimited : Non_Negative_Real := Real'Last;
+            begin
+               Flock.Builds.Shields.Recharge
+                 (Part.Shield,
+                  Part.Shield.Recharge_Rate * Power * Time_Step, Unlimited);
+            end;
+         end if;
+      end loop;
+   end Recover;
+
+   -----------------------
+   -- Shield_Conditions --
+   -----------------------
+
+   overriding function Shield_Conditions
+     (Build : Modular_Build)
+      return Condition_Array
+   is
+   begin
+      for Part of Build.Parts loop
+         if Part.Kind = Shield_Generator and then Works (Part) then
+            return Flock.Builds.Shields.Conditions (Part.Shield);
+         end if;
+      end loop;
+      return [];
+   end Shield_Conditions;
+
    -----------------
    -- Take_Damage --
    -----------------
@@ -525,18 +576,30 @@ package body Flock.Builds.Modular is
            Fraction (Real (Ray) * 0.549_700_477_9)));
       --  Places that are spread evenly over the ship
    begin
-      for Hit of Hits loop
-         case Hit.Kind is
-            when Beam  =>
-               Pass_Through
-                 (Build, Beam, Hit.Damage, Hit.Direction, Hit.Place);
-            when Blast =>
-               for Ray in 1 .. Rays loop
-                  Pass_Through
-                    (Build, Blast, Hit.Damage / Real (Rays), Hit.Direction,
-                     Spread (Ray));
-               end loop;
-         end case;
+      for Original of Hits loop
+         declare
+            Hit : Hit_Type := Original;
+         begin
+            for Part of Build.Parts loop
+               if Part.Kind = Shield_Generator and then Works (Part) then
+                  Flock.Builds.Shields.Absorb (Part.Shield, Hit);
+               end if;
+            end loop;
+
+            if Hit.Damage > 0.0 then
+               case Hit.Kind is
+                  when Beam  =>
+                     Pass_Through
+                       (Build, Beam, Hit.Damage, Hit.Direction, Hit.Place);
+                  when Blast =>
+                     for Ray in 1 .. Rays loop
+                        Pass_Through
+                          (Build, Blast, Hit.Damage / Real (Rays),
+                           Hit.Direction, Spread (Ray));
+                     end loop;
+               end case;
+            end if;
+         end;
       end loop;
    end Take_Damage;
 
@@ -581,5 +644,16 @@ package body Flock.Builds.Modular is
          end loop;
       end return;
    end With_Fuel;
+
+   ------------------
+   -- With_Shields --
+   ------------------
+
+   function With_Shields (Build : Modular_Build) return Modular_Build is
+   begin
+      return Result : Modular_Build := Build do
+         Result.Parts.Append (Shield_Generators (Build.Kind));
+      end return;
+   end With_Shields;
 
 end Flock.Builds.Modular;

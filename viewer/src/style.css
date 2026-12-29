@@ -84,6 +84,10 @@ button:hover, .button:hover { background: #283145; }
 .strength meter { width: 60px; height: 10px; }
 .strength meter::-webkit-meter-optimum-value { background: var(--strength); }
 .strength meter::-moz-meter-bar { background: var(--strength); }
+.shields { display: flex; align-items: center; gap: 12px; margin: 6px 0; font-size: 12px; color: #8fa3bf; }
+.shields .strength { margin: 0; }
+.shields .strength meter { width: 48px; }
+.front, .back { --strength: #6fb7ff; }
 .energy { --strength: #58a6ff; }
 .hull { --strength: #d9a441; }
 

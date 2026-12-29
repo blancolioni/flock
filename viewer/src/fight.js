@@ -6,8 +6,12 @@ const BOLT_LENGTH = 9; // metres
 const BOLT_RADIUS = 0.15;
 const MIN_BOLT_PIXELS = 4; // width of distant bolts
 const FLASH_TIME = 0.2; // seconds that a hit lights up
-const FLASH_SIZE = 1.5; // metres
-const MIN_FLASH_PIXELS = 26;
+const FLASH_SIZE = 0.7; // metres
+const FLASH_COLOUR = new THREE.Color('#ff9a2e');
+const MIN_FLASH_PIXELS = 16;
+const SHIELD_TIME = 0.4; // seconds that a shield lights up after a hit
+const SHIELD_SIZE = 1.15; // compared with the ship
+const SHIELD_COLOUR = new THREE.Color('#6fb7ff');
 const WHITE = new THREE.Color('#ffffff');
 const CORE = new THREE.Color(0.25, 0.25, 0.25); // added to the colour of the team
 const EXPLOSION_TIME = 1.5; // seconds
@@ -56,6 +60,44 @@ const fireMaterial = () =>
       }`,
   });
 
+// A bubble, brightest around the point that faces +z and along its edge.
+const shieldMaterial = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec3 vColour;
+      varying vec3 vNormal;
+      varying vec3 vToEye;
+      varying float vFacing;
+      void main() {
+        vec4 place = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vColour = instanceColor;
+        vNormal = mat3(modelViewMatrix) * mat3(instanceMatrix) * normal;
+        vToEye = -place.xyz;
+        vFacing = position.z;
+        gl_Position = projectionMatrix * place;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      varying vec3 vColour;
+      varying vec3 vNormal;
+      varying vec3 vToEye;
+      varying float vFacing;
+      void main() {
+        #include <logdepthbuf_fragment>
+        float edge = 1.0 - abs(dot(normalize(vNormal), normalize(vToEye)));
+        float near = smoothstep(-0.2, 1.0, vFacing);
+        gl_FragColor = vec4(vColour * (0.7 * near * near + (0.15 + near) * edge * edge), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+
 // Laser bolts and explosions. Does nothing for a recording without a battle.
 export class Fight {
   constructor(recording) {
@@ -74,7 +116,7 @@ export class Fight {
     // Those that arrive within any time as long as a flight and a flash together
     let most = 1;
     for (let first = 0, last = 0; last < this.bolts.length; last++) {
-      const since = this.bolts[last].arrives - this.longest - FLASH_TIME;
+      const since = this.bolts[last].arrives - this.longest - SHIELD_TIME;
       while (this.bolts[first].arrives < since) first++;
       most = Math.max(most, last - first + 1);
     }
@@ -82,6 +124,7 @@ export class Fight {
     bolt.translate(0, 0.5, 0).rotateX(Math.PI / 2); // from the origin to +z
     this.streaks = this.instances(bolt, boltMaterial(), 2 * most); // a glow and a core
     this.flashes = this.instances(new THREE.SphereGeometry(1, 16, 10), fireMaterial(), most);
+    this.shields = this.instances(new THREE.SphereGeometry(1, 28, 18), shieldMaterial(), most);
     this.fireballs = this.instances(
       new THREE.SphereGeometry(1, 20, 14), fireMaterial(),
       Math.max(1, this.explosions.length),
@@ -94,7 +137,7 @@ export class Fight {
       }),
       Math.max(1, this.pulses.length),
     );
-    this.meshes = [this.streaks, this.flashes, this.fireballs, this.rings];
+    this.meshes = [this.streaks, this.flashes, this.shields, this.fireballs, this.rings];
     this.state = { position: [0, 0, 0], velocity: [0, 0, 0], forward: [0, 0, 1], up: [0, 1, 0] };
     this.colours = new Map(); // of each team
   }
@@ -154,12 +197,14 @@ export class Fight {
     const colour = new THREE.Color();
     let pieces = 0;
     let flashes = 0;
-    for (let i = this.firstBolt(time - FLASH_TIME); i < this.bolts.length; i++) {
+    let shields = 0;
+    for (let i = this.firstBolt(time - SHIELD_TIME); i < this.bolts.length; i++) {
       const bolt = this.bolts[i];
       if (bolt.arrives > time + this.longest) break;
       if (bolt.fired > time) continue;
       const landed = time >= bolt.arrives;
-      if (landed && bolt.hit === undefined) continue;
+      const lights = bolt.shielded ? SHIELD_TIME : FLASH_TIME;
+      if (landed && (bolt.hit === undefined || time >= bolt.arrives + lights)) continue;
       const centre = this.locate(bolt.by, bolt.fired);
       if (!centre) continue;
       const start = bolt.from
@@ -169,6 +214,18 @@ export class Fight {
       if (landed) {
         // On the side of the hull that the bolt came from, and moving with the ship
         const target = this.locate(bolt.hit, time);
+        if (target && bolt.shielded) {
+          const boid = this.boids.get(bolt.hit);
+          const left = 1 - (time - bolt.arrives) / SHIELD_TIME;
+          object.position.copy(target);
+          object.lookAt(start);
+          object.scale.setScalar(SHIELD_SIZE * (boid.radius ?? 1)
+            * enlargement(boid, target.distanceTo(camera.position), metresPerPixel));
+          object.updateMatrix();
+          this.shields.setMatrixAt(shields, object.matrix);
+          this.shields.setColorAt(shields++, colour.copy(SHIELD_COLOUR).multiplyScalar(0.65 * left));
+          continue;
+        }
         const place = target ?? new THREE.Vector3(...bolt.end);
         const distance = place.distanceTo(camera.position);
         if (target) {
@@ -185,7 +242,7 @@ export class Fight {
         object.updateMatrix();
         this.flashes.setMatrixAt(flashes, object.matrix);
         this.flashes.setColorAt(
-          flashes++, colour.copy(teamColour).lerp(WHITE, 0.2).multiplyScalar(0.9 * left),
+          flashes++, colour.copy(FLASH_COLOUR).multiplyScalar(1.4 * left),
         );
         continue;
       }
@@ -213,6 +270,7 @@ export class Fight {
     }
     this.streaks.count = pieces;
     this.flashes.count = flashes;
+    this.shields.count = shields;
   }
 
   // The first bolt that arrives at or after this time.

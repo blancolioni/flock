@@ -8,9 +8,34 @@ package body Flock.Builds.Elite is
      (Build     : in out Elite_Build;
       Time_Step : Positive_Real)
    is
+      use Flock.Builds.Shields;
+
+      Threshold : constant := 0.25;
+      --  Oolite uses this for shields as well as energy
+
+      Least     : constant := 0.1;
+      --  Shields never take the last energy, which would destroy the ship
    begin
-      Build.Energy :=
-        Real'Min (@ + Build.Recharge_Rate * Time_Step, Build.Max_Energy);
+      Build.Energy := @ + Build.Recharge_Rate * Time_Step;
+      if Exists (Build.Shield) then
+         declare
+            Urgent : constant Boolean :=
+                       (for some Charge of Build.Shield.Charge =>
+                          Charge <= Threshold * Build.Shield.Strength);
+            Spare  : constant Non_Negative_Real :=
+                       Real'Max
+                         (0.0,
+                          Build.Energy - Least
+                          - (if Urgent then 0.0
+                             else Threshold * Build.Max_Energy));
+            Left   : Non_Negative_Real := Spare;
+         begin
+            Recharge
+              (Build.Shield, Build.Shield.Recharge_Rate * Time_Step, Left);
+            Build.Energy := @ - (Spare - Left);
+         end;
+      end if;
+      Build.Energy := Real'Min (@, Build.Max_Energy);
    end Recover;
 
    -----------
@@ -36,7 +61,12 @@ package body Flock.Builds.Elite is
       Total : Non_Negative_Real := 0.0;
    begin
       for Hit of Hits loop
-         Total := @ + Hit.Damage;
+         declare
+            Rest : Hit_Type := Hit;
+         begin
+            Flock.Builds.Shields.Absorb (Build.Shield, Rest);
+            Total := @ + Rest.Damage;
+         end;
       end loop;
       Build.Energy := @ - Total;
    end Take_Damage;

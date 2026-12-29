@@ -76,7 +76,7 @@ export function parseRecording(text) {
     // And for those that have arrived at their goal, or null if that is not the aim
     arrived: frames.map((frame) => frame.arrived ?? null),
     // The laser shots since the previous frame. `by` and `hit` are ids, and
-    // `hit` is undefined for a miss.
+    // `hit` is undefined for a miss. `shielded` is true if a shield stopped it.
     shots: frames.map((frame) =>
       frame.boids.filter((b) => b.shot).flatMap((b) =>
         [b.shot, ...(b.more_shots ?? [])].map((shot) => ({ by: b.id, ...shot }))),
@@ -130,6 +130,10 @@ function buildTracks(frames, key) {
       if (item.energy !== undefined) {
         track.energies ??= new Float32Array(frames.length); // from 0 to 1
         track.energies[index] = item.energy;
+      }
+      if (item.shields) { // how full they are at the front and the back, from 0 to 1
+        track.shields ??= new Float32Array(frames.length * 2); // empty if not in the file
+        track.shields.set(item.shields, index * 2);
       }
       if (item.parts) { // the condition of each part, if any is damaged
         track.parts ??= [];
