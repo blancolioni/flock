@@ -667,5 +667,13 @@ so there is no option for it:
   to fly, and do not get into the open ends often enough to make up for it.
 - 68 against 56 may be luck. It would take many more battles to tell.
 
-What could still be a counter is a pilot who does not know everything: one who notices missiles late, or
-not at all if the sensors are damaged.
+We also tried pilots who do not see everything. Nothing gets through a band, so we let it block the view
+too: a pilot behind one does not see the next wave until the ship has rolled back.
+
+- Rolling still pays off as much: missile ships that do it win 54 of 64 battles, and lose 6.
+- Waves that are 0.7, 1 or 1.4 seconds apart still do not help. They win 22, 24 and 21 of 64, and
+  lose 25, 22 and 26.
+- Nor does a ship that launches half a wave, and the other half 0.6 to 2 seconds later. It wins 7 to 12 of
+  48 battles, and loses 20 to 23. About as many of its missiles meet a band as before.
+- Damaged sensors do not matter. Those of a missile ship are on top, between the bands, and never broke
+  in six battles.
