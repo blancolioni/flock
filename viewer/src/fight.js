@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { onShip, shotOnBand } from './band-hits.js';
+import { blastOnBand, onShip, shotOnBand } from './band-hits.js';
 import { findBolts, findExplosions, isLarge, sampleTrack } from './recording.js';
 import { enlargement } from './ships.js';
 
@@ -138,7 +138,7 @@ const rippleMaterial = () =>
 
 // Laser bolts and explosions. Those that a band or wall stops are drawn there. Does nothing for a recording without a battle.
 export class Fight {
-  constructor(recording, bandHits) {
+  constructor(recording) {
     this.recording = recording;
     this.boids = new Map(recording.boids.map((boid) => [boid.id, boid]));
     this.explosions = findExplosions(recording).map((e) => ({ ...e, pixels: MIN_EXPLOSION_PIXELS }));
@@ -146,9 +146,11 @@ export class Fight {
       const { kind, time, position } = blast;
       const size = BLAST_SIZES[kind];
       if (!size) continue;
-      const band = bandHits.blasts.get(blast);
+      const stopper = this.boids.get(blast.stopped_by);
+      const sheet = stopper && blastOnBand(stopper, recording.times, blast);
+      const band = sheet && { boid: stopper, ...sheet };
       this.explosions.push({
-        time: band?.time ?? time, position, size, pixels: MIN_EXPLOSION_PIXELS * size / 2, band,
+        time, position, size, pixels: MIN_EXPLOSION_PIXELS * size / 2, band,
       });
     }
     this.pulses = recording.blasts.filter((blast) => blast.kind === 'ecm');
@@ -172,7 +174,7 @@ export class Fight {
       Math.max(1, this.explosions.length),
     );
     this.ripples = this.instances(
-      new THREE.CircleGeometry(1, 40), rippleMaterial(), most + bandHits.blasts.size,
+      new THREE.CircleGeometry(1, 40), rippleMaterial(), most + recording.blasts.filter((blast) => blast.stopped_by).length,
     );
     this.rings = this.instances(
       new THREE.SphereGeometry(1, 32, 16),

@@ -1,4 +1,4 @@
-with Flock.Ships;
+with Flock.Ships.Bands;
 with Flock.Worlds.Combat;
 
 package body Flock.Worlds.Missile_Combat is
@@ -51,14 +51,28 @@ package body Flock.Worlds.Missile_Combat is
    procedure Remove
      (World : in out World_Type'Class;
       Index : Positive;
-      Kind  : Blast_Kind);
-   --  Remove a missile, and leave a blast of this kind in its place
+      Kind  : Blast_Kind;
+      By    : Boid_Id'Base := 0);
+   --  Remove a missile, and leave a blast of this kind in its place. By is
+   --  the ship whose bands stopped it, if any.
 
    procedure Explode
      (World  : in out World_Type'Class;
       Index  : Positive;
-      Damage : in out Damage_Array);
-   --  Let a missile hurt everything near it, and remove it
+      Damage : in out Damage_Array;
+      Stop   : Natural := 0;
+      Sheet  : Flock.Ships.Bands.Sheet_Face := Flock.Ships.Top);
+   --  Let a missile hurt everything near it, and remove it. If it explodes on
+   --  a band or wall, Stop is the index of that boid, and Sheet is what it
+   --  meets.
+
+   procedure Wear_Down
+     (World : in out World_Type'Class;
+      Boid  : in out Flock.Boids.Boid_Type;
+      Sheet : Flock.Ships.Bands.Sheet_Face;
+      Speed : Vector_3);
+   --  Let a missile with this velocity explode on a sheet of Boid. This counts
+   --  at once, so that the next missile can get through if the wall is empty.
 
    procedure Remove_Near
      (World    : in out World_Type'Class;
@@ -82,7 +96,9 @@ package body Flock.Worlds.Missile_Combat is
    procedure Explode
      (World  : in out World_Type'Class;
       Index  : Positive;
-      Damage : in out Damage_Array)
+      Damage : in out Damage_Array;
+      Stop   : Natural := 0;
+      Sheet  : Flock.Ships.Bands.Sheet_Face := Flock.Ships.Top)
    is
       Missile : constant Flock.Missiles.Missile_Type :=
                   World.Missiles (Index);
@@ -90,7 +106,14 @@ package body Flock.Worlds.Missile_Combat is
       --  A blast destroys other missiles within this distance. That is about
       --  where it does more damage than a missile can take.
    begin
-      Remove (World, Index, Explosion);
+      Remove (World, Index, Explosion,
+              By => (if Stop > 0 then World.Boids (Stop).Id else 0));
+      if Stop > 0 then
+         Wear_Down
+           (World, World.Boids (Stop), Sheet,
+            Flock.Missiles.Velocity (Missile));
+      end if;
+
       for I in Damage'Range loop
          declare
             Boid   : Flock.Boids.Boid_Type renames World.Boids (I);
@@ -105,7 +128,7 @@ package body Flock.Worlds.Missile_Combat is
                             Dot (Flock.Missiles.Velocity (Missile)
                                  - Boid.Velocity, Away));
          begin
-            if Force > 0.0 then
+            if I /= Stop and then Force > 0.0 then
                Damage (I).Append
                  (Flock.Builds.Hit_Type'
                     (Kind      => Flock.Builds.Blast,
@@ -118,7 +141,15 @@ package body Flock.Worlds.Missile_Combat is
                         then Real'Min
                           (1.0, 2.0 * Flock.Missiles.Blast_Radius
                                 / Boid.Ship.Keel)
-                        else 1.0)));
+                        else 1.0),
+                     Origin    =>
+                       (if Flock.Ships.Bands.Is_Inside
+                             (Boid.Ship,
+                              Flock.Ships.To_Ship
+                                (Boid.Attitude,
+                                 Missile.Position - Boid.Position))
+                        then Flock.Builds.Inside_Bands
+                        else Flock.Builds.Outside_Bands)));
             end if;
          end;
       end loop;
@@ -150,10 +181,48 @@ package body Flock.Worlds.Missile_Combat is
          First   : Real := Real'Last;
          --  How far along this step the missile explodes, from 0 to 1
 
+         Stop    : Natural := 0;
+         Meets   : Flock.Ships.Bands.Crossing_Type;
+         --  The boid with bands that stop it, and where, if that comes first
+
          procedure Look_Out
            (Boid : Flock.Boids.Boid_Type;
             Near : Non_Negative_Real);
          --  See whether the missile comes within Near of the hull of Boid
+
+         procedure Look_For_Bands (Index : Positive);
+         --  See whether it meets the bands or walls of this boid before that
+
+         --------------------
+         -- Look_For_Bands --
+         --------------------
+
+         procedure Look_For_Bands (Index : Positive) is
+            Boid : Flock.Boids.Boid_Type renames World.Boids (Index);
+         begin
+            if Boid.Ship.Has_Bands then
+               declare
+                  Way : constant Flock.Ships.Bands.Crossing_Type :=
+                          Flock.Ships.Bands.First_Crossing
+                            (Boid.Ship,
+                             From =>
+                               Flock.Ships.To_Ship
+                                 (Boid.Was_Facing,
+                                  Start - (Boid.Position
+                                           - Boid.Velocity * Time_Step)),
+                             To   =>
+                               Flock.Ships.To_Ship
+                                 (Boid.Attitude,
+                                  Missile.Position - Boid.Position));
+               begin
+                  if Way.Exists and then Way.Share <= First then
+                     First := Way.Share;
+                     Stop := Index;
+                     Meets := Way;
+                  end if;
+               end;
+            end if;
+         end Look_For_Bands;
 
          --------------
          -- Look_Out --
@@ -213,6 +282,11 @@ package body Flock.Worlds.Missile_Combat is
                   (if I = Target then Flock.Missiles.Proximity else 0.0));
             end if;
          end loop;
+         for I in Damage'Range loop
+            if World.Boids (I).Id /= Missile.Owner then
+               Look_For_Bands (I);
+            end if;
+         end loop;
 
          if (for some Obstacle of World.Obstacles =>
                Distance_To_Segment
@@ -225,6 +299,13 @@ package body Flock.Worlds.Missile_Combat is
          then
             World.Missile_Counts.Blocked := @ + 1;
             Remove (World, Index, Puff);
+         elsif Stop > 0 then
+            World.Missiles (Index).Position :=
+              World.Boids (Stop).Position
+              + Flock.Ships.From_Ship
+                  (World.Boids (Stop).Attitude, Meets.Place);
+            World.Missile_Counts.Stopped := @ + 1;
+            Explode (World, Index, Damage, Stop, Meets.Sheet);
          elsif First <= 1.0 then
             World.Missiles (Index).Position :=
               Start + (Missile.Position - Start) * First;
@@ -334,7 +415,8 @@ package body Flock.Worlds.Missile_Combat is
                  (World, Boid.Position, ECM_Radius,
                   World.Missile_Counts.Jammed);
                World.Blasts.Append
-                 (Blast_Type'(Pulse, World.Time, Boid.Position, ECM_Radius));
+                 (Blast_Type'(Pulse, World.Time, Boid.Position, ECM_Radius,
+                              others => <>));
                Boid.ECM_In := ECM_Interval;
                World.Builds (Boid.Id).Spend (ECM_Cost);
                Flock.Boids.Update_Ship (Boid, World.Builds (Boid.Id));
@@ -533,15 +615,18 @@ package body Flock.Worlds.Missile_Combat is
    procedure Remove
      (World : in out World_Type'Class;
       Index : Positive;
-      Kind  : Blast_Kind)
+      Kind  : Blast_Kind;
+      By    : Boid_Id'Base := 0)
    is
    begin
       World.Blasts.Append
         (Blast_Type'
-           (Kind     => Kind,
-            Time     => World.Time,
-            Position => World.Missiles (Index).Position,
-            Radius   => Flock.Missiles.Blast_Radius));
+           (Kind       => Kind,
+            Time       => World.Time,
+            Position   => World.Missiles (Index).Position,
+            Radius     => Flock.Missiles.Blast_Radius,
+            Missile    => World.Missiles (Index).Id,
+            Stopped_By => By));
       World.Missiles.Delete (Index);
    end Remove;
 
@@ -576,5 +661,37 @@ package body Flock.Worlds.Missile_Combat is
       Remove (World, Index, Puff);
       World.Missile_Counts.Shot_Down := @ + 1;
    end Shoot_Down;
+
+   ---------------
+   -- Wear_Down --
+   ---------------
+
+   procedure Wear_Down
+     (World : in out World_Type'Class;
+      Boid  : in out Flock.Boids.Boid_Type;
+      Sheet : Flock.Ships.Bands.Sheet_Face;
+      Speed : Vector_3)
+   is
+      Inward : constant Vector_3 := -Flock.Ships.Outward (Sheet);
+   begin
+      if Sheet in Flock.Ships.Ship_Side
+        and then World.Is_Fighter (Boid.Team)
+        and then World.Builds.Contains (Boid.Id)
+      then
+         World.Builds (Boid.Id).Take_Damage
+           ([Flock.Builds.Hit_Type'
+               (Kind      => Flock.Builds.Blast,
+                Damage    =>
+                  Flock.Missiles.Damage
+                    (Gap     => 0.0,
+                     Closing =>
+                       Dot (Speed - Boid.Velocity,
+                            Flock.Ships.From_Ship (Boid.Attitude, Inward))),
+                Direction => Inward,
+                Origin    => Flock.Builds.On_Bands,
+                others    => <>)]);
+         Flock.Boids.Update_Ship (Boid, World.Builds (Boid.Id));
+      end if;
+   end Wear_Down;
 
 end Flock.Worlds.Missile_Combat;

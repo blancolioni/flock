@@ -972,6 +972,9 @@ procedure Flock.Driver is
          Ada.Text_IO.Put_Line
            ("Missiles:" & World.Missile_Counts.Launched'Image & " launched,"
             & World.Missile_Counts.Hit'Image & " hit,"
+            & (if World.Missile_Counts.Stopped > 0
+               then World.Missile_Counts.Stopped'Image
+                    & " stopped by a band or wall," else "")
             & World.Missile_Counts.Shot_Down'Image & " shot down,"
             & World.Missile_Counts.Jammed'Image & " jammed,"
             & World.Missile_Counts.Blocked'Image & " hit an obstacle,"

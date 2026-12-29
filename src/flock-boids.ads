@@ -68,7 +68,9 @@ package Flock.Boids is
          --  How well the ship is
          Toughness  : Flock.Ships.Toughness_Type := [others => 0.0];
          Attitude   : Flock.Ships.Attitude_Type;
-         --  These four are only used for Ship_Flight
+         Was_Facing : Flock.Ships.Attitude_Type;
+         --  Attitude before the last step
+         --  These five are only used for Ship_Flight
          Engine     : Non_Negative_Real := 0.0;
          --  Acceleration from the main engine during the last step, in
          --  m/s^2, for Newtonian flight

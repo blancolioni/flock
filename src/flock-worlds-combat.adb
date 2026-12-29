@@ -912,7 +912,7 @@ package body Flock.Worlds.Combat is
                                           Muzzle + Beam * Reach)
                                   else Chance (Seed + 1)),
                                  Chance (Seed + 2), Chance (Seed + 3)),
-                              Width     => 1.0);
+                              others    => <>);
                   Id     : constant Boid_Id := World.Boids (Hit).Id;
                begin
                   Damage (Hit).Append (Impact);

@@ -10,6 +10,10 @@ package body Flock.Builds.Bands is
    is
       Face : constant Flock.Ships.Ship_Face := Face_Hit (Hit);
    begin
+      if Hit.Origin = Inside_Bands then
+         return;
+      end if;
+
       case Face is
          when Flock.Ships.Ship_End_Face =>
             null;

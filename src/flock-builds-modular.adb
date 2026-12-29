@@ -732,6 +732,9 @@ package body Flock.Builds.Modular is
                   end if;
                end loop;
             end if;
+            if Hit.Origin = On_Bands then
+               Hit.Damage := 0.0;
+            end if;
             for Part of Build.Parts loop
                if Part.Kind = Shield_Generator and then Works (Part) then
                   Flock.Builds.Shields.Absorb (Part.Shield, Hit);

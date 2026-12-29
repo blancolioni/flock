@@ -35,17 +35,19 @@ package Flock.Builds.Bands is
      (Bands : Band_Type;
       Hit   : Hit_Type)
       return Boolean
-   is (case Face_Hit (Hit) is
+   is (Hit.Origin /= Inside_Bands
+       and then
+       (case Face_Hit (Hit) is
           when Flock.Ships.Ship_End_Face => False,
           when Flock.Ships.Ship_Side     =>
             Bands.Charge (Face_Hit (Hit)) >= Hit.Damage,
-          when Flock.Ships.Band_Face     => True);
+          when Flock.Ships.Band_Face     => True));
 
    procedure Absorb
      (Bands : in out Band_Type;
       Hit   : in out Hit_Type);
    --  Take as much of the damage of Hit as what it meets can, and leave the
-   --  rest
+   --  rest. This is nothing for a hit from inside.
 
    procedure Recharge
      (Bands  : in out Band_Type;

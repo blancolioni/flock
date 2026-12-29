@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { findBandHits } from './band-hits.js';
 import { Bands } from './bands.js';
 import { COCKPIT_FOV, LOOKS } from './cockpit.js';
 import { Exhausts } from './exhaust.js';
@@ -61,8 +60,8 @@ export class FlockScene {
     this.addBoids();
     this.addObstacles();
     this.addGoals();
-    this.bandHits = findBandHits(recording);
-    this.fight = new Fight(recording, this.bandHits);
+    this.blastTimes = new Map(recording.blasts.map((blast) => [blast.missile, blast.time]));
+    this.fight = new Fight(recording);
     this.bands = new Bands(recording.boids);
     this.scene.add(...this.fight.meshes, ...this.bands.meshes);
 
@@ -415,7 +414,7 @@ export class FlockScene {
     for (const { boids, mesh, exhausts, alarm, conditions, partCount } of this.fleets) {
       boids.forEach((boid, index) => {
         const present = sampleTrack(boid, times, this.time, this.state)
-          && !(boid.ship === 'missile' && this.time >= this.bandHits.ends.get(boid.id));
+          && !(boid.ship === 'missile' && this.time >= this.blastTimes.get(boid.id));
         position.fromArray(this.state.position);
         this.findAxes();
         const distance = position.distanceTo(this.camera.position);

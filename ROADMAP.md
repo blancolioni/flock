@@ -529,22 +529,21 @@ of four against four, for up to five minutes. Each comparison is 64 battles, 32 
 - Following the ship ahead does not make a line either. When the leader turns its side to the
   enemy, the place of everyone behind it swings away. What works is a line that is square to the
   enemy, which moves as one, and where each ship has a place (`--tactics=line`).
-- Such a line is worth it. If nobody rolls away, it wins 44 battles against ships without one, and
-  loses 14. It is still a loose line: the ships are beside each other, but often turn away from
+- Such a line is worth it. If nobody rolls away, it wins 46 battles against ships without one, and
+  loses 11. It is still a loose line: the ships are beside each other, but often turn away from
   it to get back to their place.
 - Crossing in front of an enemy pays off. In a test with two ships that cannot turn, one that has
   its bow to the side of the other is gone after 52 seconds, and the other has no damage to its hull.
-  Side by side, they have 47% and 20% of their hulls left by then. So the enemy does not go down
+  Side by side, they have 54% and 32% of their hulls left by then. So the enemy does not go down
   much sooner, but it hardly hits back. If it can turn, it does so slowly: shots through the bow
   damage its thrusters.
-- A pilot should roll away late, and not for long. Pilots who hide when both walls are below 5%, until
-  one is at 20%, win 18 battles against those who never hide, and lose 10. They have 2.2 ships left,
-  and the others 1.4. In an earlier version, hiding below 50% did not help at all: a ship that hides
-  does not fire.
-- If both teams hide, most battles are undecided after five minutes, 29 of 32. If nobody does, 6 of 32
-  are.
+- Rolling behind a band does not pay off, even late and not for long. In 320 battles, pilots who do it
+  when both walls are below 5%, until one is at 20%, win 85 against those who never do, and lose
+  119. They cannot fire meanwhile. Before milestone 24 it made no difference, with 97 and 96.
+- If both teams hide, half of the battles are undecided after five minutes, 16 of 32. If nobody does,
+  6 of 32 are.
 - Defences stop about 70% of the missiles. A wave is eight, and five turrets on that side can
-  each stop one or two.
+  each stop one or two. Most of the others explode on a band or wall, and about 40% reach a hull.
 - One ship of the wall beats a cruiser in 13 of 16 battles, and always beats 15 scouts. It never
   beats two cruisers, and three of them, which together weigh about as much, usually destroy it.
   They attack from several sides, and it can only hide from some of them. Against 25 light fighters
@@ -591,15 +590,23 @@ view and large ones a bridge, unless the design says otherwise.
   file does not say which. It does not have fuel or the number of missiles left either, so
   there are no instruments for those.
 
-### 24. Missiles that explode at the bands
+### 24. Missiles that explode at the bands (done)
 
-In the simulator a missile flies on through the bands and walls of a ship of the wall, and
-explodes next to the hull. Only then does it count which of them stops the damage. The viewer
-hides this by drawing the explosion further out, up to a second early. The missile should
-explode where it meets a band or wall that works, and only reach the hull through the open
-ends or an empty wall. Point defence then has less time to shoot, so the battles of
-milestone 20 have to be measured again. The viewer can then draw explosions where the file
-says they are.
+A missile explodes where it meets a band or a wall that works, and only reaches the hull through
+the open ends or an empty wall. Before, it flew on through them and exploded next to the hull, and
+the viewer hid this by drawing the explosion further out.
+
+- The bands and walls are flat sheets, in the simulator too now, where the viewer draws them. Each
+  blast in the file has its missile and the ship that stopped it, so the viewer does not have to
+  guess any more.
+- A wall that is not empty stops a whole missile, however weak it is, and the next one gets
+  through. What is left of the blast is too far from the hull to matter.
+- Nearly all missiles that reach a hull come in through an open end. More than half of those fly at over
+  30 degrees from straight ahead or behind, past the edge of a wall, where it would stop a laser.
+- Point defence does about as well as before, and still stops about 70%. The numbers of
+  [milestone 20](#20-ships-of-the-wall-done) are measured again. The main change is that rolling
+  behind a band now costs more battles than it wins. That may be because a nearly empty wall is
+  worth more than it was. It is still what pilots do, unless `--roll-away=off` says otherwise.
 
 ### 25. Fuel and missiles in the cockpit
 

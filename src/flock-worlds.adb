@@ -811,6 +811,7 @@ package body Flock.Worlds is
             Boid : Flock.Boids.Boid_Type renames World.Boids (I);
          begin
             Starts (I) := Boid.Position;
+            Boid.Was_Facing := Boid.Attitude;
             if Boid.Flight /= Flock.Boids.Classic then
                for Obstacle of World.Obstacles loop
                   Flock.Boids.Apply_Drag

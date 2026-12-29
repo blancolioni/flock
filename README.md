@@ -379,7 +379,10 @@ Its drives also protect it:
 
 - A band above the ship and one below it stop everything, also its own shots.
 - A wall on each side takes damage until it is empty, and comes back slowly.
-- The bow and the stern, up to 30 degrees from straight ahead and behind, are open.
+- The bow and the stern are open. A laser gets through up to 30 degrees from straight ahead or
+  behind. Missiles can come in at a wider angle, past the edges of the bands and walls.
+- Missiles explode where they meet a band or a wall that is not empty. Only the wall takes damage
+  then. One that gets inside explodes next to the hull.
 - The bands and walls are gone when both drives are broken, or when there is no power or fuel.
 
 Each side has four turrets, and eight launchers that fire together every 10 seconds. The ends have
@@ -547,7 +550,8 @@ One JSON document, with one frame per line:
      "frames": [
        {"step", "time", "lost", "caught", "destroyed", "arrived", "aboard",
         "missiles": [{"id", "team", "position", "velocity"}],
-        "blasts": [{"kind", "time", "position", "radius"}],
+        "blasts": [{"kind", "time", "position", "radius", "missile",
+                    "stopped_by"}],
         "contacts",
         "obstacles": [{"id", "position", "velocity"}],
         "goals": [{"team", "position", "radius", "reached", "haven"}],
@@ -596,7 +600,8 @@ position of the pilot, and `frame` what is around the windows, if the design say
 
 `missiles` has those in flight, with the id of their `target`, and `blasts` what happened since the previous
 frame: an `explosion` next to a ship, a `puff` for a missile that was destroyed or
-gave up, or an `ecm` pulse. Both are left out until the first launch.
+gave up, or an `ecm` pulse. `missile` is the id of the missile that it was, and
+`stopped_by` that of the ship whose band or wall it exploded on, if any. Both are left out until the first launch.
 
 ## Viewer
 
@@ -643,8 +648,7 @@ from parts are drawn from the parts in the file. Damaged parts get darker, and b
 are black. The panel lists what the ship that you follow has lost, and shows its shields
 or walls. Bands are drawn as grey sheets above and below a ship, and walls as blue ones that get
 fainter as they get weaker. Lasers and missiles that they stop hit them there, with a blue ring that
-spreads over the sheet. The simulator lets such a missile fly on to the hull before it counts the
-damage, so a wall drops up to a second after you see the explosion.
+spreads over the sheet. In files from before missiles exploded there, they fly on to the hull.
 Fighters that are back in their carrier are listed as aboard. Waypoints are only shown if nobody
 fights. In a convoy you see where the traders are going.
 Engines glow when a ship gains speed or, with Newtonian flight, when they fire. For boids that do not fly a ship, they glow

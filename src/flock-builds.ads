@@ -9,6 +9,12 @@ package Flock.Builds is
 
    type Hit_Kind is (Beam, Blast);
 
+   type Band_Place is (Outside_Bands, On_Bands, Inside_Bands);
+   --  Where a hit comes from, on a ship with bands. What comes from outside
+   --  meets them first. A missile that explodes on them does nothing to the
+   --  ship behind them, which is too far away. What has come in through an
+   --  open end or an empty wall only meets the ship.
+
    type Hit_Type is
       record
          Kind      : Hit_Kind          := Beam;
@@ -24,6 +30,7 @@ package Flock.Builds is
          Width     : Positive_Real     := 1.0;
          --  How much of the length of the ship a blast covers, around Place,
          --  as a share
+         Origin    : Band_Place        := Outside_Bands;
       end record;
 
    type Hit_Array is array (Positive range <>) of Hit_Type;

@@ -29,7 +29,7 @@ package Flock.Ships is
    subtype Ship_Side     is Ship_Face range Left_Side .. Right_Side;
    subtype Band_Face     is Ship_Face range Top .. Bottom;
    --  Ships with bands have one above and one below them, and a wall on each
-   --  side (see Flock.Builds.Bands)
+   --  side (see Flock.Builds.Bands, and Flock.Ships.Bands for where they are)
 
    End_Cosine : constant := 0.866;
    --  The bow and the stern are what is within this angle of straight ahead

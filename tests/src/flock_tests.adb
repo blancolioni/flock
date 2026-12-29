@@ -19,6 +19,7 @@ with Flock.Behaviours.Hunting;
 with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
 with Flock.Boids;
+with Flock.Builds.Bands;
 with Flock.Builds.Elite;
 with Flock.Builds.Modular;
 with Flock.Builds.Modular.Files;
@@ -32,7 +33,7 @@ with Flock.Output.Json;
 with Flock.Obstacles;
 with Flock.Routes;
 with Flock.Scenarios;
-with Flock.Ships;
+with Flock.Ships.Bands;
 with Flock.Ships.Newtonian;
 with Flock.Simulation;
 with Flock.Vectors;
@@ -1960,6 +1961,8 @@ procedure Flock_Tests is
       use Flock.Builds.Modular;
       use Flock.Ships;
 
+      package Sheets renames Flock.Ships.Bands;
+
       Ahead    : constant Vector_3 := (1.0, 0.0, 0.0);
       Up       : constant Vector_3 := (0.0, 1.0, 0.0);
       To_Right : constant Vector_3 := (0.0, 0.0, 1.0);
@@ -1981,7 +1984,7 @@ procedure Flock_Tests is
         (Way    : Vector_3;
          Damage : Real := 1_000.0)
          return Hit_Type
-      is (Beam, Damage, -Way, (0.5, 0.5, 0.5), 1.0);
+      is (Beam, Damage, -Way, (0.5, 0.5, 0.5), others => <>);
 
       function Without_Drives return Modular_Build;
 
@@ -2053,6 +2056,169 @@ procedure Flock_Tests is
          end loop;
          return Create (Kind_Capital_Ship, Parts);
       end Without_Drives;
+
+      ----------------------------
+      -- Test_Missiles_At_Bands --
+      ----------------------------
+
+      procedure Test_Missiles_At_Bands is
+
+         function Attack
+           (From   : Vector_3;
+            Charge : Real;
+            Count  : Positive := 1)
+            return Flock.Worlds.World_Type;
+         --  What is left once a Cobra has fired this many missiles From there
+         --  at a ship of the wall that cannot shoot. Each wall can take twice
+         --  this Charge, and does not come back.
+
+         ------------
+         -- Attack --
+         ------------
+
+         function Attack
+           (From   : Vector_3;
+            Charge : Real;
+            Count  : Positive := 1)
+            return Flock.Worlds.World_Type
+         is
+            Slow  : constant := 1.0E-6;
+            Parts : Part_Array := Waller.Parts;
+         begin
+            for Part of Parts loop
+               if Part.Kind = Weapon then
+                  Part.Worn := Part.Strength;
+               elsif Part.Kind = Band_Drive then
+                  Part.Bands := Flock.Builds.Bands.Full (Charge, 0.0);
+               end if;
+            end loop;
+
+            return World : Flock.Worlds.World_Type := Empty_World do
+               World.Add_Boid (New_Boid (1, Zero, Ahead * Slow));
+               World.Add_Boid
+                 (New_Boid (2, From, -Normalise (From) * Slow, Team => 2));
+               World.Set_Ship (1, Create (Kind_Capital_Ship, Parts),
+                               Flock.Boids.Newtonian);
+               World.Set_Ship
+                 (2, Elite.Cobra_Mark_III, Flock.Boids.Newtonian);
+               World.Set_Fighters (1);
+               World.Set_Fighters
+                 (2, (Missiles => Flock.Worlds.Fire_Early, Sight => 500.0,
+                      others   => <>));
+               for Step in 1 .. 400 loop
+                  World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+                  exit when World.Missile_Counts.Hit
+                    + World.Missile_Counts.Stopped = Count;
+               end loop;
+            end return;
+         end Attack;
+
+         From_Side : constant Flock.Worlds.World_Type :=
+                       Attack (To_Right * 200.0, 1_500.0);
+         From_Bow  : constant Flock.Worlds.World_Type :=
+                       Attack (Ahead * 200.0, 1_500.0);
+         Empty     : constant Flock.Worlds.World_Type :=
+                       Attack (To_Right * 200.0, 0.0);
+         Weak      : constant Flock.Worlds.World_Type :=
+                       Attack (To_Right * 200.0, 50.0, Count => 2);
+
+         function Hits_And_Stops
+           (World         : Flock.Worlds.World_Type;
+            Hits, Stopped : Natural)
+            return Boolean
+         is (World.Missile_Counts.Hit = Hits
+             and then World.Missile_Counts.Stopped = Stopped);
+      begin
+         Check ("bands: a missile explodes on the wall",
+                Hits_And_Stops (From_Side, 0, 1)
+                and then From_Side.Blasts.Last_Element.Stopped_By = 1
+                and then Close
+                  (From_Side.Blasts.Last_Element.Position.Z,
+                   Sheets.Wall_Place * 2.0 * Waller.Performance.Radius,
+                   0.01));
+         Check ("bands: which takes the damage, and not the ship",
+                From_Side.Boid (1).Condition = 1.0
+                and then From_Side.Boid (1).Ship.Walls (Right_Side)
+                         in 0.8 .. 0.99
+                and then From_Side.Boid (1).Ship.Walls (Left_Side) = 1.0
+                and then From_Side.Part_Conditions (1)
+                         = Attack (To_Right * 200.0, 1.0E6)
+                             .Part_Conditions (1));
+         Check ("bands: a missile through the open bow reaches the hull",
+                Hits_And_Stops (From_Bow, 1, 0)
+                and then From_Bow.Blasts.Last_Element.Stopped_By = 0
+                and then From_Bow.Boid (1).Condition < 1.0);
+         Check ("bands: so does one through an empty wall",
+                Hits_And_Stops (Empty, 1, 0)
+                and then Empty.Boid (1).Condition < 1.0);
+         Check ("bands: a weak wall stops one missile, but not the next",
+                Hits_And_Stops (Weak, 1, 1)
+                and then Weak.Boid (1).Ship.Walls (Right_Side) = 0.0);
+      end Test_Missiles_At_Bands;
+
+      -----------------
+      -- Test_Sheets --
+      -----------------
+
+      procedure Test_Sheets is
+         Ship : Performance_Type := Waller.Performance;
+         Half : constant Real := Ship.Radius;
+
+         function Meets
+           (From, To : Vector_3;
+            Sheet    : Ship_Face)
+            return Boolean;
+         --  Whether this is the first sheet on the way. Bow stands for none.
+
+         -----------
+         -- Meets --
+         -----------
+
+         function Meets
+           (From, To : Vector_3;
+            Sheet    : Ship_Face)
+            return Boolean
+         is
+            Way : constant Sheets.Crossing_Type :=
+                    Sheets.First_Crossing (Ship, From * Half, To * Half);
+         begin
+            return (if Way.Exists then Way.Sheet = Sheet
+                    else Sheet = Bow);
+         end Meets;
+
+      begin
+         Check ("bands: sheets stop what comes from their side",
+                Meets (Up * 3.0, Zero, Top)
+                and then Meets (-Up * 3.0, Zero, Bottom)
+                and then Meets (To_Right * 3.0, Zero, Right_Side)
+                and then Meets (-To_Right * 3.0, Zero, Left_Side));
+         Check ("bands: a wall lets out what is inside, and a band does not",
+                Meets (Zero, To_Right * 3.0, Bow)
+                and then Meets (Zero, Up * 3.0, Top));
+         Check ("bands: the ends are open",
+                Meets (Ahead * 3.0, Zero, Bow)
+                and then Meets (-Ahead * 3.0, Zero, Bow));
+         Check ("bands: there is nothing past the edges",
+                Meets ((1.3, 3.0, 0.0), (1.3, 0.0, 0.0), Bow)
+                and then Meets ((0.0, 3.0, 1.0), (0.0, 0.0, 1.0), Bow)
+                and then Meets ((1.2, 3.0, 0.9), (1.2, 0.0, 0.9), Top));
+         Check ("bands: the first one on the way stops it",
+                Meets ((0.0, 1.0, 0.8), Zero, Top)
+                and then Meets ((0.0, 0.5, 2.0), Zero, Right_Side));
+         Check ("bands: inside is between all four",
+                Sheets.Is_Inside (Ship, Zero)
+                and then not Sheets.Is_Inside (Ship, Up * Half)
+                and then not Sheets.Is_Inside (Ship, To_Right * Half)
+                and then not Sheets.Is_Inside (Ship, Ahead * 1.3 * Half));
+         Ship.Walls (Right_Side) := 0.0;
+         Check ("bands: an empty wall stops nothing",
+                Meets (To_Right * 3.0, Zero, Bow)
+                and then Meets (-To_Right * 3.0, Zero, Left_Side));
+         Ship.Has_Bands := False;
+         Check ("bands: without a drive there are none",
+                Meets (Up * 3.0, Zero, Bow)
+                and then not Sheets.Is_Inside (Ship, Zero));
+      end Test_Sheets;
 
       Fixed : constant Flock.Worlds.Fighter_Type :=
                 (Keeps_Course => True, Missiles => Flock.Worlds.Fire_Early,
@@ -2190,8 +2356,12 @@ procedure Flock_Tests is
          Check ("bands: point defence stops some of them, but not all",
                 Duel (To_Right, 100, Fixed).Missile_Counts.Shot_Down
                   in 2 .. 14
-                and then Duel (To_Right, 100, Fixed).Missile_Counts.Hit > 0);
+                and then Duel (To_Right, 100, Fixed).Missile_Counts.Stopped
+                         > 0);
       end;
+
+      Test_Sheets;
+      Test_Missiles_At_Bands;
    end Test_Bands;
 
    -------------------------
@@ -4234,7 +4404,8 @@ procedure Flock_Tests is
       is
          Build : Modular_Build := Design (Kind);
       begin
-         Build.Take_Damage ([(Beam, 10.0, Direction, (0.5, 0.5, 0.4), 1.0)]);
+         Build.Take_Damage
+           ([(Beam, 10.0, Direction, (0.5, 0.5, 0.4), others => <>)]);
          for Part of Build.Parts loop
             if Part.Kind = Armour then
                return Part.Worn;
@@ -4321,7 +4492,7 @@ procedure Flock_Tests is
           and then Close (Build.Shield_Conditions (2), Aft));
 
       function Hit (Damage : Real; Direction : Vector_3) return Hit_Array
-      is ([(Beam, Damage, Direction, (0.5, 0.5, 0.5), 1.0)]);
+      is ([(Beam, Damage, Direction, (0.5, 0.5, 0.5), others => <>)]);
 
       procedure Break_Generator (Build : in out Modular_Build);
       --  Wear out one part of a ship, as a hit would
@@ -4398,7 +4569,7 @@ procedure Flock_Tests is
       Target.Recover (1_000.0);
       Check ("shields: up to the maximum", Has (Target, 1.0, 1.0));
       Target.Take_Damage
-        ([(Blast, 100.0, Behind, (0.5, 0.5, 0.5), 1.0)]);
+        ([(Blast, 100.0, Behind, (0.5, 0.5, 0.5), others => <>)]);
       Check ("shields: they take blasts too",
              Has (Target, 1.0, 0.0)
              and then not (for all Part of Target.Part_Conditions =>
@@ -4530,7 +4701,8 @@ procedure Flock_Tests is
       is
       begin
          return Build : Modular_Build := Create (Kind_Scout, Parts) do
-            Build.Take_Damage ([(Kind, Damage, Direction, Place, 1.0)]);
+            Build.Take_Damage
+              ([(Kind, Damage, Direction, Place, others => <>)]);
          end return;
       end Shot;
 

@@ -387,24 +387,30 @@ package Flock.Worlds is
 
    type Missile_Counts_Type is
       record
-         Launched, Hit, Shot_Down, Jammed, Blocked, Gave_Up : Natural := 0;
+         Launched, Hit, Stopped, Shot_Down, Jammed, Blocked, Gave_Up :
+           Natural := 0;
       end record;
    --  What became of the missiles so far. Those that hit exploded next to a
-   --  ship. Blocked ones hit an obstacle. Those that gave up flew too far,
-   --  or lost their target. The rest is still in flight.
+   --  ship, and those that were stopped on one of its bands or walls. Blocked
+   --  ones hit an obstacle. Those that gave up flew too far, or lost their
+   --  target. The rest is still in flight.
 
    function Missile_Counts (World : World_Type) return Missile_Counts_Type;
 
    type Blast_Kind is (Explosion, Puff, Pulse);
-   --  A missile that explodes next to a ship, one that is destroyed without
-   --  hurting anyone, and ECM
+   --  A missile that explodes next to a ship or on its bands, one that is
+   --  destroyed without hurting anyone, and ECM
 
    type Blast_Type is
       record
-         Kind     : Blast_Kind;
-         Time     : Non_Negative_Real;
-         Position : Flock.Vectors.Vector_3;
-         Radius   : Positive_Real;
+         Kind       : Blast_Kind;
+         Time       : Non_Negative_Real;
+         Position   : Flock.Vectors.Vector_3;
+         Radius     : Positive_Real;
+         Missile    : Natural := 0;
+         --  Which one it was, or zero for ECM
+         Stopped_By : Boid_Id'Base := 0;
+         --  The ship whose band or wall the missile exploded on, if any
       end record;
 
    package Blast_Vectors is

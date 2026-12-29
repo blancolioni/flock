@@ -200,7 +200,12 @@ package body Flock.Output.Json is
              when Flock.Worlds.Pulse     => "ecm")
        & """, ""time"": " & To_Json (Blast.Time)
        & ", ""position"": " & To_Json (Blast.Position)
-       & ", ""radius"": " & To_Json (Blast.Radius) & "}");
+       & ", ""radius"": " & To_Json (Blast.Radius)
+       & (if Blast.Missile > 0
+          then ", ""missile"": " & Trim (Blast.Missile'Image) else "")
+       & (if Blast.Stopped_By > 0
+          then ", ""stopped_by"": " & Trim (Blast.Stopped_By'Image) else "")
+       & "}");
 
    function Missiles_To_Json
      (World : Flock.Worlds.World_Type'Class;
