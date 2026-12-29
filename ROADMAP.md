@@ -640,8 +640,32 @@ missiles from 200 m. What we found, in battles of four against four in a line:
 - It makes no difference to a lone ship of the wall against cruisers or light fighters, because those
   have no missiles.
 
-### 27. Waves that catch a ship rolling back
+### 27. Waves that catch a ship rolling back (tried, not built)
 
-A counter to rolling. The ships of a team all fire as soon as they can, so their waves arrive at any time.
-They could agree on when to launch: a second wave just after the first, when the enemy has rolled back to
-fire, or all at once from several sides, where one band is not enough.
+The idea was a counter to [rolling](#26-rolling-with-the-waves-done): ships of a team agree on when to
+launch, or send their waves in from several sides. We tried this in a copy of the simulator, with
+four missile ships against four, all of which roll. Only one team used the tactic. None of them works,
+so there is no option for it:
+
+| Tactic | Battles | Won | Lost |
+|---|---|---|---|
+| Waves at least 1.5 seconds apart | 64 | 22 | 23 |
+| The same, and teammates prefer the same target | 160 | 68 | 56 |
+| Only prefer the same target | 160 | 56 | 58 |
+| All ships with the same target launch at once | 64 | 18 | 26 |
+| The same, and teammates prefer the same target | 64 | 10 | 35 |
+| Half a wave, twice as often | 64 | 15 | 31 |
+| Two missiles at a time, eight times as often, also at a band | 32 | 8 | 15 |
+| Half of each wave comes in from above, half from below | 32 | 3 | 21 |
+| Half swings out towards the bow, half towards the stern | 32 | 10 | 15 |
+
+- A second wave does not catch a ship that is rolling back. Its pilot sees every missile that is
+  1.5 seconds away, and just stays behind the band for longer.
+- Launching together is the worst timing against a ship that rolls: one roll is enough for all of the
+  waves. Ships also lose fire while they wait for each other.
+- Missiles from above and below mostly meet the bands. Those that swing out along the ship have further
+  to fly, and do not get into the open ends often enough to make up for it.
+- 68 against 56 may be luck. It would take many more battles to tell.
+
+What could still be a counter is a pilot who does not know everything: one who notices missiles late, or
+not at all if the sensors are damaged.
