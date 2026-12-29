@@ -9,6 +9,7 @@ with GNAT.Strings;
 with Flock.Behaviours;
 with Flock.Boids;
 with Flock.Builds.Elite;
+with Flock.Builds.Modular;
 with Flock.Metrics;
 with Flock.Output.Json;
 with Flock.Scenarios;
@@ -105,8 +106,13 @@ procedure Flock.Driver is
      (Team : Team_Id)
       return Flock.Builds.Build_Interface'Class;
 
+   function Flies_Modular_Ship (Team : Team_Id) return Boolean
+   is (Chosen_Ship (Team).Performance.Kind
+       in Flock.Builds.Modular.Modular_Kind);
+
    function Chosen_Flight (Team : Team_Id) return Flock.Boids.Flight_Model;
-   --  Classic by default, unless there is gravity, which it ignores
+   --  Classic by default, unless there is gravity, which it ignores, or the
+   --  ship is made from parts, which has engines that use fuel
 
    function Chosen_Character
      (Team : Team_Id)
@@ -218,7 +224,8 @@ procedure Flock.Driver is
       Choice      : constant String := Item (Flight.all, Positive (Team));
    begin
       if Choice = "" then
-         return (if Planet then Flock.Boids.Newtonian
+         return (if Planet or else Flies_Modular_Ship (Team)
+                 then Flock.Boids.Newtonian
                  elsif Has_Gravity then Flock.Boids.Free
                  else Flock.Boids.Classic);
       elsif Choice = "free" then
@@ -277,9 +284,16 @@ procedure Flock.Driver is
          return Flock.Builds.Elite.Viper;
       elsif Choice = "thargoid" then
          return Flock.Builds.Elite.Thargoid;
+      elsif Choice = "light-fighter" then
+         return Flock.Builds.Modular.Design (Flock.Ships.Kind_Light_Fighter);
+      elsif Choice = "scout" then
+         return Flock.Builds.Modular.Design (Flock.Ships.Kind_Scout);
+      elsif Choice = "trader" then
+         return Flock.Builds.Modular.Design (Flock.Ships.Kind_Trader);
       else
          raise Usage_Error with
-           "--ships must be cobra, fer-de-lance, viper or thargoid";
+           "--ships must be cobra, fer-de-lance, viper, thargoid,"
+           & " light-fighter, scout or trader";
       end if;
    end Chosen_Ship;
 
@@ -454,8 +468,8 @@ procedure Flock.Driver is
         (Config, Ships'Access,
          Long_Switch => "--ships=",
          Help        =>
-           "cobra, fer-de-lance, viper or thargoid, for battle. A,B gives"
-           & " each team its own.",
+           "cobra, fer-de-lance, viper, thargoid, light-fighter, scout or"
+           & " trader, for battle. A,B gives each team its own.",
          Argument    => "SHIPS");
       Define_Switch
         (Config, Planet'Access,

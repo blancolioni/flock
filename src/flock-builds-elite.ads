@@ -15,7 +15,10 @@ package Flock.Builds.Elite is
    Thargon        : constant Elite_Build;
    --  A robot that a Thargoid launches
 
-   function Ship (Kind : Flock.Ships.Ship_Kind) return Elite_Build;
+   subtype Elite_Kind is Flock.Ships.Ship_Kind
+     range Flock.Ships.Kind_Cobra .. Flock.Ships.Kind_Thargon;
+
+   function Ship (Kind : Elite_Kind) return Elite_Build;
 
    function Team_Ship (Team : Team_Id) return Elite_Build;
    --  The ship that Team flies unless it is given another
@@ -51,6 +54,12 @@ package Flock.Builds.Elite is
    overriding procedure Recover
      (Build     : in out Elite_Build;
       Time_Step : Positive_Real);
+
+   overriding procedure Use_Engine
+     (Build        : in out Elite_Build;
+      Acceleration : Non_Negative_Real;
+      Time_Step    : Positive_Real) is null;
+   --  These ships have fuel for ever
 
    overriding function Can_Spend
      (Build  : Elite_Build;
@@ -126,7 +135,9 @@ private
              Pitch_Acceleration => 2.0 * Pitch,
              Max_Yaw_Rate       => Pitch,
              Yaw_Acceleration   => 2.0 * Pitch,
-             Laser              => Laser,
+             Weapon_Count       => 1,
+             Weapons            => [1 => Laser, others => <>],
+             Sight              => Real'Last,
              Carries_Drones     => Drones > 0),
           Max_Energy    => Energy,
           Energy        => Energy,
@@ -172,7 +183,7 @@ private
        (Flock.Ships.Kind_Thargon, 22.18, 450.0, 40.0, 2.0, 1.0,
         150.0, 3.0, Pulse_Laser);
 
-   function Ship (Kind : Flock.Ships.Ship_Kind) return Elite_Build
+   function Ship (Kind : Elite_Kind) return Elite_Build
    is (case Kind is
           when Flock.Ships.Kind_Cobra        => Cobra_Mark_III,
           when Flock.Ships.Kind_Fer_De_Lance => Fer_De_Lance,

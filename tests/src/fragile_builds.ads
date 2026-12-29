@@ -35,6 +35,11 @@ package Fragile_Builds is
      (Build     : in out Fragile_Build;
       Time_Step : Positive_Real) is null;
 
+   overriding procedure Use_Engine
+     (Build        : in out Fragile_Build;
+      Acceleration : Non_Negative_Real;
+      Time_Step    : Positive_Real) is null;
+
    overriding function Can_Spend
      (Build  : Fragile_Build;
       Energy : Non_Negative_Real)

@@ -149,8 +149,7 @@ package body Flock.Boids is
    is (case Ship_Flight'(Boid.Flight) is
           when Classic   => Boid.Ship.Max_Speed,
           when Newtonian =>
-             Real_Functions.Sqrt
-               (2.0 * Boid.Ship.Acceleration * Braking_Distance));
+             Flock.Ships.Braking_Speed (Boid.Ship.Acceleration));
 
    ------------
    -- Update --

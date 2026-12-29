@@ -8,6 +8,7 @@ package body Flock.Worlds.Combat is
 
    use Flock.Vectors;
    use type Flock.Boids.Flight_Model;
+   use type Flock.Ships.Weapon_Index;
 
    package Real_Functions is
      new Ada.Numerics.Generic_Elementary_Functions (Real);
@@ -44,9 +45,11 @@ package body Flock.Worlds.Combat is
    procedure Shoot
      (World     : in out World_Type'Class;
       Index     : Positive;
+      Number    : Flock.Ships.Weapon_Index;
       Time_Step : Positive_Real;
       Damage    : in out Missile_Combat.Damage_Array);
-   --  Let one ship fire if it can, and add what it does to Damage
+   --  Let one weapon of a ship fire if it can, and add what it does to
+   --  Damage
 
    procedure Choose_Targets (World : in out World_Type'Class);
 
@@ -69,7 +72,7 @@ package body Flock.Worlds.Combat is
    is
       Index  : constant Natural :=
                 (if Is_Armed (World, Boid) and then not Boid.Retreating
-                   and then not Boid.Ship.Laser.Turret
+                   and then Flock.Ships.Must_Aim (Boid.Ship)
                  then World.Find (Boid.Target) else 0);
       Threat : constant Natural :=
                  (if World.Missiles.Is_Empty then 0
@@ -77,7 +80,7 @@ package body Flock.Worlds.Combat is
    begin
       if Threat > 0
         and then Is_Armed (World, Boid)
-        and then not Boid.Ship.Laser.Turret
+        and then Flock.Ships.Must_Aim (Boid.Ship)
         and then World.Can_Shoot_Down (Boid, Threat)
       then
          return Normalise
@@ -97,7 +100,8 @@ package body Flock.Worlds.Combat is
          Offset : constant Vector_3 := Target.Position - Boid.Position;
       begin
          return
-           (if Norm (Offset) - Target.Radius > 1.2 * Boid.Ship.Laser.Reach
+           (if Norm (Offset) - Target.Radius
+              > 1.2 * Flock.Ships.Reach (Boid.Ship)
             then Zero
             else Normalise
               (Offset + (Target.Velocity - Boid.Velocity) * Time_Step));
@@ -195,7 +199,8 @@ package body Flock.Worlds.Combat is
          if Habits.Share /= 1.0 then
             World.For_Each_Teammate (Boid, Habits.Sight, Ask'Access);
          end if;
-         World.For_Each_Neighbour (Boid, Habits.Sight, Look'Access);
+         World.For_Each_Neighbour
+           (Boid, Real'Min (Habits.Sight, Boid.Ship.Sight), Look'Access);
          return Best;
       end Best_Target;
 
@@ -236,8 +241,8 @@ package body Flock.Worlds.Combat is
       procedure Update_Retreat
         (Boid   : in out Flock.Boids.Boid_Type;
          Habits : Fighter_Type);
-      --  A ship that retreats is alarmed about the nearest enemy, so that it
-      --  flees
+      --  A ship retreats if it is weak, or has nothing left to fight with. It
+      --  is then alarmed about the nearest enemy, so that it flees.
 
       --------------
       -- Survives --
@@ -284,9 +289,11 @@ package body Flock.Worlds.Combat is
       begin
          Boid.Retreating :=
            not Flock.Ships.Is_Drone (Boid.Ship)
-           and then Boid.Condition
-             < (if Boid.Retreating then Habits.Return_At
-                else Habits.Retreat_At);
+           and then
+             (Boid.Condition < (if Boid.Retreating then Habits.Return_At
+                                else Habits.Retreat_At)
+              or else (Boid.Ship.Weapon_Count = 0
+                       and then Boid.Missiles = 0));
          Boid.Alarm := (if Boid.Retreating then 1.0 else 0.0);
          if Boid.Retreating then
             for Other of World.Boids loop
@@ -309,7 +316,9 @@ package body Flock.Worlds.Combat is
       Missile_Combat.Jam (World, Time_Step);
       for I in Damage'Range loop
          if Is_Armed (World, World.Boids (I)) then
-            Shoot (World, I, Time_Step, Damage);
+            for Number in 1 .. World.Boids (I).Ship.Weapon_Count loop
+               Shoot (World, I, Number, Time_Step, Damage);
+            end loop;
          end if;
       end loop;
 
@@ -409,11 +418,14 @@ package body Flock.Worlds.Combat is
    procedure Shoot
      (World     : in out World_Type'Class;
       Index     : Positive;
+      Number    : Flock.Ships.Weapon_Index;
       Time_Step : Positive_Real;
       Damage    : in out Missile_Combat.Damage_Array)
    is
       Boid   : Flock.Boids.Boid_Type renames World.Boids (Index);
-      Laser  : Flock.Ships.Laser_Type renames Boid.Ship.Laser;
+      Laser  : Flock.Ships.Laser_Type renames
+                 Boid.Ship.Weapons (Number);
+      Reload : Non_Negative_Real renames Boid.Reloads (Number);
       Target : constant Natural := World.Find (Boid.Target);
       Threat : constant Natural :=
                  (if World.Missiles.Is_Empty then 0
@@ -476,7 +488,7 @@ package body Flock.Worlds.Combat is
                Along - Real_Functions.Sqrt (Radius ** 2 - Miss ** 2)));
       end Distance_To;
 
-      Wait  : Real := Real'Max (0.0, Boid.Reload - Time_Step);
+      Wait  : Real := Real'Max (0.0, Reload - Time_Step);
       Shots : Natural := 0;
       Reach : Real := Laser.Reach;
       Hit   : Natural := 0;
@@ -490,17 +502,17 @@ package body Flock.Worlds.Combat is
                       and then Can_Fire (World.Boids (Target).Position,
                                          World.Boids (Target).Radius))
       then
-         Boid.Reload := Wait;
+         Reload := Wait;
          return;
       end if;
 
       --  Several shots fit in a long time step
-      Wait := (if Boid.Reload = 0.0 then 0.0 else Boid.Reload - Time_Step);
+      Wait := (if Reload = 0.0 then 0.0 else Reload - Time_Step);
       while Wait <= 1.0E-9 loop
          Shots := @ + 1;
          Wait := @ + Laser.Interval;
       end loop;
-      Boid.Reload := Wait;
+      Reload := Wait;
       if Shots = 0 then
          return;
       end if;
@@ -537,10 +549,11 @@ package body Flock.Worlds.Combat is
       end if;
 
       Boid.Last_Shot := World.Time;
-      Boid.Shot_End := Boid.Position + Beam * Reach;
-      Boid.Shot_Hit := 0;
+      Boid.Shots (Number) :=
+        (Time => World.Time,
+         Hit  => (if Hit > 0 then World.Boids (Hit).Id else 0),
+         Stop => Boid.Position + Beam * Reach);
       if Hit > 0 then
-         Boid.Shot_Hit := World.Boids (Hit).Id;
          if Is_Enemy (World, Boid, World.Boids (Hit)) then
             Damage (Hit) := @ + Real (Shots) * Laser.Damage;
             World.Boids (Hit).Last_Hit := World.Time;

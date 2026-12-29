@@ -35,6 +35,13 @@ package Flock.Builds is
       is abstract;
    --  Repair or recharge for this many seconds
 
+   procedure Use_Engine
+     (Build        : in out Build_Interface;
+      Acceleration : Non_Negative_Real;
+      Time_Step    : Positive_Real)
+      is abstract;
+   --  Use the fuel that it takes to accelerate for this many seconds
+
    function Can_Spend
      (Build  : Build_Interface;
       Energy : Non_Negative_Real)

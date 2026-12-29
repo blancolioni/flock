@@ -96,7 +96,7 @@ export class FlockScene {
         (boid) => boid.team === team && boid.ship === ship,
       );
       const { geometry, reach, materials, nozzles, highlight } = createShip(
-        team, ship ?? this.recording.ships.get(team),
+        team, ship ?? this.recording.ships.get(team), this.recording.designs,
       );
       for (const boid of boids) {
         this.sizes.set(boid, boid.radius ? boid.radius / reach : FREE_SIZE);

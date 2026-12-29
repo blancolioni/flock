@@ -89,11 +89,14 @@ package body Flock.Worlds is
    begin
       return not Boid.Inert
         and then not Boid.Retreating
-        and then Norm (Offset) <= Boid.Ship.Laser.Reach
         and then
-          (Boid.Ship.Laser.Turret
-           or else Dot (Normalise (Offset), Boid.Attitude.Forward)
-                   > Wide_Angle);
+          (for some Weapon of
+             Boid.Ship.Weapons (1 .. Boid.Ship.Weapon_Count) =>
+               Norm (Offset) <= Weapon.Reach
+               and then
+                 (Weapon.Turret
+                  or else Dot (Normalise (Offset), Boid.Attitude.Forward)
+                          > Wide_Angle));
    end Can_Shoot_Down;
 
    ----------------
@@ -624,6 +627,13 @@ package body Flock.Worlds is
                      Gravity   => World.Gravity_At (Boid.Position),
                      Time_Step => Time_Step,
                      Aim       => Aims (I));
+                  if Boid.Engine > 0.0
+                    and then World.Builds.Contains (Boid.Id)
+                  then
+                     World.Builds (Boid.Id).Use_Engine
+                       (Boid.Engine, Time_Step);
+                     Flock.Boids.Update_Ship (Boid, World.Builds (Boid.Id));
+                  end if;
             end case;
          end;
       end loop;

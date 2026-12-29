@@ -1,8 +1,10 @@
+with Ada.Characters.Handling;
 with Ada.Containers.Ordered_Sets;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 
 with Flock.Boids;
+with Flock.Builds.Modular;
 with Flock.Missiles;
 with Flock.Obstacles;
 with Flock.Routes;
@@ -48,6 +50,28 @@ package body Flock.Output.Json is
              & ", ""forward"": " & Direction_To_Json (Boid.Attitude.Forward)
              & ", ""up"": " & Direction_To_Json (Boid.Attitude.Up));
 
+   function To_Json (Shot : Flock.Boids.Shot_Type) return String
+   is ("{""end"": " & To_Json (Shot.Stop)
+       & (if Shot.Hit = 0 then ""
+          else ", ""hit"": " & Trim (Shot.Hit'Image))
+       & "}");
+
+   function Shots_To_Json
+     (Boid  : Flock.Boids.Boid_Type;
+      Since : Real)
+      return String;
+   --  The first one is `shot`, and the others are in the list `more_shots`
+
+   function Parts_To_Json
+     (Parts : Flock.Builds.Modular.Part_Array)
+      return String;
+
+   function Designs_To_Json
+     (World : Flock.Worlds.World_Type'Class)
+      return String;
+   --  What the ships in World that are made from parts look like, or nothing
+   --  if there are none
+
    function Fight_To_Json
      (Boid  : Flock.Boids.Boid_Type;
       Since : Real)
@@ -59,12 +83,8 @@ package body Flock.Output.Json is
        & Trim (Unit_Component (Boid.Condition)'Image)
        & (if Boid.Target = 0 then ""
           else ", ""target"": " & Trim (Boid.Target'Image))
-       & (if Boid.Last_Shot < Since then ""
-          else ", ""shot"": {""end"": " & To_Json (Boid.Shot_End)
-          & (if Boid.Shot_Hit = 0 then ""
-             else ", ""hit"": " & Trim (Boid.Shot_Hit'Image))
-          & "}"));
-   --  Only includes a shot fired at or after the time Since
+       & Shots_To_Json (Boid, Since));
+   --  Only includes shots fired at or after the time Since
 
    function To_Json
      (Boid   : Flock.Boids.Boid_Type;
@@ -114,11 +134,14 @@ package body Flock.Output.Json is
 
    function Ship_Name (Kind : Flock.Ships.Ship_Kind) return String
    is (case Kind is
-          when Flock.Ships.Kind_Cobra        => "cobra",
-          when Flock.Ships.Kind_Fer_De_Lance => "fer_de_lance",
-          when Flock.Ships.Kind_Viper        => "viper",
-          when Flock.Ships.Kind_Thargoid     => "thargoid",
-          when Flock.Ships.Kind_Thargon      => "thargon");
+          when Flock.Ships.Kind_Cobra         => "cobra",
+          when Flock.Ships.Kind_Fer_De_Lance  => "fer_de_lance",
+          when Flock.Ships.Kind_Viper         => "viper",
+          when Flock.Ships.Kind_Thargoid      => "thargoid",
+          when Flock.Ships.Kind_Thargon       => "thargon",
+          when Flock.Ships.Kind_Light_Fighter => "light_fighter",
+          when Flock.Ships.Kind_Scout         => "scout",
+          when Flock.Ships.Kind_Trader        => "trader");
 
    function To_Json (Missile : Flock.Missiles.Missile_Type) return String
    is ("{""id"": " & Trim (Missile.Id'Image)
@@ -162,6 +185,31 @@ package body Flock.Output.Json is
       Ada.Text_IO.Create (Writer.File, Ada.Text_IO.Out_File, Path);
    end Create;
 
+   ---------------------
+   -- Designs_To_Json --
+   ---------------------
+
+   function Designs_To_Json
+     (World : Flock.Worlds.World_Type'Class)
+      return String
+   is
+      use Ada.Strings.Unbounded;
+      use type Flock.Ships.Ship_Kind;
+      Result : Unbounded_String;
+   begin
+      for Kind in Flock.Builds.Modular.Modular_Kind loop
+         if (for some Boid of World.Boids => Boid.Ship.Kind = Kind) then
+            Append (Result,
+                    (if Result = "" then ", ""designs"": [" else ", ")
+                    & "{""ship"": """ & Ship_Name (Kind) & """, ""parts"": "
+                    & Parts_To_Json
+                        (Flock.Builds.Modular.Design (Kind).Parts)
+                    & "}");
+         end if;
+      end loop;
+      return To_String (Result) & (if Result = "" then "" else "]");
+   end Designs_To_Json;
+
    ----------------
    -- Finish_Run --
    ----------------
@@ -201,6 +249,55 @@ package body Flock.Output.Json is
       return ", ""missiles"": [" & To_String (Missiles)
         & "], ""blasts"": [" & To_String (Blasts) & "]";
    end Missiles_To_Json;
+
+   -------------------
+   -- Parts_To_Json --
+   -------------------
+
+   function Parts_To_Json
+     (Parts : Flock.Builds.Modular.Part_Array)
+      return String
+   is
+      use Ada.Strings.Unbounded;
+      Result : Unbounded_String;
+   begin
+      for Part of Parts loop
+         Append (Result,
+                 (if Result = "" then "" else ", ")
+                 & "{""kind"": """
+                 & Ada.Characters.Handling.To_Lower (Part.Kind'Image)
+                 & """, ""position"": " & Direction_To_Json (Part.Position)
+                 & ", ""extent"": " & Direction_To_Json (Part.Extent) & "}");
+      end loop;
+      return "[" & To_String (Result) & "]";
+   end Parts_To_Json;
+
+   -------------------
+   -- Shots_To_Json --
+   -------------------
+
+   function Shots_To_Json
+     (Boid  : Flock.Boids.Boid_Type;
+      Since : Real)
+      return String
+   is
+      use Ada.Strings.Unbounded;
+      First, Others_Text : Unbounded_String;
+   begin
+      for Shot of Boid.Shots loop
+         if Shot.Time < Since then
+            null;
+         elsif First = "" then
+            First := To_Unbounded_String (", ""shot"": " & To_Json (Shot));
+         else
+            Append (Others_Text,
+                    (if Others_Text = "" then ", ""more_shots"": ["
+                     else ", ") & To_Json (Shot));
+         end if;
+      end loop;
+      return To_String (First) & To_String (Others_Text)
+        & (if Others_Text = "" then "" else "]");
+   end Shots_To_Json;
 
    -------------------
    -- Ships_To_Json --
@@ -262,7 +359,9 @@ package body Flock.Output.Json is
          "{""format"": ""flock-2"", ""units"": ""SI"", ""time_step"": "
          & To_Json (Time_Step)
          & (if World.Has_Fighters
-            then ", ""teams"": " & Ships_To_Json (World) else "")
+            then ", ""teams"": " & Ships_To_Json (World)
+                 & Designs_To_Json (World)
+            else "")
          & ", ""obstacles"": [");
       for Obstacle of World.Obstacles loop
          Ada.Text_IO.Put

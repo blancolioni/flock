@@ -32,6 +32,19 @@ package Flock.Boids is
 
    subtype Alarm_Level is Real range 0.0 .. 1.0;
 
+   type Reload_Array is
+     array (Flock.Ships.Weapon_Index) of Non_Negative_Real;
+
+   type Shot_Type is
+      record
+         Time : Real         := Never;
+         Hit  : Boid_Id'Base := 0;
+         Stop : Flock.Vectors.Vector_3;
+         --  When it was fired, which boid it hit, and how far it went
+      end record;
+
+   type Shot_Array is array (Flock.Ships.Weapon_Index) of Shot_Type;
+
    type Boid_Type is
       record
          Id         : Boid_Id;
@@ -61,8 +74,8 @@ package Flock.Boids is
          --  Seconds until a hunter that has caught something hunts again
 
          --  The rest is only for fighters. Ids are zero if there is none.
-         Reload     : Non_Negative_Real := 0.0;
-         --  Seconds until its laser can fire again
+         Reloads    : Reload_Array      := [others => 0.0];
+         --  Seconds until each of its weapons can fire again
          Target     : Boid_Id'Base      := 0;
          Target_At  : Real              := Never;
          --  When it chose this target
@@ -72,9 +85,9 @@ package Flock.Boids is
          Hit_From   : Flock.Vectors.Vector_3;
          --  When it was last hit, by which boid, and from where
          Last_Shot  : Real              := Never;
-         Shot_Hit   : Boid_Id'Base      := 0;
-         Shot_End   : Flock.Vectors.Vector_3;
-         --  When it last fired, which boid it hit, and how far the shot went
+         --  When it last fired any weapon
+         Shots      : Shot_Array;
+         --  The last shot of each weapon
          Drones     : Natural           := 0;
          Launch_In  : Non_Negative_Real := 0.0;
          --  Thargons that it can still launch, and seconds until the next
@@ -94,13 +107,12 @@ package Flock.Boids is
    --  The direction that Boid faces, of any length. Zero for a free boid
    --  that is not moving.
 
-   Braking_Distance : constant := 15.0;
-
    function Top_Speed (Boid : Boid_Type) return Non_Negative_Real
    with Pre => Boid.Flight in Ship_Flight;
    --  How fast a pilot would take its ship. For Classic flight that is the
    --  maximum speed. Newtonian flight has none, so there it is the speed from
-   --  which the main engine can stop the ship within Braking_Distance.
+   --  which the main engine can stop the ship soon enough (see
+   --  Flock.Ships.Braking_Speed).
 
    function Reaction_Time (Boid : Boid_Type) return Non_Negative_Real;
    --  Seconds before Boid can steer away from danger. A ship with Newtonian

@@ -16,6 +16,7 @@ with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
 with Flock.Boids;
 with Flock.Builds.Elite;
+with Flock.Builds.Modular;
 with Flock.Gravity;
 with Flock.Metrics;
 with Flock.Missiles;
@@ -98,6 +99,8 @@ procedure Flock_Tests is
    procedure Test_Hunt_Without_Alarm;
    procedure Test_Builds;
    procedure Test_Combat;
+   procedure Test_Modular_Ships;
+   procedure Test_Modular_Battle;
    procedure Test_Fighter_Behaviours;
    procedure Test_Pace;
    procedure Test_Battle;
@@ -269,8 +272,8 @@ procedure Flock_Tests is
                   Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
                   for Boid of World.Boids loop
                      --  Ids 1 .. 20 are in team 1
-                     if Boid.Shot_Hit > 0
-                       and then (Boid.Shot_Hit <= 20) = (Boid.Team = 1)
+                     if Boid.Shots (1).Hit > 0
+                       and then (Boid.Shots (1).Hit <= 20) = (Boid.Team = 1)
                      then
                         Own := @ + 1;
                      end if;
@@ -1286,8 +1289,8 @@ procedure Flock_Tests is
          Check ("combat: the ship that fires loses none",
                 Close (Energy (World.Boid (1)), Cobra.Max_Energy));
          Check ("combat: a shot ends at the hull",
-                World.Boid (1).Shot_Hit = 2
-                and then Close (World.Boid (1).Shot_End,
+                World.Boid (1).Shots (1).Hit = 2
+                and then Close (World.Boid (1).Shots (1).Stop,
                                 (50.0 - Cobra.Performance.Radius, 0.0, 0.0),
                                 1.0E-6));
          Check ("combat: a ship knows what hit it",
@@ -1363,7 +1366,7 @@ procedure Flock_Tests is
          Pass_Time (World, 2);
          Check ("combat: a rock stops a laser",
                 Energy (World.Boid (2)) = Cobra.Max_Energy
-                and then Close (World.Boid (1).Shot_End,
+                and then Close (World.Boid (1).Shots (1).Stop,
                                 (20.0, 0.0, 0.0), 1.0E-6));
       end;
 
@@ -1944,6 +1947,217 @@ procedure Flock_Tests is
              Flock.Metrics.Group_Count (Empty_World, 1.0) = 0);
    end Test_Metrics;
 
+   -------------------------
+   -- Test_Modular_Battle --
+   -------------------------
+
+   procedure Test_Modular_Battle is
+      use Flock.Builds.Modular;
+
+      function Flight
+        (Unused_Team : Team_Id)
+         return Flock.Boids.Flight_Model
+      is (Flock.Boids.Newtonian);
+
+      function Ship
+        (Team : Team_Id)
+         return Flock.Builds.Build_Interface'Class
+      is (Design (Modular_Kind'Val
+                    (Modular_Kind'Pos (Modular_Kind'First)
+                     + Integer (Team) - 1)));
+
+      Teams : Flock.Behaviours.Team_Behaviours;
+      World : Flock.Worlds.World_Type := Flock.Scenarios.Battle ([8, 6, 4], 1);
+      Both  : Boolean := False;
+      --  Whether a ship has fired two weapons at the same time
+   begin
+      for Team in Team_Id range 1 .. 3 loop
+         Teams.Set_Team
+           (Team,
+            Flock.Scenarios.Fighter_Behaviours
+              (Flock.Scenarios.Ship_Character (Ship (Team).Performance.Kind)));
+         World.Set_Fighters
+           (Team, (Missiles => Flock.Worlds.Fire_Early, others => <>));
+      end loop;
+      Flock.Scenarios.Set_All_Ships (World, Flight'Access, Ship'Access);
+      for Step in 1 .. 900 loop
+         Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+         Both := @
+           or else (for some Boid of World.Boids =>
+                      Boid.Shots (2).Time > 0.0
+                      and then Boid.Shots (1).Time = Boid.Shots (2).Time);
+      end loop;
+      Check ("modular battle: ships are destroyed, and every one counts",
+             World.Destroyed.Last_Index > 4
+             and then World.Boid_Count + World.Lost_Count
+                      + World.Destroyed.Last_Index = 18);
+      Check ("modular battle: both turrets fire", Both);
+      Check ("modular battle: scouts launch missiles",
+             World.Missile_Counts.Launched > 0);
+      Check ("modular battle: engines use fuel",
+             (for all Boid of World.Boids =>
+                Boid.Ship.Acceleration
+                > Ship (Boid.Team).Performance.Acceleration));
+   end Test_Modular_Battle;
+
+   ------------------------
+   -- Test_Modular_Ships --
+   ------------------------
+
+   procedure Test_Modular_Ships is
+      use Flock.Builds.Modular;
+      use Flock.Ships;
+
+      Beam  : constant Laser_Type :=
+                (Reach => 100.0, Damage => 5.0, Interval => 0.5,
+                 Turret => True);
+      Frame : constant Part_Type :=
+                (Kind => Hull, Mass => 6.0, Extent => (1.0, 1.0, 1.0),
+                 Strength => 100.0, others => <>);
+      Push  : constant Part_Type :=
+                (Kind => Drive, Mass => 2.0, Position => (-1.0, 0.0, 0.0),
+                 Needs => 4.0, Thrust => 50.0, others => <>);
+      Turn  : constant Part_Type :=
+                (Kind => Thrusters, Mass => 1.0, Needs => 1.0,
+                 Torque => 10.0, others => <>);
+      Plant : constant Part_Type :=
+                (Kind => Power_Plant, Mass => 1.0, Output => 5.0,
+                 others => <>);
+      Tank  : constant Part_Type :=
+                (Kind => Fuel_Tank, Mass => 0.5, Capacity => 1.0,
+                 Fuel => 0.5, others => <>);
+      Gun   : constant Part_Type :=
+                (Kind => Weapon, Mass => 1.0, Laser => Beam, others => <>);
+      Load  : constant Part_Type :=
+                (Kind => Cargo, Mass => 11.0, others => <>);
+
+      function Build (Parts : Part_Array) return Modular_Build
+      is (Create (Kind_Scout, Parts));
+
+      function Alone (Parts : Part_Array) return Performance_Type
+      is (Build (Parts).Performance);
+
+      Plain   : constant Modular_Build :=
+                  Build ([Frame, Push, Turn, Plant, Tank]);
+      Burning : Modular_Build := Plain;
+   begin
+      Check ("modular: a ship weighs what its parts and fuel do",
+             Close (Plain.Mass, 11.0) and then Close (Plain.Fuel, 0.5));
+      Check ("modular: thrust over mass is acceleration",
+             Close (Plain.Performance.Acceleration, 50.0 / 11.0));
+      Check ("modular: cargo makes it slower",
+             Close (Alone ([Frame, Push, Turn, Plant, Tank, Load])
+                    .Acceleration, 50.0 / 22.0));
+      Check ("modular: two drives push twice as hard",
+             Close (Alone ([Frame, Push, Push, Turn, Plant, Plant, Tank])
+                    .Acceleration, 100.0 / 14.0));
+      Check ("modular: mass at the ends makes it turn slowly",
+             Alone ([Frame, Push, Turn, Plant, Tank,
+                     (Load with delta Position => (3.0, 0.0, 0.0))])
+             .Pitch_Acceleration
+             < 0.5 * Alone ([Frame, Push, Turn, Plant, Tank, Load])
+                     .Pitch_Acceleration);
+      Check ("modular: but does not matter for roll",
+             Close (Alone ([Frame, Push, Turn, Plant, Tank,
+                            (Load with delta Position => (3.0, 0.0, 0.0))])
+                    .Roll_Acceleration,
+                    Alone ([Frame, Push, Turn, Plant, Tank, Load])
+                    .Roll_Acceleration));
+      Check ("modular: a sphere that holds all parts",
+             Close (Plain.Performance.Radius ** 2, 3.0));
+
+      declare
+         Starved : constant Modular_Build :=
+                     Build ([Frame, Push, Turn, Tank, Gun,
+                             (Plant with delta Output => 2.5)]);
+         Dark    : constant Performance_Type :=
+                     Alone ([Frame, Push, Turn, Tank, Gun]);
+      begin
+         Check ("modular: half the power gives half the thrust",
+                Close (Starved.Power, 0.5)
+                and then Close (Starved.Performance.Acceleration,
+                                25.0 / Starved.Mass));
+         Check ("modular: and weapons that take twice as long",
+                Close (Starved.Performance.Weapons (1).Interval, 1.0));
+         Check ("modular: nothing works without power",
+                Dark.Acceleration = 0.0
+                and then Dark.Pitch_Acceleration = 0.0
+                and then Dark.Weapon_Count = 0
+                and then Dark.Sight = 0.0);
+      end;
+
+      Check ("modular: no thrust without fuel",
+             Plain.With_Fuel (0.0).Performance.Acceleration = 0.0);
+      Burning.Use_Engine (Burning.Performance.Acceleration, 100.0);
+      Check ("modular: thrust burns fuel",
+             Close (Burning.Fuel, 0.5 - 50.0 * 100.0 * Fuel_Per_Impulse));
+      Check ("modular: and a lighter ship accelerates faster",
+             Burning.Performance.Acceleration
+             > Plain.Performance.Acceleration);
+      Burning.Use_Engine (1.0, 1.0E6);
+      Check ("modular: until the tanks are empty", Burning.Fuel = 0.0);
+
+      declare
+         Hit : Modular_Build :=
+                 Build ([Frame, (Kind => Armour, Mass => 1.0,
+                                 Protection => 0.5, others => <>)]);
+      begin
+         Hit.Take_Damage (50.0);
+         Check ("modular: armour stops its share of the damage",
+                Close (Hit.Condition, 0.75));
+         Hit.Recover (100.0);
+         Check ("modular: a hull does not recover",
+                Close (Hit.Condition, 0.75));
+         Hit.Take_Damage (150.0);
+         Check ("modular: a ship without a hull left is destroyed",
+                Hit.Is_Destroyed);
+      end;
+
+      for Kind in Modular_Kind loop
+         declare
+            Ship : constant Modular_Build := Design (Kind);
+         begin
+            Check ("modular: a complete design, " & Kind'Image,
+                   Ship.Power = 1.0
+                   and then Ship.Performance.Kind = Kind
+                   and then Ship.Performance.Acceleration > 2.0
+                   and then Ship.Performance.Weapon_Count > 0
+                   and then Ship.Performance.Sight > 0.0);
+         end;
+      end loop;
+
+      --  Ships where nothing works can still take part
+      for Flight in Flock.Boids.Ship_Flight loop
+         declare
+            World : Flock.Worlds.World_Type := Empty_World;
+            Teams : Flock.Behaviours.Team_Behaviours;
+         begin
+            World.Add_Boid (New_Boid (1, Zero, (3.0, 0.0, 0.0)));
+            World.Add_Boid
+              (New_Boid (2, (60.0, 0.0, 0.0), (-1.0, 0.0, 0.0), 2));
+            World.Set_Ship (1, Build ([Frame, Load]), Flight);
+            World.Set_Ship (2, Elite.Viper, Flight);
+            World.Set_Fighters (1);
+            World.Set_Fighters (2);
+            for Team in Team_Id range 1 .. 2 loop
+               Teams.Set_Team (Team, Flock.Scenarios.Fighter_Behaviours);
+            end loop;
+            Flock.Simulation.Step (World, Teams, 0.1);
+            Check ("modular: an unarmed ship tries to flee, " & Flight'Image,
+                   World.Boid (1).Retreating
+                   and then World.Boid (1).Velocity
+                            = (if Flight in Flock.Boids.Classic then Zero
+                               else (3.0, 0.0, 0.0)));
+            for Step in 1 .. 100 loop
+               Flock.Simulation.Step (World, Teams, 0.1);
+            end loop;
+            Check ("modular: and is destroyed, " & Flight'Image,
+                   World.Boid_Count = 1
+                   and then World.Boid (1).Id = 2);
+         end;
+      end loop;
+   end Test_Modular_Ships;
+
    --------------------
    -- Test_Newtonian --
    --------------------
@@ -2405,7 +2619,8 @@ procedure Flock_Tests is
       Check ("pace: classic ships have a top speed",
              Close (Top_Speed (Crew (Elite.Thargoid, Classic)), 20.0));
       Check ("pace: Newtonian ones only go as fast as they can brake",
-             Close (Top_Speed (Cobra) ** 2 / (2.0 * 6.4), Braking_Distance));
+             Close (Top_Speed (Cobra) ** 2 / (2.0 * 6.4),
+                    Flock.Ships.Braking_Distance));
       Check ("pace: a quarter turn takes a Cobra two seconds",
              Close (Reaction_Time (Cobra), 2.07, 0.01));
       Check ("pace: and a Viper less",
@@ -3518,6 +3733,12 @@ begin
    end if;
    if Chosen ("pace") then
       Test_Pace;
+   end if;
+   if Chosen ("modular_ships") then
+      Test_Modular_Ships;
+   end if;
+   if Chosen ("modular_battle") then
+      Test_Modular_Battle;
    end if;
    if Chosen ("combat") then
       Test_Combat;

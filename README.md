@@ -18,6 +18,7 @@ All quantities are in SI units.
     bin/flock-driver --scenario=battle --ships=viper,thargoid --boids=20,5 --planet
     bin/flock-driver --scenario=battle --ships=viper,thargoid --boids=20,5 --planet --tactics=motherships
     bin/flock-driver --scenario=battle --ships=viper,fer-de-lance --missiles=early,save --ecm
+    bin/flock-driver --scenario=battle --ships=trader,light-fighter --boids=6,12
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=planet --flight=newtonian
     bin/flock-driver --scenario=orbit
@@ -197,8 +198,9 @@ itself, and never retreat. When their team has no Thargoids left they go dead:
 they drift, and nobody attacks them. `--no-thargons` keeps them aboard, and
 `--thargons-flock` makes them fly as a flock.
 
-`--ships` chooses the ship of each team: `cobra`, `fer-de-lance`, `viper` or
-`thargoid`. Each ship is flown in its own way, whatever team it is in.
+`--ships` chooses the ship of each team: `cobra`, `fer-de-lance`, `viper`,
+`thargoid`, or one of the [ships made from parts](#ships-made-from-parts):
+`light-fighter`, `scout` or `trader`. Each ship is flown in its own way, whatever team it is in.
 `--same-ships` puts all teams in the ship of team 1, for a fair comparison.
 `--boids=20,5` gives each team its own number of ships, and one number is divided
 evenly. There are as many teams as the longest of these lists, unless `--teams`
@@ -208,6 +210,32 @@ With `--planet`, a planet with gravity and an atmosphere takes the place of the
 rocks. The teams start on different sides of it and head for a point above one of
 its poles. It blocks sight and lasers. Ships fly with Newtonian flight, because
 classic flight ignores gravity.
+
+## Ships made from parts
+
+Next to the ships from Elite there are three of our own, inspired by Traveller. They are
+built from parts: a hull, armour, drives, thrusters, a power plant, fuel tanks, weapons,
+missile racks, sensors and cargo. What a ship can do follows from the mass of its parts
+and where they are:
+
+| Ship | Mass | Acceleration | Pitch | Yaw | Hull | Armour stops | Weapons | Missiles | Sees |
+|---|---|---|---|---|---|---|---|---|---|
+| Light fighter | 10 t | 8.0 m/s^2 | 1.8 rad/s | 1.6 rad/s | 130 | 10% | fixed laser, 10 every 0.2 s | none | 200 m |
+| Scout | 100 t | 4.5 m/s^2 | 0.9 rad/s | 0.8 rad/s | 260 | 15% | 2 turrets, each 10 every 0.5 s | 3 | 250 m |
+| Trader | 200 t | 2.5 m/s^2 | 0.7 rad/s | 0.7 rad/s | 420 | 5% | 2 turrets, each 10 every 0.5 s | none | 220 m |
+
+They all roll at 4 rad/s, and all their lasers reach 150 m. Mass includes full fuel tanks.
+Drives burn fuel, which makes a ship lighter and quicker. Flat out, a light fighter has
+enough for about 10 minutes, a scout for 11 and a trader for 33. Without fuel a ship can
+still turn and fire, but not accelerate.
+
+Hits wear down the hull, which does not recover, and these ships have no ECM. They fly
+with Newtonian flight unless `--flight` says otherwise. Against ships from Elite, use
+`--flight=newtonian` for a fair fight, because those still fly classic by default. With classic flight they do not
+use fuel, and their top speed is the one from which they could brake within 15 m.
+
+To add a design, list its parts in `Flock.Builds.Modular`. For ships that work in
+another way altogether, implement `Flock.Builds.Build_Interface`.
 
 ## Senses
 
@@ -233,6 +261,7 @@ One JSON document, with one frame per line:
 
     {"format": "flock-2", "units": "SI", "time_step": ...,
      "teams": [{"team", "ship"}],
+     "designs": [{"ship", "parts": [{"kind", "position", "extent"}]}],
      "obstacles": [{"id", "radius", "mu",
                     "atmosphere": {"surface_density", "scale_height",
                                    "height"} or null}],
@@ -246,7 +275,8 @@ One JSON document, with one frame per line:
         "boids": [{"id", "team", "position", "velocity",
                    "radius", "engine", "forward", "up", "alarm",
                    "ship", "inert",
-                   "energy", "target", "shot": {"end", "hit"}}]}
+                   "energy", "target", "shot": {"end", "hit"},
+                   "more_shots": [{"end", "hit"}]}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
@@ -263,9 +293,14 @@ Only a battle has `teams`, with the ship of each team, `destroyed`, with the ids
 of the ships destroyed so far, and these fields of a boid: `energy`, as a share
 of its maximum, `target`, the id of the ship that it attacks, and `shot`, if it
 has fired since the previous frame. `end` is where that shot ended, and `hit` the
-id of the ship that it hit, if any. A thargon also has `ship`, because it differs
+id of the ship that it hit, if any. A ship that has fired several weapons has the
+others in `more_shots`. A thargon also has `ship`, because it differs
 from that of its team, and `inert`, which is true once it has gone dead. Thargons
 appear in `boids` when they are launched, with new ids.
+
+`designs` has the ships made from parts, if there are any. Each part is a box:
+`position` is its centre and `extent` how far it goes from there each way, in metres,
+both as `[forward, up, right]`.
 
 `missiles` has those in flight, and `blasts` what happened since the previous
 frame: an `explosion` next to a ship, a `puff` for a missile that was destroyed or
@@ -292,7 +327,8 @@ them. Each ship's edges are lit in its team's colour, which
 turns to red when it is alarmed. In a battle, laser beams have the colour of the
 team that fires, and the panel shows the energy of each ship. Thargons go dark
 when they go dead. The ships are from [Oolite](https://oolite.space),
-used under the GPL. See [the credits](viewer/src/assets/oolite/README.md).
+used under the GPL. See [the credits](viewer/src/assets/oolite/README.md). Ships made
+from parts are drawn from the parts in the file.
 Engines glow when a ship gains speed or, with Newtonian flight, when they fire. For boids that do not fly a ship, they glow
 with thrust, which the viewer works out from the change in velocity that gravity
 does not explain.

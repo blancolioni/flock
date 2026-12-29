@@ -1,5 +1,7 @@
 with Ada.Numerics.Generic_Elementary_Functions;
 
+with Flock.Ships;
+
 package body Flock.Behaviours.Evading is
 
    package Real_Functions is
@@ -32,7 +34,7 @@ package body Flock.Behaviours.Evading is
         or else Line = Zero
         or else (not Boid.Retreating
                  and then Boid.Target = Boid.Hit_By
-                 and then (Boid.Ship.Laser.Turret
+                 and then (not Flock.Ships.Must_Aim (Boid.Ship)
                            or else Dot (Line, Boid.Attitude.Forward)
                                    > Facing))
       then

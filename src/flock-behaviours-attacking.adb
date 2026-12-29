@@ -1,4 +1,5 @@
 with Flock.Behaviours.Goals;
+with Flock.Ships;
 
 package body Flock.Behaviours.Attacking is
 
@@ -47,11 +48,12 @@ package body Flock.Behaviours.Attacking is
          Share    : constant Real :=
                       (if Gap >= Behaviour.Stand_Off then 1.0
                        else Real'Max (0.0, Gap) / Behaviour.Stand_Off);
-         In_Reach : constant Boolean := Gap <= Boid.Ship.Laser.Reach;
+         In_Reach : constant Boolean := Gap <= Flock.Ships.Reach (Boid.Ship);
          Lead     : constant Vector_3 :=
                       (if In_Reach then Zero
                        else Target.Velocity
-                         * Real'Min (Gap / Speed, Longest_Lead));
+                         * Real'Min (Gap / Real'Max (Speed, 0.1),
+                                     Longest_Lead));
          --  Out of reach, take the shortest way
          Towards  : constant Vector_3 := Normalise (Offset + Lead);
       begin
@@ -61,7 +63,7 @@ package body Flock.Behaviours.Attacking is
               * (Boid.Mass
                  / (if In_Reach then Behaviour.Steady_Time
                     else Behaviour.Response_Time));
-         elsif not Boid.Ship.Laser.Turret
+         elsif Flock.Ships.Must_Aim (Boid.Ship)
            and then Gap < Behaviour.Break_Off
            and then Dot (Towards, Boid.Attitude.Forward) < Passed
          then

@@ -19,7 +19,8 @@ package Flock.Ships is
 
    type Ship_Kind is
      (Kind_Cobra, Kind_Fer_De_Lance, Kind_Viper, Kind_Thargoid,
-      Kind_Thargon);
+      Kind_Thargon,
+      Kind_Light_Fighter, Kind_Scout, Kind_Trader);
 
    type Laser_Type is
       record
@@ -32,29 +33,39 @@ package Flock.Ships is
          --  Whether it fires in any direction, and not only forwards
       end record;
 
+   Max_Weapons : constant := 4;
+
+   type Weapon_Index is range 1 .. Max_Weapons;
+
+   type Weapon_Array is array (Weapon_Index range <>) of Laser_Type;
+
    type Performance_Type is
       record
          Kind               : Ship_Kind := Kind_Cobra;
          Radius             : Positive_Real := 1.0;
          --  Of the sphere that just holds the whole ship
          Min_Speed          : Non_Negative_Real := 0.0;
-         Max_Speed          : Positive_Real := 1.0;
-         Acceleration       : Positive_Real := 1.0;
-         Max_Roll_Rate      : Positive_Real := 1.0;
-         Max_Pitch_Rate     : Positive_Real := 1.0;
-         Roll_Acceleration  : Positive_Real := 1.0;
-         Pitch_Acceleration : Positive_Real := 1.0;
-         Max_Yaw_Rate       : Positive_Real := 1.0;
-         Yaw_Acceleration   : Positive_Real := 1.0;
+         Max_Speed          : Non_Negative_Real := 0.0;
+         Acceleration       : Non_Negative_Real := 0.0;
+         Max_Roll_Rate      : Non_Negative_Real := 0.0;
+         Max_Pitch_Rate     : Non_Negative_Real := 0.0;
+         Roll_Acceleration  : Non_Negative_Real := 0.0;
+         Pitch_Acceleration : Non_Negative_Real := 0.0;
+         Max_Yaw_Rate       : Non_Negative_Real := 0.0;
+         Yaw_Acceleration   : Non_Negative_Real := 0.0;
          --  Only for Newtonian flight, which ignores the limits on speed
-         Laser              : Laser_Type;
+         Weapon_Count       : Weapon_Index'Base range 0 .. Max_Weapons := 0;
+         Weapons            : Weapon_Array (Weapon_Index);
+         --  Only the first Weapon_Count of these
+         Sight              : Non_Negative_Real := Real'Last;
+         --  How far away its sensors can find a target
          Carries_Drones     : Boolean := False;
          --  Whether it is built to launch thargons
       end record;
    --  What a ship can do as a whole, whatever it is made of (see
    --  Flock.Builds): its limits, in metres, radians and seconds. It can roll
    --  and pitch equally well both ways, and slow down as hard as it speeds
-   --  up.
+   --  up. Anything can be zero, for a ship where that does not work.
 
    subtype Condition_Type is Real range 0.0 .. 1.0;
    --  From a wreck to a ship as good as new
@@ -84,6 +95,21 @@ package Flock.Ships is
    function Is_Mothership (Ship : Performance_Type) return Boolean
    is (Ship.Carries_Drones);
 
+   function Reach (Ship : Performance_Type) return Non_Negative_Real;
+   --  Of the weapon that reaches furthest, or zero if there is none
+
+   function Must_Aim (Ship : Performance_Type) return Boolean
+   is (for some I in 1 .. Ship.Weapon_Count => not Ship.Weapons (I).Turret);
+   --  Whether the ship has to point at a target to use all of its weapons
+
+   Braking_Distance : constant := 15.0;
+
+   function Braking_Speed
+     (Acceleration : Non_Negative_Real)
+      return Non_Negative_Real;
+   --  The speed from which this acceleration can stop a ship within
+   --  Braking_Distance
+
    function Is_Drone (Ship : Performance_Type) return Boolean
    is (Ship.Kind = Kind_Thargon);
 
@@ -97,7 +123,10 @@ package Flock.Ships is
       Angle : Non_Negative_Real)
       return Non_Negative_Real;
    --  Seconds that a ship at rest takes to pitch or yaw through Angle and
-   --  stop there, whichever of the two is slower
+   --  stop there, whichever of the two is slower. This is at most
+   --  Longest_Turn, also if it cannot turn at all.
+
+   Longest_Turn : constant := 60.0;
 
    function Level
      (Direction : Flock.Vectors.Vector_3)
@@ -144,7 +173,7 @@ private
 
    function Rate_To_Turn
      (Angle        : Real;
-      Acceleration : Positive_Real;
+      Acceleration : Non_Negative_Real;
       Time_Step    : Positive_Real)
       return Real;
    --  The fastest rate from which a ship can still stop after turning

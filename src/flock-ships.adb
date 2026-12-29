@@ -21,6 +21,15 @@ package body Flock.Ships is
    --  The pilot stops aiming if the ship wants to go sideways with more than
    --  this acceleration, in m/s^2. A higher limit makes ships collide.
 
+   -------------------
+   -- Braking_Speed --
+   -------------------
+
+   function Braking_Speed
+     (Acceleration : Non_Negative_Real)
+      return Non_Negative_Real
+   is (Real_Functions.Sqrt (2.0 * Acceleration * Braking_Distance));
+
    ---------
    -- Fly --
    ---------
@@ -74,7 +83,7 @@ package body Flock.Ships is
 
    function Rate_To_Turn
      (Angle        : Real;
-      Acceleration : Positive_Real;
+      Acceleration : Non_Negative_Real;
       Time_Step    : Positive_Real)
       return Real
    is
@@ -88,6 +97,19 @@ package body Flock.Ships is
    begin
       return (if Angle < 0.0 then -Rate else Rate);
    end Rate_To_Turn;
+
+   -----------
+   -- Reach --
+   -----------
+
+   function Reach (Ship : Performance_Type) return Non_Negative_Real is
+   begin
+      return Furthest : Non_Negative_Real := 0.0 do
+         for Weapon of Ship.Weapons (1 .. Ship.Weapon_Count) loop
+            Furthest := Real'Max (@, Weapon.Reach);
+         end loop;
+      end return;
+   end Reach;
 
    -----------
    -- Steer --
@@ -185,9 +207,12 @@ package body Flock.Ships is
    begin
       --  Getting up to the full rate and stopping again takes this angle
       return
-        (if Angle < Rate ** 2 / Acceleration
-         then 2.0 * Real_Functions.Sqrt (Angle / Acceleration)
-         else Angle / Rate + Rate / Acceleration);
+        (if Rate = 0.0 or else Acceleration = 0.0 then Longest_Turn
+         else Real'Min
+           (Longest_Turn,
+            (if Angle < Rate ** 2 / Acceleration
+             then 2.0 * Real_Functions.Sqrt (Angle / Acceleration)
+             else Angle / Rate + Rate / Acceleration)));
    end Time_To_Turn;
 
    ----------

@@ -45,7 +45,7 @@ package body Flock.Behaviours.Hunting is
             Nearest := Distance;
             Aim := Offset
               + Neighbour.Velocity
-                * Real'Min (Distance / Pace, Longest_Lead);
+                * Real'Min (Distance / Real'Max (Pace, 0.1), Longest_Lead);
          end if;
       end Look;
 

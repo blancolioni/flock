@@ -49,6 +49,7 @@ that measure whether the flock does what it should.
 - Milestone 10, missiles (`--missiles`, `--no-missiles`, `--ecm`)
 - Milestone 11, builds (no options: nothing looks different yet)
 - Milestone 12, behaviours that know their ship (no options)
+- Milestone 13, ships made from parts (`--ships=light-fighter,scout,trader`)
 
 ## Milestones
 
@@ -236,20 +237,35 @@ keep a Cobra as it was. What we found, from 24 battles of each kind:
 
 Numbers in earlier milestones are from before this change.
 
-### 13. Limited fuel
+### 13. Ships made from parts (done)
 
-Thrust uses up fuel, so boids have to coast, use gravity, or slow down in an
-atmosphere. With Newtonian flight, the main engine and the thrusters can use
-fuel at their own rates. Fuel is part of the build, and a ship gets lighter as it
-burns.
+A second kind of build, inspired by Traveller: a hull with drives, thrusters, a power
+plant, fuel, weapons, sensors and armour. Each part has a mass and a place, and the
+performance of the ship follows from them. A heavy ship accelerates slowly, one with its
+mass far from its centre turns slowly, and one with too little power does everything
+slowly. Drives burn fuel, so a ship gets lighter and quicker as it flies. There are three
+designs: a light fighter, a scout and a trader. The viewer draws them from their parts.
 
-### 14. Ships made from parts
+A ship can now have up to four weapons, or none, or a drive that does not work.
+Behaviours still see only the performance. Hits only wear down the hull for now. Limited
+fuel used to be a milestone of its own, but how much a ship carries is up to the scenario.
+What we found, from 16 battles of each kind with Newtonian flight:
 
-A second kind of build, inspired by Traveller: a hull with drives, a power plant,
-fuel, turrets, sensors and armour. Its performance follows from its parts and its
-mass. A ship can then have several weapons, or a drive that does not work at all.
+- The behaviours fly the new ships without knowing about parts. The only new rule is
+  that a ship with nothing to fight with flees.
+- Light fighters need numbers. 15 of them lose every battle against 15 Vipers, but 20 win
+  14 times. They do not stand a chance against Thargoids: 20 lost every battle against 5
+  around a planet.
+- Turrets make up for a slow ship. 10 traders beat 10 Vipers every time, though they
+  accelerate less than half as fast.
+- One or two ships can decide a battle between unequal teams. 8 scouts beat 15 light
+  fighters 4 times, and 10 scouts 13 times.
+- Fuel does not matter in a battle. A light fighter can fire its engine for ten minutes,
+  and most battles are decided within one.
+- Some battles are never decided, because a hull does not recover, and a ship that is
+  badly damaged flees for good.
 
-### 15. Damage to parts
+### 14. Damage to parts
 
 Each part has a place in the ship. A shot damages the parts that it meets on its way
 through the hull, so it matters from which side it comes, and a blast damages those that
@@ -257,5 +273,7 @@ face it. The viewer shows what is broken.
 
 ## Also worth doing
 
+- Boids that save fuel, when a scenario gives them little: coast more, use gravity, slow
+  down in an atmosphere, and turn back in time.
 - A faster neighbour search. Every boid looks at every other boid, which
   limits runs to a few hundred boids.

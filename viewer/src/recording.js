@@ -75,7 +75,8 @@ export function parseRecording(text) {
     // The laser shots since the previous frame. `by` and `hit` are ids, and
     // `hit` is undefined for a miss.
     shots: frames.map((frame) =>
-      frame.boids.filter((b) => b.shot).map((b) => ({ by: b.id, ...b.shot })),
+      frame.boids.filter((b) => b.shot).flatMap((b) =>
+        [b.shot, ...(b.more_shots ?? [])].map((shot) => ({ by: b.id, ...shot }))),
     ),
     missiles: missiles.map((track) => ({
       ...track,
@@ -87,6 +88,8 @@ export function parseRecording(text) {
     blasts: frames.flatMap((frame) => frame.blasts ?? []),
     // Which ship each team flies, if the file says so
     ships: new Map((data.teams ?? []).map((t) => [t.team, t.ship])),
+    // The parts of each kind of ship that is made from them
+    designs: new Map((data.designs ?? []).map((d) => [d.ship, d.parts])),
   };
   recording.teams = [...new Set(recording.boids.map((b) => b.team))].sort(
     (a, b) => a - b,

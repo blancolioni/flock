@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildModularShip } from './modular.js';
 import { parseOoliteModel } from './oolite.js';
 import cobraModel from './assets/oolite/oolite_cobra3.dat?raw';
 import cobraHull from './assets/oolite/oolite_cobra3_diffuse.png';
@@ -88,12 +89,17 @@ const THARGON = {
 const shipOf = (team, id) =>
   [...SHIPS, THARGON, MISSILE].find((ship) => ship.id === id) ?? SHIPS[(team - 1) % SHIPS.length];
 
-export const shipName = (team, id) => shipOf(team, id).name;
+// Ships made from parts. The file says what those are.
+const MODULAR_NAMES = { light_fighter: 'Light fighter', scout: 'Scout', trader: 'Trader' };
+
+export const shipName = (team, id) => MODULAR_NAMES[id] ?? shipOf(team, id).name;
 
 // The ship that a team flies, facing +z, with a longest side of one unit.
 // `highlight` is the team's colour: change it to repaint the whole team.
-// `reach` is the distance from its centre to its furthest point.
-export function createShip(team, id) {
+// `reach` is the distance from its centre to its furthest point. `designs` has
+// the parts of each ship that is made from them.
+export function createShip(team, id, designs) {
+  if (designs.has(id)) return createModularShip(designs.get(id));
   const ship = shipOf(team, id);
   const model = parseOoliteModel(ship.model);
   const geometry = new THREE.BufferGeometry();
@@ -125,16 +131,41 @@ export function createShip(team, id) {
   };
 }
 
+function createModularShip(parts) {
+  const { geometry, reach, exhausts } = buildModularShip(parts);
+  geometry.computeBoundingBox();
+  const size = geometry.boundingBox.getSize(new THREE.Vector3());
+  const scale = 1 / Math.max(size.x, size.y, size.z);
+  geometry.scale(scale, scale, scale);
+  const count = geometry.getAttribute('position').count;
+  geometry.addGroup(0, count, 0);
+  const highlight = new THREE.Color();
+  return {
+    geometry,
+    reach: reach * scale,
+    highlight,
+    materials: [paint({}, highlight)],
+    nozzles: exhausts.map(({ position, radius }) => ({
+      position: position.map((value) => value * scale),
+      radius: radius.map((value) => value * scale),
+    })),
+  };
+}
+
 // Oolite's own paint and lights, with the edges of the ship lit in the team's
 // colour. Ships too far away to see any detail get more of that colour. The
 // colour turns to red when a ship is alarmed, which needs the attribute `alarm`:
-// from 0 to 1, or -1 to turn off all lights of a dead ship.
+// from 0 to 1, or -1 to turn off all lights of a dead ship. Without a texture,
+// the paint is in the geometry's colours.
 function paint({ texture, lights = [0, 0, 0] }, highlight) {
-  const map = new THREE.TextureLoader().load(texture);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.flipY = false; // Oolite measures v from the top
-  map.anisotropy = 8;
-  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.6 });
+  let map = null;
+  if (texture) {
+    map = new THREE.TextureLoader().load(texture);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.flipY = false; // Oolite measures v from the top
+    map.anisotropy = 8;
+  }
+  const material = new THREE.MeshStandardMaterial({ map, vertexColors: !map, roughness: 0.6 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.highlight = { value: highlight };
     shader.uniforms.lights = { value: new THREE.Color(...lights) };
@@ -161,7 +192,7 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
         '#include <map_fragment>',
         `#include <map_fragment>
         float lit = diffuseColor.a;
-        diffuseColor.rgb *= 2.0; // made for brighter light than ours`,
+        ${map ? 'diffuseColor.rgb *= 2.0; // made for brighter light than ours' : ''}`,
       )
       .replace(
         '#include <emissivemap_fragment>',

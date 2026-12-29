@@ -775,7 +775,14 @@ package body Flock.Scenarios is
              Speed => 10.0, others => <>),
           when Flock.Ships.Kind_Thargoid | Flock.Ships.Kind_Thargon =>
             (Real_Size => True, Gap => 6.0, Alignment => 0.5,
-             Cohesion => 2.0, Speed => 12.0, others => <>));
+             Cohesion => 2.0, Speed => 12.0, others => <>),
+          when Flock.Ships.Kind_Light_Fighter =>
+            (Real_Size => True, Gap => 6.0, Alignment => 2.0,
+             Speed => 10.0, others => <>),
+          when Flock.Ships.Kind_Scout         =>
+            (Real_Size => True, Gap => 12.0, others => <>),
+          when Flock.Ships.Kind_Trader        =>
+            (Real_Size => True, Gap => 12.0, Speed => 6.0, others => <>));
 
    ---------------------
    -- Tour_Behaviours --

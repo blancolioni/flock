@@ -71,6 +71,8 @@ package Flock.Scenarios is
    --  - Vipers fly fast in close formation.
    --  - Thargoids are the fastest, in a crowded swarm.
    --  - Thargons fly like Thargoids.
+   --  - Light fighters fly like Vipers, and scouts and traders like Cobras.
+   --    Traders are slower.
 
    function Team_Character (Team : Team_Id) return Character_Type
    is (Ship_Character (Flock.Builds.Elite.Team_Ship (Team).Performance.Kind));

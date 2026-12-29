@@ -197,6 +197,19 @@ test('reads the shots, energy and ships of a battle', () => {
   assert.deepEqual(r.destroyed, [[], []]);
 });
 
+test('reads several shots of one ship, and what ships are made of', () => {
+  const parts = [{ kind: 'hull', position: [0, 0, 0], extent: [1, 1, 1] }];
+  const r = parseRecording(JSON.stringify({
+    ...JSON.parse(file([{ boids: [
+      { ...boid(1, [0, 0, 0], [0, 0, 0]), shot: { end: [8, 0, 0] },
+        more_shots: [{ end: [0, 8, 0], hit: 2 }] },
+    ] }])),
+    designs: [{ ship: 'scout', parts }],
+  }));
+  assert.deepEqual(r.shots, [[{ by: 1, end: [8, 0, 0] }, { by: 1, end: [0, 8, 0], hit: 2 }]]);
+  assert.deepEqual(r.designs.get('scout'), parts);
+});
+
 test('finds where and when ships explode, but not those lost otherwise', () => {
   const r = parseRecording(file([
     { destroyed: [], boids: [boid(1, [0, 0, 0], [1, 0, 0]), boid(2, [0, 0, 0], [0, 0, 0])] },
