@@ -17,6 +17,10 @@ package body Flock.Ships is
    --  m/s^2, and rolls less eagerly up to twice this. Otherwise ships in a
    --  settled flock would never stop rolling.
 
+   Off_Aim_Limit : constant := 1.0;
+   --  The pilot stops aiming if the ship wants to go sideways with more than
+   --  this acceleration, in m/s^2. A higher limit makes ships collide.
+
    ---------
    -- Fly --
    ---------
@@ -94,7 +98,8 @@ package body Flock.Ships is
       Attitude     : Attitude_Type;
       Speed        : Non_Negative_Real;
       Acceleration : Flock.Vectors.Vector_3;
-      Time_Step    : Positive_Real)
+      Time_Step    : Positive_Real;
+      Aim          : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
       return Controls_Type
    is
       Pi : constant := Ada.Numerics.Pi;
@@ -102,8 +107,15 @@ package body Flock.Ships is
       Response : constant Positive_Real :=
                    Real'Max (Response_Time, Time_Step);
 
+      Aiming : constant Boolean :=
+                 Aim /= Zero
+                   and then Norm (Acceleration - Aim * Dot (Acceleration, Aim))
+                            < Off_Aim_Limit;
+      --  The ship can change its speed whichever way it points
+
       Target : constant Vector_3 :=
-                 Attitude.Forward * Speed + Acceleration * Response;
+                 (if Aiming then Aim * Real'Max (Speed, 1.0)
+                  else Attitude.Forward * Speed + Acceleration * Response);
 
       --  Target as the pilot sees it
       Ahead  : constant Real := Dot (Target, Attitude.Forward);
@@ -140,13 +152,20 @@ package body Flock.Ships is
 
       return
         (Speed      =>
-           Real'Max (0.0, Speed + (Ahead - Speed) * Time_Step / Response),
+           Real'Max
+             (0.0,
+              Speed
+              + (if Aiming
+                 then Dot (Acceleration, Attitude.Forward) * Time_Step
+                 else (Ahead - Speed) * Time_Step / Response)),
          Roll_Rate  =>
            Rate_To_Turn (Roll, Ship.Roll_Acceleration, Time_Step),
          Pitch_Rate =>
-           Limit (Pitch / Response,
-                  abs Rate_To_Turn
-                        (Pitch, Ship.Pitch_Acceleration, Time_Step)));
+           (if Aiming
+            then Rate_To_Turn (Pitch, Ship.Pitch_Acceleration, Time_Step)
+            else Limit (Pitch / Response,
+                        abs Rate_To_Turn
+                              (Pitch, Ship.Pitch_Acceleration, Time_Step))));
    end Steer;
 
    ----------

@@ -19,6 +19,7 @@ const COOL = [0.7325, 0.9686, 0.9926];
 // where they are. An exhaust is a position (x, y, z) and a size (x, y).
 const SHIPS = [
   {
+    id: 'cobra',
     name: 'Cobra Mark III',
     model: cobraModel,
     materials: {
@@ -31,6 +32,7 @@ const SHIPS = [
     ],
   },
   {
+    id: 'fer_de_lance',
     name: 'Fer-de-Lance',
     model: ferDeLanceModel,
     materials: {
@@ -40,6 +42,7 @@ const SHIPS = [
     exhausts: [[0, 1.5, -40.8519, 3.2, 3.5]],
   },
   {
+    id: 'viper',
     name: 'Viper',
     model: viperModel,
     materials: {
@@ -52,6 +55,7 @@ const SHIPS = [
     ],
   },
   {
+    id: 'thargoid',
     name: 'Thargoid',
     model: thargoidModel,
     materials: { Hull: { texture: thargoidHull, lights: [0.965, 0.656, 0.242] } },
@@ -59,16 +63,18 @@ const SHIPS = [
   },
 ];
 
-// Team 1 flies the first ship, and so on. After the last ship, start again.
-const shipOf = (team) => SHIPS[(team - 1) % SHIPS.length];
+// Unless the file names its ship, team 1 flies the first one, and so on. After
+// the last ship, start again.
+const shipOf = (team, id) =>
+  SHIPS.find((ship) => ship.id === id) ?? SHIPS[(team - 1) % SHIPS.length];
 
-export const shipName = (team) => shipOf(team).name;
+export const shipName = (team, id) => shipOf(team, id).name;
 
 // The ship that a team flies, facing +z, with a longest side of one unit.
 // `highlight` is the team's colour: change it to repaint the whole team.
 // `reach` is the distance from its centre to its furthest point.
-export function createShip(team) {
-  const ship = shipOf(team);
+export function createShip(team, id) {
+  const ship = shipOf(team, id);
   const model = parseOoliteModel(ship.model);
   const geometry = new THREE.BufferGeometry();
   const set = (name, values, size) =>

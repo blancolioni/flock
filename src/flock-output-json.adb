@@ -1,12 +1,16 @@
+with Ada.Containers.Ordered_Sets;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 
 with Flock.Boids;
 with Flock.Obstacles;
 with Flock.Routes;
+with Flock.Ships;
 with Flock.Vectors;
 
 package body Flock.Output.Json is
+
+   package Team_Sets is new Ada.Containers.Ordered_Sets (Team_Id);
 
    function Trim (Image : String) return String
    is (Ada.Strings.Fixed.Trim (Image, Ada.Strings.Both));
@@ -43,7 +47,26 @@ package body Flock.Output.Json is
              & ", ""forward"": " & Direction_To_Json (Boid.Attitude.Forward)
              & ", ""up"": " & Direction_To_Json (Boid.Attitude.Up));
 
-   function To_Json (Boid : Flock.Boids.Boid_Type) return String
+   function Fight_To_Json
+     (Boid  : Flock.Boids.Boid_Type;
+      Since : Real)
+      return String
+   is (", ""energy"": "
+       & Trim (Unit_Component (Boid.Energy / Boid.Ship.Max_Energy)'Image)
+       & (if Boid.Target = 0 then ""
+          else ", ""target"": " & Trim (Boid.Target'Image))
+       & (if Boid.Last_Shot < Since then ""
+          else ", ""shot"": {""end"": " & To_Json (Boid.Shot_End)
+          & (if Boid.Shot_Hit = 0 then ""
+             else ", ""hit"": " & Trim (Boid.Shot_Hit'Image))
+          & "}"));
+   --  Only includes a shot fired at or after the time Since
+
+   function To_Json
+     (Boid   : Flock.Boids.Boid_Type;
+      Fights : Boolean;
+      Since  : Real)
+      return String
    is ("{""id"": " & Trim (Boid.Id'Image)
        & ", ""team"": " & Trim (Boid.Team'Image)
        & ", ""position"": " & To_Json (Boid.Position)
@@ -51,6 +74,7 @@ package body Flock.Output.Json is
        & Attitude_To_Json (Boid)
        & (if Boid.Alarm < 0.01 then ""
           else ", ""alarm"": " & Trim (Unit_Component (Boid.Alarm)'Image))
+       & (if Fights then Fight_To_Json (Boid, Since) else "")
        & "}");
 
    function To_Json (Obstacle : Flock.Obstacles.Obstacle_Type) return String
@@ -84,6 +108,18 @@ package body Flock.Output.Json is
        & ", ""radius"": " & To_Json (Waypoint.Radius)
        & ", ""reached"": " & Trim (Reached'Image) & "}");
 
+   function Ship_Name (Kind : Flock.Ships.Ship_Kind) return String
+   is (case Kind is
+          when Flock.Ships.Kind_Cobra        => "cobra",
+          when Flock.Ships.Kind_Fer_De_Lance => "fer_de_lance",
+          when Flock.Ships.Kind_Viper        => "viper",
+          when Flock.Ships.Kind_Thargoid     => "thargoid");
+
+   function Ships_To_Json
+     (World : Flock.Worlds.World_Type'Class)
+      return String;
+   --  The ship of each team
+
    function To_Json (Ids : Flock.Worlds.Boid_Id_Vectors.Vector) return String;
 
    ------------
@@ -110,6 +146,31 @@ package body Flock.Output.Json is
       Ada.Text_IO.Put_Line (Writer.File, "]}");
       Ada.Text_IO.Close (Writer.File);
    end Finish_Run;
+
+   -------------------
+   -- Ships_To_Json --
+   -------------------
+
+   function Ships_To_Json
+     (World : Flock.Worlds.World_Type'Class)
+      return String
+   is
+      use Ada.Strings.Unbounded;
+      Result : Unbounded_String;
+      Seen   : Team_Sets.Set;
+   begin
+      for Boid of World.Boids loop
+         if not Seen.Contains (Boid.Team) then
+            Append (Result,
+                    (if Seen.Is_Empty then "" else ", ")
+                    & "{""team"": " & Trim (Boid.Team'Image)
+                    & ", ""ship"": """ & Ship_Name (Boid.Ship.Kind)
+                    & """}");
+            Seen.Insert (Boid.Team);
+         end if;
+      end loop;
+      return "[" & To_String (Result) & "]";
+   end Ships_To_Json;
 
    -------------
    -- To_Json --
@@ -144,7 +205,10 @@ package body Flock.Output.Json is
       Ada.Text_IO.Put
         (Writer.File,
          "{""format"": ""flock-2"", ""units"": ""SI"", ""time_step"": "
-         & To_Json (Time_Step) & ", ""obstacles"": [");
+         & To_Json (Time_Step)
+         & (if World.Has_Fighters
+            then ", ""teams"": " & Ships_To_Json (World) else "")
+         & ", ""obstacles"": [");
       for Obstacle of World.Obstacles loop
          Ada.Text_IO.Put
            (Writer.File, (if First then "" else ", ") & To_Json (Obstacle));
@@ -152,6 +216,7 @@ package body Flock.Output.Json is
       end loop;
       Ada.Text_IO.Put_Line (Writer.File, "], ""frames"": [");
       Writer.First_Frame := True;
+      Writer.Last_Time := World.Time;
    end Start_Run;
 
    -----------------
@@ -176,6 +241,8 @@ package body Flock.Output.Json is
          & ", ""lost"": " & Trim (World.Lost_Count'Image)
          & (if World.Has_Hunters
             then ", ""caught"": " & To_Json (World.Caught) else "")
+         & (if World.Has_Fighters
+            then ", ""destroyed"": " & To_Json (World.Destroyed) else "")
          & ", ""contacts"": " & Trim (World.Contact_Count'Image)
          & ", ""obstacles"": [");
       for Obstacle of World.Obstacles loop
@@ -202,10 +269,15 @@ package body Flock.Output.Json is
       First := True;
       for Boid of World.Boids loop
          Ada.Text_IO.Put
-           (Writer.File, (if First then "" else ", ") & To_Json (Boid));
+           (Writer.File,
+            (if First then "" else ", ")
+            & To_Json (Boid,
+                       Fights => World.Is_Fighter (Boid.Team),
+                       Since  => Writer.Last_Time));
          First := False;
       end loop;
       Ada.Text_IO.Put (Writer.File, "]}");
+      Writer.Last_Time := World.Time;
    end Write_Frame;
 
 end Flock.Output.Json;

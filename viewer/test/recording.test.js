@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { frameAt, parseRecording, sampleTrack } from '../src/recording.js';
+import {
+  findExplosions, frameAt, nearestFrame, parseRecording, sampleTrack,
+} from '../src/recording.js';
 
 const boid = (id, position, velocity, team = 1) => ({ id, team, position, velocity });
 const file = (frames, obstacles = []) =>
@@ -171,4 +173,45 @@ test('rejects files it cannot show', () => {
   assert.throws(() => parseRecording('{"format": "flock-1"}'), /flock-1/);
   assert.throws(() => parseRecording('null'), /no format/);
   assert.throws(() => parseRecording(file([])), /no frames/);
+});
+
+test('reads the shots, energy and ships of a battle', () => {
+  const r = parseRecording(JSON.stringify({
+    ...JSON.parse(file([
+      { destroyed: [], boids: [
+        { ...boid(1, [0, 0, 0], [0, 0, 0]), energy: 1 },
+        { ...boid(2, [9, 0, 0], [0, 0, 0], 2), energy: 1 },
+      ] },
+      { destroyed: [], boids: [
+        { ...boid(1, [0, 0, 0], [0, 0, 0]), energy: 1, shot: { end: [8, 0, 0], hit: 2 } },
+        { ...boid(2, [9, 0, 0], [0, 0, 0], 2), energy: 0.5, shot: { end: [0, 5, 0] } },
+      ] },
+    ])),
+    teams: [{ team: 1, ship: 'viper' }, { team: 2, ship: 'viper' }],
+  }));
+  assert.deepEqual(r.shots, [[], [
+    { by: 1, end: [8, 0, 0], hit: 2 }, { by: 2, end: [0, 5, 0] },
+  ]]);
+  assert.deepEqual([...r.boids[1].energies], [1, 0.5]);
+  assert.equal(r.ships.get(2), 'viper');
+  assert.deepEqual(r.destroyed, [[], []]);
+});
+
+test('finds where and when ships explode, but not those lost otherwise', () => {
+  const r = parseRecording(file([
+    { destroyed: [], boids: [boid(1, [0, 0, 0], [1, 0, 0]), boid(2, [0, 0, 0], [0, 0, 0])] },
+    { destroyed: [1], lost: 1, boids: [] },
+  ]));
+  assert.deepEqual(findExplosions(r), [{ time: 2, size: 1, position: [2, 0, 0] }]);
+});
+
+test('has no battle in other files', () => {
+  const r = parseRecording(file([{ boids: [boid(1, [0, 0, 0], [0, 0, 0])] }]));
+  assert.deepEqual([r.destroyed, r.shots, r.ships.size], [[null], [[]], 0]);
+  assert.deepEqual(findExplosions(r), []);
+});
+
+test('finds the nearest frame', () => {
+  const times = [0, 2, 4];
+  assert.deepEqual([-1, 0.9, 1.1, 3.5, 9].map((t) => nearestFrame(times, t)), [0, 0, 1, 2, 2]);
 });

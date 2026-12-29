@@ -33,10 +33,12 @@ procedure Flock.Driver is
    Neighbours  : aliased GNAT.Strings.String_Access;
    Flight      : aliased GNAT.Strings.String_Access;
    Hunters     : aliased GNAT.Strings.String_Access;
+   Tactics     : aliased GNAT.Strings.String_Access;
    No_Alarm    : aliased Boolean := False;
    No_Avoid    : aliased Boolean := False;
    No_Priority : aliased Boolean := False;
    Teams_Alike : aliased Boolean := False;
+   Same_Ships  : aliased Boolean := False;
 
    procedure Load_Options;
 
@@ -78,21 +80,27 @@ procedure Flock.Driver is
      (Default : Flock.Boids.Senses_Type)
       return Flock.Boids.Senses_Type;
 
-   function Chosen_Flight return Flock.Boids.Flight_Model;
+   function Item
+     (List  : String;
+      Index : Positive)
+      return String;
+   --  One item from a list with commas, or the last if there are fewer
+
+   function Chosen_Flight (Team : Team_Id) return Flock.Boids.Flight_Model;
    --  Classic, unless there is gravity, which it ignores
 
-   function Chosen_Reaction_Time return Non_Negative_Real
-   is (if Chosen_Flight = Flock.Boids.Newtonian
+   function Chosen_Reaction_Time (Team : Team_Id) return Non_Negative_Real
+   is (if Chosen_Flight (Team) = Flock.Boids.Newtonian
        then Flock.Scenarios.Time_To_Turn else 0.0);
 
    function Chosen_Character
      (Team : Team_Id)
       return Flock.Scenarios.Character_Type
-   is (if Chosen_Flight = Flock.Boids.Free
+   is (if Chosen_Flight (Team) = Flock.Boids.Free
        then Flock.Scenarios.Plain
        else (Flock.Scenarios.Team_Character
-               (if Teams_Alike then 1 else Team)
-             with delta Reaction_Time => Chosen_Reaction_Time));
+               (if Teams_Alike or else Same_Ships then 1 else Team)
+             with delta Reaction_Time => Chosen_Reaction_Time (Team)));
 
    function Flock_Behaviours
      (Team : Team_Id)
@@ -123,8 +131,20 @@ procedure Flock.Driver is
      (Team : Team_Id)
       return Flock.Behaviours.Behaviour_List
    is (if Team = Flock.Scenarios.Hunter_Team
-       then Flock.Scenarios.Hunter_Behaviours (Chosen_Reaction_Time)
+       then Flock.Scenarios.Hunter_Behaviours
+              (Chosen_Reaction_Time (Team))
        else Flock.Scenarios.Prey_Behaviours (Chosen_Character (Team)));
+
+   type Tactics_Type is (Alone, Flock_Together, Focus, Spread);
+
+   function Chosen_Tactics (Team : Team_Id) return Tactics_Type;
+
+   function Battle_Behaviours
+     (Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List
+   is (Flock.Scenarios.Fighter_Behaviours
+         (Character => Chosen_Character (Team),
+          Flocking  => Chosen_Tactics (Team) /= Alone));
 
    function No_Behaviours
      (Unused_Team : Team_Id)
@@ -164,17 +184,18 @@ procedure Flock.Driver is
    -- Chosen_Flight --
    -------------------
 
-   function Chosen_Flight return Flock.Boids.Flight_Model is
+   function Chosen_Flight (Team : Team_Id) return Flock.Boids.Flight_Model is
       Has_Gravity : constant Boolean := Scenario.all in "planet" | "orbit";
+      Choice      : constant String := Item (Flight.all, Positive (Team));
    begin
-      if Flight.all = "" then
+      if Choice = "" then
          return (if Has_Gravity then Flock.Boids.Free
                  else Flock.Boids.Classic);
-      elsif Flight.all = "free" then
+      elsif Choice = "free" then
          return Flock.Boids.Free;
-      elsif Flight.all = "newtonian" then
+      elsif Choice = "newtonian" then
          return Flock.Boids.Newtonian;
-      elsif Flight.all /= "classic" then
+      elsif Choice /= "classic" then
          raise Usage_Error with
            "--flight must be classic, newtonian or free";
       elsif Has_Gravity then
@@ -184,6 +205,51 @@ procedure Flock.Driver is
          return Flock.Boids.Classic;
       end if;
    end Chosen_Flight;
+
+   --------------------
+   -- Chosen_Tactics --
+   --------------------
+
+   function Chosen_Tactics (Team : Team_Id) return Tactics_Type is
+      Choice : constant String := Item (Tactics.all, Positive (Team));
+   begin
+      if Choice in "" | "flock" then
+         return Flock_Together;
+      elsif Choice = "focus" then
+         return Focus;
+      elsif Choice = "spread" then
+         return Spread;
+      elsif Choice = "alone" then
+         return Alone;
+      else
+         raise Usage_Error with
+           "--tactics must be flock, spread, focus or alone";
+      end if;
+   end Chosen_Tactics;
+
+   ----------
+   -- Item --
+   ----------
+
+   function Item
+     (List  : String;
+      Index : Positive)
+      return String
+   is
+      First : Positive := List'First;
+      Count : Positive := 1;
+   begin
+      for I in List'Range loop
+         if List (I) = ',' then
+            if Count = Index then
+               return List (First .. I - 1);
+            end if;
+            Count := @ + 1;
+            First := I + 1;
+         end if;
+      end loop;
+      return List (First .. List'Last);
+   end Item;
 
    ------------------
    -- Load_Options --
@@ -200,7 +266,8 @@ procedure Flock.Driver is
       Define_Switch
         (Config, Scenario'Access,
          Long_Switch => "--scenario=",
-         Help        => "flock (default), tour, rock, hunt, planet or orbit",
+         Help        =>
+           "flock (default), tour, rock, hunt, battle, planet or orbit",
          Argument    => "NAME");
       Define_Switch
         (Config, Output_Path'Access,
@@ -230,7 +297,8 @@ procedure Flock.Driver is
       Define_Switch
         (Config, Team_Count'Access,
          Long_Switch => "--teams=",
-         Help        => "Number of teams, not for orbit (default 1)",
+         Help        =>
+           "Number of teams, not for orbit (default 1, battle 2)",
          Argument    => "COUNT");
       Define_Switch
         (Config, Seed'Access,
@@ -262,6 +330,17 @@ procedure Flock.Driver is
          Help        =>
            "classic, newtonian or free (default depends on the scenario)",
          Argument    => "MODEL");
+      Define_Switch
+        (Config, Tactics'Access,
+         Long_Switch => "--tactics=",
+         Help        =>
+           "flock (default), spread, focus or alone, for battle. For this and"
+           & " --flight, A,B gives each team its own.",
+         Argument    => "TACTICS");
+      Define_Switch
+        (Config, Same_Ships'Access,
+         Long_Switch => "--same-ships",
+         Help        => "Put all teams in the ship of team 1");
       Define_Switch
         (Config, No_Priority'Access,
          Long_Switch => "--no-priorities",
@@ -315,6 +394,8 @@ procedure Flock.Driver is
          & World.Lost_Count'Image & " lost,"
          & (if World.Has_Hunters
             then World.Caught.Last_Index'Image & " caught," else "")
+         & (if World.Has_Fighters
+            then World.Destroyed.Last_Index'Image & " destroyed," else "")
          & World.Contact_Count'Image & " contacts");
    end Report;
 
@@ -330,7 +411,6 @@ procedure Flock.Driver is
       Default_Step_Count  : Natural;
       Default_Frame_Every : Positive)
    is
-      Flight : constant Flock.Boids.Flight_Model := Chosen_Flight;
       Path   : constant String :=
                  (if Output_Path.all = "" then "flock.json"
                   else Output_Path.all);
@@ -343,7 +423,7 @@ procedure Flock.Driver is
       Every  : constant Positive :=
                  To_Integer
                    ("--frame-every", Frame_Every.all,
-                    (if Flight in Flock.Boids.Ship_Flight
+                    (if Chosen_Flight (1) in Flock.Boids.Ship_Flight
                        and then Scenario.all /= "orbit"
                      then Ship_Frame_Every
                      else Default_Frame_Every), 1);
@@ -356,9 +436,7 @@ procedure Flock.Driver is
          end if;
       end loop;
       World.Set_Senses (Chosen_Senses (World.Boids.First_Element.Senses));
-      if Flight in Flock.Boids.Ship_Flight then
-         Flock.Scenarios.Set_All_Ships (World, Flight);
-      end if;
+      Flock.Scenarios.Set_All_Ships (World, Chosen_Flight'Access, Same_Ships);
       Writer.Create (Path);
       Report ("Start", World);
       Flock.Simulation.Run (World, Teams, Writer, Dt, Steps, Every);
@@ -470,6 +548,33 @@ begin
               Default_Step_Count  => 3_000,
               Default_Frame_Every => 10);
       end;
+   elsif Scenario.all = "battle" then
+      declare
+         Teams : constant Integer :=
+                   To_Integer ("--teams", Team_Count.all, 2, 2);
+         World : Flock.Worlds.World_Type :=
+                   Flock.Scenarios.Battle
+                     (Chosen_Boid_Count, Teams, Chosen_Seed);
+      begin
+         for Team in 1 .. Team_Id (Teams) loop
+            if Chosen_Flight (Team) = Flock.Boids.Free then
+               raise Usage_Error with
+                 "--flight=free has no ships, which a battle needs";
+            end if;
+            World.Set_Fighters
+              (Team,
+               (Share  => (case Chosen_Tactics (Team) is
+                              when Focus  => 0.5,
+                              when Spread => 1.3,
+                              when others => 1.0),
+                others => <>));
+         end loop;
+         Run (World,
+              Battle_Behaviours'Access,
+              Default_Time_Step   => 0.1,
+              Default_Step_Count  => 1_800,
+              Default_Frame_Every => 10);
+      end;
    elsif Scenario.all = "planet" then
       declare
          World : Flock.Worlds.World_Type :=
@@ -493,7 +598,7 @@ begin
       end;
    else
       raise Usage_Error with
-        "--scenario must be flock, tour, rock, hunt, planet or orbit";
+        "--scenario must be flock, tour, rock, hunt, battle, planet or orbit";
    end if;
 
 exception

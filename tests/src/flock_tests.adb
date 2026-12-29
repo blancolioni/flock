@@ -3,9 +3,11 @@ with Ada.Numerics;
 with Ada.Text_IO;
 
 with Flock.Behaviours.Alignment;
+with Flock.Behaviours.Attacking;
 with Flock.Behaviours.Avoidance;
 with Flock.Behaviours.Cohesion;
 with Flock.Behaviours.Cruising;
+with Flock.Behaviours.Evading;
 with Flock.Behaviours.Fleeing;
 with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
@@ -84,6 +86,11 @@ procedure Flock_Tests is
    procedure Test_Alarm;
    procedure Test_Hunt;
    procedure Test_Hunt_Without_Alarm;
+   procedure Test_Combat;
+   procedure Test_Fighter_Behaviours;
+   procedure Test_Battle;
+   procedure Test_Battle_Of_Models;
+   procedure Test_Battle_Of_Tactics;
    procedure Test_Teams_That_Differ;
    procedure Test_Ship_Sizes;
    procedure Test_Ship_Characters;
@@ -96,6 +103,23 @@ procedure Flock_Tests is
    function Caught_In_Hunts (Alarm : Boolean) return Natural;
    --  Total prey caught in Hunt_Runs runs, starting with 60. Checks that
    --  nothing else goes wrong.
+
+   type Fleet_Type is
+      record
+         Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic;
+         Share  : Positive_Real           := 1.0;
+      end record;
+
+   type Fleet_Pair is array (Team_Id range 1 .. 2) of Fleet_Type;
+
+   type Survivors is array (Team_Id range 1 .. 2) of Natural;
+
+   function Fight
+     (Fleets : Fleet_Pair;
+      Runs   : Positive)
+      return Survivors;
+   --  Ships left at the end of all runs, which start with 20 Cobras in each
+   --  team. Checks that nothing else goes wrong.
 
    function Character_For
      (Team   : Team_Id;
@@ -195,6 +219,74 @@ procedure Flock_Tests is
          Failures := @ + 1;
       end if;
    end Check;
+
+   -----------
+   -- Fight --
+   -----------
+
+   function Fight
+     (Fleets : Fleet_Pair;
+      Runs   : Positive)
+      return Survivors
+   is
+      function Flight (Team : Team_Id) return Flock.Boids.Flight_Model
+      is (Fleets (Team).Flight);
+
+      Teams  : Flock.Behaviours.Team_Behaviours;
+      Lost   : Natural := 0;
+      Own    : Natural := 0;
+      --  Shots that hit a teammate
+      Adds_Up : Boolean := True;
+   begin
+      for Team in Fleets'Range loop
+         Teams.Set_Team
+           (Team,
+            Flock.Scenarios.Fighter_Behaviours
+              ((Flock.Scenarios.Team_Character (1)
+                with delta Reaction_Time =>
+                  Character_For (1, Fleets (Team).Flight).Reaction_Time)));
+      end loop;
+
+      return Left : Survivors := [others => 0] do
+         for Seed in 1 .. Runs loop
+            declare
+               World : Flock.Worlds.World_Type :=
+                         Flock.Scenarios.Battle (40, 2, Seed);
+            begin
+               for Team in Fleets'Range loop
+                  World.Set_Fighters
+                    (Team, (Share => Fleets (Team).Share, others => <>));
+               end loop;
+               Flock.Scenarios.Set_All_Ships
+                 (World, Flight'Access, Same_Ships => True);
+               for Step in 1 .. 1_500 loop
+                  Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+                  for Boid of World.Boids loop
+                     --  Ids 1 .. 20 are in team 1
+                     if Boid.Shot_Hit > 0
+                       and then (Boid.Shot_Hit <= 20) = (Boid.Team = 1)
+                     then
+                        Own := @ + 1;
+                     end if;
+                  end loop;
+               end loop;
+               for Boid of World.Boids loop
+                  Left (Boid.Team) := @ + 1;
+               end loop;
+               Lost := @ + World.Lost_Count;
+               Adds_Up := @
+                 and then World.Boid_Count + World.Lost_Count
+                          + World.Destroyed.Last_Index = 40;
+            end;
+         end loop;
+         Ada.Text_IO.Put_Line
+           ("battle: " & Left (1)'Image & " to" & Left (2)'Image
+            & " left," & Lost'Image & " lost");
+         Check ("battle: nobody hits a teammate", Own = 0);
+         Check ("battle: hardly anyone hits a rock", Lost <= 1);
+         Check ("battle: every ship is accounted for", Adds_Up);
+      end return;
+   end Fight;
 
    -------------------
    -- Fly_Past_Rock --
@@ -666,6 +758,391 @@ procedure Flock_Tests is
                 World.Contact_Count = 1 and then World.Boid_Count = 2);
       end;
    end Test_Collisions;
+
+   -----------------
+   -- Test_Battle --
+   -----------------
+
+   procedure Test_Battle is
+      Left : constant Survivors := Fight ([others => <>], 4);
+   begin
+      Check ("battle: most ships are destroyed",
+             Left (1) + Left (2) in 1 .. 80);
+   end Test_Battle;
+
+   ---------------------------
+   -- Test_Battle_Of_Models --
+   ---------------------------
+
+   procedure Test_Battle_Of_Models is
+      Left : constant Survivors :=
+               Fight ([1 => (Flight => Flock.Boids.Newtonian, others => <>),
+                       2 => (others => <>)], 4);
+   begin
+      Check ("battle of models: Newtonian ships beat classic ones",
+             Left (1) > 4 * Left (2));
+   end Test_Battle_Of_Models;
+
+   ----------------------------
+   -- Test_Battle_Of_Tactics --
+   ----------------------------
+
+   procedure Test_Battle_Of_Tactics is
+      Spread : constant Fleet_Type :=
+                 (Flight => Flock.Boids.Newtonian, Share => 1.3);
+      Plain  : constant Fleet_Type :=
+                 (Flight => Flock.Boids.Newtonian, Share => 1.0);
+      Focus  : constant Fleet_Type :=
+                 (Flight => Flock.Boids.Newtonian, Share => 0.5);
+      One    : constant Survivors := Fight ([Spread, Plain], 4);
+      Two    : constant Survivors := Fight ([Plain, Focus], 4);
+   begin
+      Check ("battle of tactics: it helps to spread out over targets",
+             One (1) > One (2));
+      Check ("battle of tactics: it does not help to share them",
+             Two (1) > Two (2));
+   end Test_Battle_Of_Tactics;
+
+   -----------------
+   -- Test_Combat --
+   -----------------
+
+   procedure Test_Combat is
+      Dt    : constant := 0.1;
+      Cobra : constant Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+
+      function Ship
+        (Id       : Boid_Id;
+         Team     : Team_Id;
+         Position : Vector_3;
+         Facing   : Vector_3 := (1.0, 0.0, 0.0);
+         Kind     : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+         Flight   : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
+         return Flock.Boids.Boid_Type;
+      --  A ship at rest
+
+      procedure Pass_Time
+        (World : in out Flock.Worlds.World_Type;
+         Steps : Positive);
+      --  Let everyone fire without wanting to go anywhere
+
+      function New_World
+        (Share : Positive_Real := 1.0)
+         return Flock.Worlds.World_Type;
+      --  An empty world where teams 1 and 2 are fighters
+
+      function After
+        (First, Second : Flock.Boids.Boid_Type;
+         Steps         : Positive := 2)
+         return Flock.Worlds.World_Type;
+      --  Two ships after a number of steps. They choose their targets at the
+      --  end of the first, so they first fire during the second.
+
+      -----------
+      -- After --
+      -----------
+
+      function After
+        (First, Second : Flock.Boids.Boid_Type;
+         Steps         : Positive := 2)
+         return Flock.Worlds.World_Type
+      is
+      begin
+         return World : Flock.Worlds.World_Type := New_World do
+            World.Add_Boid (First);
+            World.Add_Boid (Second);
+            Pass_Time (World, Steps);
+         end return;
+      end After;
+
+      ---------------
+      -- New_World --
+      ---------------
+
+      function New_World
+        (Share : Positive_Real := 1.0)
+         return Flock.Worlds.World_Type
+      is
+      begin
+         return World : Flock.Worlds.World_Type := Empty_World do
+            World.Set_Fighters (1, (Share => Share, others => <>));
+            World.Set_Fighters (2);
+         end return;
+      end New_World;
+
+      ---------------
+      -- Pass_Time --
+      ---------------
+
+      procedure Pass_Time
+        (World : in out Flock.Worlds.World_Type;
+         Steps : Positive)
+      is
+      begin
+         for Step in 1 .. Steps loop
+            World.Step
+              (Vector_Array'(1 .. World.Boid_Count => Zero), Dt);
+         end loop;
+      end Pass_Time;
+
+      ----------
+      -- Ship --
+      ----------
+
+      function Ship
+        (Id       : Boid_Id;
+         Team     : Team_Id;
+         Position : Vector_3;
+         Facing   : Vector_3 := (1.0, 0.0, 0.0);
+         Kind     : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+         Flight   : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
+         return Flock.Boids.Boid_Type
+      is
+      begin
+         return Result : Flock.Boids.Boid_Type :=
+           (Id => Id, Team => Team, Position => Position, others => <>)
+         do
+            Flock.Boids.Board (Result, Kind, Flight);
+            Result.Attitude := Flock.Ships.Level (Facing);
+         end return;
+      end Ship;
+
+      Away   : constant Vector_3 := (-1.0, 0.0, 0.0);
+      Beside : constant Vector_3 := (0.0, 0.0, 1.0);
+      Hunter : constant Flock.Boids.Boid_Type := Ship (1, 1, Zero);
+      Victim : constant Flock.Boids.Boid_Type :=
+                 Ship (2, 2, (50.0, 0.0, 0.0), Beside);
+      Dying  : constant Flock.Boids.Boid_Type :=
+                 (Victim with delta Energy => 5.0);
+   begin
+      declare
+         World : constant Flock.Worlds.World_Type := After (Hunter, Victim);
+      begin
+         Check ("combat: a shot takes energy from the ship that it hits",
+                Close (World.Boid (2).Energy,
+                       Cobra.Max_Energy - 6.0 + Cobra.Recharge_Rate * Dt));
+         Check ("combat: the ship that fires loses none",
+                Close (World.Boid (1).Energy, Cobra.Max_Energy));
+         Check ("combat: a shot ends at the hull",
+                World.Boid (1).Shot_Hit = 2
+                and then Close (World.Boid (1).Shot_End,
+                                (50.0 - Cobra.Radius, 0.0, 0.0), 1.0E-6));
+         Check ("combat: a ship knows what hit it",
+                World.Boid (2).Hit_By = 1);
+      end;
+
+      Check ("combat: energy comes back",
+             Close
+               (After (Ship (1, 1, Zero, Away),
+                       (Victim with delta Energy => 200.0), Steps => 1)
+                .Boid (2).Energy,
+                200.0 + Cobra.Recharge_Rate * Dt));
+      Check ("combat: a laser only reaches so far",
+             After (Hunter, Ship (2, 2, (160.0, 0.0, 0.0), Beside))
+             .Boid (2).Energy = Cobra.Max_Energy);
+      Check ("combat: a laser only fires forwards",
+             After (Ship (1, 1, Zero, Beside), Victim).Boid (2).Energy
+             = Cobra.Max_Energy);
+      Check ("combat: a turret fires backwards",
+             After (Ship (1, 1, Zero, Away, Flock.Ships.Thargoid), Victim)
+             .Boid (2).Energy < Cobra.Max_Energy);
+      declare
+         World : constant Flock.Worlds.World_Type :=
+                   After (Ship (1, 1, Zero, Beside, Flock.Ships.Thargoid),
+                          Victim, Steps => 12);
+      begin
+         Check ("combat: a turret fires sideways, once a second",
+                World.Boid (2).Energy < Cobra.Max_Energy
+                and then World.Boid (2).Energy
+                         >= Cobra.Max_Energy - 2.0 * 12.5);
+      end;
+
+      declare
+         World : constant Flock.Worlds.World_Type := After (Hunter, Dying);
+      begin
+         Check ("combat: a ship without energy is destroyed",
+                World.Boid_Count = 1
+                and then World.Destroyed.Last_Index = 1
+                and then World.Destroyed.First_Element = 2);
+         Check ("combat: destroyed ships are not lost",
+                World.Lost_Count = 0);
+      end;
+
+      declare
+         World : constant Flock.Worlds.World_Type :=
+                   After ((Hunter with delta Energy => 5.0),
+                          (Ship (2, 2, (50.0, 0.0, 0.0), Away)
+                           with delta Energy => 5.0));
+      begin
+         Check ("combat: ships can destroy each other at the same time",
+                World.Boid_Count = 0);
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type := New_World;
+      begin
+         World.Add_Boid (Hunter);
+         World.Add_Boid (Victim);
+         World.Add_Boid (Ship (3, 1, (25.0, 3.0, 0.0), Beside));
+         Pass_Time (World, 2);
+         Check ("combat: a pilot holds fire if a teammate is in the way",
+                World.Boid (1).Target = 2
+                and then World.Boid (1).Last_Shot = Flock.Boids.Never);
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type := New_World;
+      begin
+         World.Add_Boid (Hunter);
+         World.Add_Boid (Victim);
+         World.Add_Obstacle
+           ((Id => 1, Position => (25.0, 0.0, 0.0), Radius => 5.0,
+             others => <>));
+         Pass_Time (World, 2);
+         Check ("combat: a rock stops a laser",
+                World.Boid (2).Energy = Cobra.Max_Energy
+                and then Close (World.Boid (1).Shot_End,
+                                (20.0, 0.0, 0.0), 1.0E-6));
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Set_Fighters (1);
+         World.Add_Boid (Hunter);
+         World.Add_Boid (Victim);
+         Pass_Time (World, 2);
+         Check ("combat: teams that do not fight are left alone",
+                World.Boid (1).Target = 0);
+      end;
+
+      for Flight in Flock.Boids.Ship_Flight loop
+         Check ("combat: ships turn to aim, " & Flight'Image,
+                After (Ship (1, 1, Zero, (1.0, 1.0, 1.0), Flight => Flight),
+                       Victim, Steps => 40)
+                .Boid (2).Energy < Cobra.Max_Energy);
+      end loop;
+
+      declare
+         Weak  : constant Flock.Boids.Boid_Type :=
+                   (Ship (1, 1, Zero, Away) with delta Energy => 63.0);
+         Far   : constant Flock.Boids.Boid_Type :=
+                   Ship (2, 2, (200.0, 0.0, 0.0));
+         --  In sight, but out of reach
+         World : Flock.Worlds.World_Type :=
+                   After (Weak, Far, Steps => 1);
+      begin
+         Check ("combat: a weak ship retreats",
+                World.Boid (1).Retreating
+                and then World.Boid (1).Alarm = 1.0
+                and then World.Boid (1).Threat = Far.Position);
+         Pass_Time (World, 200);
+         Check ("combat: it does not return as soon as it is stronger",
+                World.Boid (1).Energy > 0.5 * Cobra.Max_Energy
+                and then World.Boid (1).Retreating);
+         Pass_Time (World, 60);
+         Check ("combat: it does return when it is strong again",
+                not World.Boid (1).Retreating
+                and then World.Boid (1).Alarm = 0.0);
+      end;
+
+      for Share of Vector_Array'
+        [(0.5, 3.0, 0.0), (1.0, 2.0, 0.0), (1.3, 2.0, 0.0)]
+      loop
+         declare
+            World : Flock.Worlds.World_Type := New_World (Share.X);
+         begin
+            World.Add_Boid (Hunter);
+            World.Add_Boid (Ship (2, 2, (100.0, 0.0, 0.0), Beside));
+            World.Add_Boid (Ship (3, 2, (120.0, 40.0, 0.0), Beside));
+            World.Add_Boid
+              ((Ship (4, 1, (120.0, 60.0, 0.0), Beside)
+                with delta Target => 3));
+            Pass_Time (World, 1);
+            Check ("combat: share" & Integer (10.0 * Share.X)'Image
+                   & " tenths decides who attacks what",
+                   World.Boid (1).Target = Boid_Id'Base (Share.Y));
+         end;
+      end loop;
+   end Test_Combat;
+
+   -----------------------------
+   -- Test_Fighter_Behaviours --
+   -----------------------------
+
+   procedure Test_Fighter_Behaviours is
+      Attacking : constant Flock.Behaviours.Attacking.Attacking_Behaviour :=
+                    (Speed         => 10.0,
+                     Patrol_Speed  => 5.0,
+                     Stand_Off     => 50.0,
+                     Break_Off     => 40.0,
+                     Response_Time => 1.0,
+                     Steady_Time   => 2.0);
+      Evading   : constant Flock.Behaviours.Evading.Evading_Behaviour :=
+                    (Acceleration => 5.0, Duration => 1.0,
+                     Change_Time  => 2.0);
+
+      function Attack
+        (Boid     : Flock.Boids.Boid_Type;
+         Position : Vector_3;
+         Velocity : Vector_3 := Zero)
+         return Vector_3;
+      --  The force on Boid, whose target is at this Position
+
+      ------------
+      -- Attack --
+      ------------
+
+      function Attack
+        (Boid     : Flock.Boids.Boid_Type;
+         Position : Vector_3;
+         Velocity : Vector_3 := Zero)
+         return Vector_3
+      is
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Add_Boid (Boid);
+         World.Add_Boid (New_Boid (2, Position, Velocity, Team => 2));
+         return Attacking.Force (Boid, Zero, World);
+      end Attack;
+
+      Classic   : Flock.Boids.Boid_Type := New_Boid (1, Zero);
+      Newtonian : Flock.Boids.Boid_Type := New_Boid (1, Zero);
+      Hit       : Flock.Boids.Boid_Type;
+      Push      : Vector_3;
+   begin
+      Flock.Boids.Board (Classic, Flock.Ships.Cobra_Mark_III);
+      Flock.Boids.Board (Newtonian, Flock.Ships.Cobra_Mark_III,
+                         Flock.Boids.Newtonian);
+      Classic.Target := 2;
+      Newtonian.Target := 2;
+
+      Check ("fighters: fly at a target ahead",
+             Close (Attack (Classic, (100.0, 0.0, 0.0)), (10.0, 0.0, 0.0)));
+      Check ("fighters: fly on after passing a target",
+             Attack (Classic, (-20.0, 0.0, 0.0)).X > 0.0);
+      Check ("fighters: turn back from further away",
+             Attack (Classic, (-60.0, 0.0, 0.0)).X < 0.0);
+      Check ("fighters: Newtonian ships match the target's velocity",
+             Close (Attack (Newtonian, (100.0, 0.0, 0.0), (0.0, 4.0, 0.0)),
+                    (5.0, 2.0, 0.0)));
+      Check ("fighters: a retreating ship does not attack",
+             Attack ((Classic with delta Retreating => True),
+                     (100.0, 0.0, 0.0)) = Zero);
+
+      Hit := (Classic with delta
+                Last_Hit => 0.0, Hit_By => 3,
+                Hit_From => (0.0, 0.0, 50.0));
+      Push := Evading.Force (Hit, Zero, Empty_World);
+      Check ("fighters: evade sideways after a hit",
+             Close (Norm (Push), 5.0) and then Close (Push.Z, 0.0));
+      Check ("fighters: do not evade without a hit",
+             Evading.Force (Classic, Zero, Empty_World) = Zero);
+      Check ("fighters: do not evade a ship in their sights",
+             Evading.Force
+               ((Hit with delta Hit_By => 2, Hit_From => (50.0, 0.0, 0.0)),
+                Zero, Empty_World) = Zero);
+   end Test_Fighter_Behaviours;
 
    -------------------
    -- Test_Cruising --
@@ -2191,6 +2668,21 @@ begin
    end if;
    if Chosen ("hunt_without_alarm") then
       Test_Hunt_Without_Alarm;
+   end if;
+   if Chosen ("combat") then
+      Test_Combat;
+   end if;
+   if Chosen ("fighter_behaviours") then
+      Test_Fighter_Behaviours;
+   end if;
+   if Chosen ("battle") then
+      Test_Battle;
+   end if;
+   if Chosen ("battle_of_models") then
+      Test_Battle_Of_Models;
+   end if;
+   if Chosen ("battle_of_tactics") then
+      Test_Battle_Of_Tactics;
    end if;
    if Chosen ("teams_that_differ") then
       Test_Teams_That_Differ;

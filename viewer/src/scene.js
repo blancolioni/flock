@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Exhausts } from './exhaust.js';
+import { Fight } from './fight.js';
 import { frameAt, sampleTrack } from './recording.js';
 import { createShip } from './ships.js';
 
@@ -56,6 +57,8 @@ export class FlockScene {
     this.addBoids();
     this.addObstacles();
     this.addGoals();
+    this.fight = new Fight(recording);
+    this.scene.add(...this.fight.meshes);
 
     this.onWheel = (event) => {
       if (this.attached === null) return;
@@ -82,7 +85,9 @@ export class FlockScene {
     this.sizes = new Map(); // of each boid along its longest side, in metres
     this.fleets = this.recording.teams.map((team) => {
       const boids = this.recording.boids.filter((boid) => boid.team === team);
-      const { geometry, reach, materials, nozzles, highlight } = createShip(team);
+      const { geometry, reach, materials, nozzles, highlight } = createShip(
+        team, this.recording.ships.get(team),
+      );
       for (const boid of boids) {
         this.sizes.set(boid, boid.radius ? boid.radius / reach : FREE_SIZE);
       }
@@ -152,6 +157,7 @@ export class FlockScene {
 
   setTeamColours(colours) {
     for (const { team, highlight } of this.fleets) highlight.set(colours[team]);
+    this.fight.setTeamColours(colours);
     for (const [team, mesh] of this.goalMeshes) {
       mesh.material.color.set(colours[team]);
     }
@@ -219,6 +225,7 @@ export class FlockScene {
     this.updateObstacles();
     this.updateGoals();
     this.updateBoids();
+    this.fight.update(this.time, this.camera, this.metresPerPixel());
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -278,10 +285,15 @@ export class FlockScene {
     }
   }
 
+  // At a distance of one metre from the camera.
+  metresPerPixel() {
+    const slope = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    return (2 * slope) / this.container.clientHeight;
+  }
+
   updateBoids() {
     const { times } = this.recording;
-    const slope = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const metresPerPixel = (2 * slope) / this.container.clientHeight;
+    const metresPerPixel = this.metresPerPixel();
     const matrix = new THREE.Matrix4();
     const position = new THREE.Vector3();
     const scale = new THREE.Vector3();
@@ -326,6 +338,7 @@ export class FlockScene {
       mesh.dispose();
       exhausts.mesh.dispose();
     }
+    this.fight.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

@@ -11,6 +11,12 @@ package body Flock.Ships.Newtonian is
    --  The pilot does not turn for an acceleration below this, in m/s^2.
    --  Otherwise ships in a settled flock would never stop turning.
 
+   Off_Aim_Limit : constant := 4.0;
+   --  The pilot stops aiming if the ship wants more than this acceleration,
+   --  in m/s^2, on top of what the engine can give while aiming. With a
+   --  lower limit it is forever turning away to make small corrections, and
+   --  hardly ever fires.
+
    Firing_Angle : constant := 1.0;
    --  The engine stays off while the ship points further than this from
    --  where it wants to go, in radians. Firing would mostly push it aside.
@@ -43,20 +49,30 @@ package body Flock.Ships.Newtonian is
      (Ship         : Ship_Type;
       Attitude     : Attitude_Type;
       Acceleration : Flock.Vectors.Vector_3;
-      Time_Step    : Positive_Real)
+      Time_Step    : Positive_Real;
+      Aim          : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
       return Controls_Type
    is
-      --  Acceleration as the pilot sees it
-      Ahead  : constant Real := Dot (Acceleration, Attitude.Forward);
-      Above  : constant Real := Dot (Acceleration, Attitude.Up);
-      Beside : constant Real := Dot (Acceleration, Right (Attitude));
+      Aiming : constant Boolean :=
+                 Aim /= Zero
+                   and then Norm (Acceleration
+                                  - Aim * Real'Max
+                                      (0.0, Dot (Acceleration, Aim)))
+                            < Off_Aim_Limit;
+
+      Target : constant Vector_3 := (if Aiming then Aim else Acceleration);
+
+      --  Target as the pilot sees it
+      Ahead  : constant Real := Dot (Target, Attitude.Forward);
+      Above  : constant Real := Dot (Target, Attitude.Up);
+      Beside : constant Real := Dot (Target, Right (Attitude));
       Across : constant Real := Norm ((Above, Beside, 0.0));
 
       Off_Course : Real := 0.0;
       Pitch, Yaw : Real := 0.0;
       --  Angles to turn through
    begin
-      if Norm (Acceleration) < Small_Push then
+      if not Aiming and then Norm (Acceleration) < Small_Push then
          return (others => 0.0);
       elsif Across > 0.0 then
          Off_Course := Real_Functions.Arctan (Y => Across, X => Ahead);
@@ -68,7 +84,10 @@ package body Flock.Ships.Newtonian is
       end if;
 
       return
-        (Thrust     => (if Off_Course < Firing_Angle then Ahead else 0.0),
+        (Thrust     => (if Off_Course >= Firing_Angle then 0.0
+            elsif Aiming
+            then Real'Max (0.0, Dot (Acceleration, Attitude.Forward))
+            else Ahead),
          Roll_Rate  => 0.0,
          Pitch_Rate =>
            Rate_To_Turn (Pitch, Ship.Pitch_Acceleration, Time_Step),

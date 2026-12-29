@@ -1,0 +1,155 @@
+import * as THREE from 'three';
+import { findExplosions, nearestFrame, sampleTrack } from './recording.js';
+
+const BEAM_RADIUS = 0.06; // metres
+const MIN_BEAM_PIXELS = 1.5; // width of distant beams
+const EXPLOSION_TIME = 1.5; // seconds
+const MIN_EXPLOSION_PIXELS = 30;
+
+const beamMaterial = () =>
+  new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+// Brightest in the middle, and fading out towards the edge from every side.
+const fireMaterial = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec3 vColour;
+      varying vec3 vNormal;
+      varying vec3 vToEye;
+      void main() {
+        vec4 place = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vColour = instanceColor;
+        vNormal = mat3(modelViewMatrix) * normal; // scaled equally on all axes
+        vToEye = -place.xyz;
+        gl_Position = projectionMatrix * place;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      varying vec3 vColour;
+      varying vec3 vNormal;
+      varying vec3 vToEye;
+      void main() {
+        #include <logdepthbuf_fragment>
+        float depth = max(dot(normalize(vNormal), normalize(vToEye)), 0.0);
+        gl_FragColor = vec4(vColour * depth * depth * 1.5, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+
+// Laser beams and explosions. Does nothing for a recording without a battle.
+export class Fight {
+  constructor(recording) {
+    this.recording = recording;
+    this.boids = new Map(recording.boids.map((boid) => [boid.id, boid]));
+    this.explosions = findExplosions(recording);
+
+    const most = Math.max(1, ...recording.shots.map((shots) => shots.length));
+    const beam = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+    beam.translate(0, 0.5, 0).rotateX(Math.PI / 2); // from the origin to +z
+    this.beams = this.instances(beam, beamMaterial(), most);
+    this.fireballs = this.instances(
+      new THREE.SphereGeometry(1, 20, 14), fireMaterial(),
+      Math.max(1, this.explosions.length),
+    );
+    this.meshes = [this.beams, this.fireballs];
+    this.state = { position: [0, 0, 0], velocity: [0, 0, 0], forward: [0, 0, 1], up: [0, 1, 0] };
+    this.colours = new Map(); // of each team
+  }
+
+  instances(geometry, material, count) {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.setColorAt(0, new THREE.Color()); // makes room for the colours
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  setTeamColours(colours) {
+    for (const [team, colour] of Object.entries(colours)) {
+      this.colours.set(
+        Number(team), new THREE.Color(colour).lerp(new THREE.Color('#ffffff'), 0.25),
+      );
+    }
+  }
+
+  // Where a boid is now, or null if it does not exist.
+  locate(id, time) {
+    const boid = this.boids.get(id);
+    return boid && sampleTrack(boid, this.recording.times, time, this.state)
+      ? new THREE.Vector3(...this.state.position)
+      : null;
+  }
+
+  update(time, camera, metresPerPixel) {
+    this.updateBeams(time, camera, metresPerPixel);
+    this.updateFireballs(time, camera, metresPerPixel);
+    for (const mesh of this.meshes) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  // Each beam starts at the ship that fires it now, and ends at the ship it hits.
+  updateBeams(time, camera, metresPerPixel) {
+    const object = new THREE.Object3D();
+    let count = 0;
+    for (const shot of this.recording.shots[nearestFrame(this.recording.times, time)]) {
+      const start = this.locate(shot.by, time);
+      if (!start) continue;
+      const end = this.locate(shot.hit, time) ?? new THREE.Vector3(...shot.end);
+      const nearest = new THREE.Line3(start, end)
+        .closestPointToPoint(camera.position, true, new THREE.Vector3());
+      const width = Math.max(
+        BEAM_RADIUS,
+        (MIN_BEAM_PIXELS / 2) * metresPerPixel * nearest.distanceTo(camera.position),
+      );
+      object.position.copy(start);
+      object.lookAt(end);
+      object.scale.set(width, width, Math.max(start.distanceTo(end), 1e-3));
+      object.updateMatrix();
+      this.beams.setMatrixAt(count, object.matrix);
+      this.beams.setColorAt(count, this.colours.get(this.boids.get(shot.by).team));
+      count++;
+    }
+    this.beams.count = count;
+  }
+
+  updateFireballs(time, camera, metresPerPixel) {
+    const matrix = new THREE.Matrix4();
+    const colour = new THREE.Color();
+    let count = 0;
+    for (const { time: start, position, size } of this.explosions) {
+      const age = (time - start) / EXPLOSION_TIME;
+      if (age < 0 || age >= 1) continue;
+      const centre = new THREE.Vector3(...position);
+      const full = Math.max(
+        3 * size,
+        (MIN_EXPLOSION_PIXELS / 2) * metresPerPixel * centre.distanceTo(camera.position),
+      );
+      matrix.makeScale(1, 1, 1)
+        .scale(new THREE.Vector3().setScalar(full * Math.sqrt(age + 0.05)))
+        .setPosition(centre);
+      // From white through orange to nothing
+      const left = 1 - age;
+      colour.setRGB(left, 0.75 * left ** 2, 0.5 * left ** 4);
+      this.fireballs.setMatrixAt(count, matrix);
+      this.fireballs.setColorAt(count, colour);
+      count++;
+    }
+    this.fireballs.count = count;
+  }
+
+  dispose() {
+    for (const mesh of this.meshes) mesh.dispose();
+  }
+}

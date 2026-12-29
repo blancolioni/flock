@@ -39,6 +39,7 @@ that measure whether the flock does what it should.
 - Milestone 5, teams that differ (`--teams-alike` turns it off)
 - Milestone 6, predators and prey (`hunt`, `--hunters`, `--no-alarm`)
 - Milestone 7, Newtonian flight (`--flight=newtonian`)
+- Milestone 8, attack (`battle`, `--tactics`, `--same-ships`)
 
 ## Milestones
 
@@ -134,25 +135,30 @@ wants very little. It does not need to roll. What we found:
   whole ship somewhere else.
 - At the planet, ships get past safely, but the flock comes out in a few groups.
 
-### 8. Attack
+### 8. Attack (done)
 
-Armed teams fight each other. Unlike a hunter, which only has to get close, an
-attacker has to point its ship at a target and hold it there, while other ships
-may be doing the same to it.
+Armed teams fight each other. Ships have a laser that fires forwards, and energy
+that hits use up and that recovers slowly. Pilots pick a target, fly to where
+they can fire, evade when hit, and retreat when they are weak. Aiming is now
+part of flying: a ship can be told where to point as well as where to
+accelerate. Energy and lasers are those of Oolite. What we found, mostly from
+fights between equal teams of 20 Cobras:
 
-- Ships have a laser that fires forwards, with a limited range and rate of fire.
-  They also have energy, which hits use up and which recovers slowly. A ship
-  without energy is destroyed.
-- An attack behaviour picks a target, flies to where it can fire, and breaks off
-  before it collides. A ship under fire evades.
-- Aiming becomes part of flying. So far the pilot is only told where to
-  accelerate, but a Newtonian ship can point one way while it moves another.
-- A ship does not fire when a teammate is in the way.
-- A new scenario, `battle`, has two or more teams that fight. The file records
-  shots, hits and energy, and the viewer shows laser beams and explosions.
-
-Questions to answer: does a flock fight better than the same ships on their own?
-Does it help to attack the same target together? Which flight model wins?
+- Attacking the same target together is a bad idea: teams that do so lose about
+  8 in 10 fights. Teams that slightly prefer targets that nobody else
+  attacks win about 7 in 10 fights with classic flight, and 9 in 10 with
+  Newtonian. Going further for a separate target loses again.
+- Flocking does not help in a fight. With classic flight, ships that fight alone
+  win about 8 in 10 against a flock, though they collide more often. With
+  Newtonian flight it makes no difference.
+- Newtonian ships beat classic ones every time, because they can keep pointing
+  at a target while they drift.
+- That depends on the pilot more than on the ship. Our first Newtonian pilot
+  turned away for every small correction, hardly ever fired, and lost every
+  time.
+- A different ship can win with each flight model. Fers-de-Lance beat Cobras
+  with classic flight, and lose to them with Newtonian flight. Thargoids
+  usually beat everyone.
 
 ### 9. Limited fuel
 

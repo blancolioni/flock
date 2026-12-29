@@ -26,6 +26,9 @@ package Flock.Boids is
 
    subtype Ship_Flight is Flight_Model range Classic .. Newtonian;
 
+   Never : constant := -1.0E9;
+   --  A time long before the simulation starts
+
    subtype Alarm_Level is Real range 0.0 .. 1.0;
 
    type Boid_Type is
@@ -52,6 +55,22 @@ package Flock.Boids is
          --  How alarmed the boid is, and where it thinks the hunter is
          Rest       : Non_Negative_Real := 0.0;
          --  Seconds until a hunter that has caught something hunts again
+
+         --  The rest is only for fighters. Ids are zero if there is none.
+         Energy     : Non_Negative_Real := 0.0;
+         --  What keeps it alive
+         Reload     : Non_Negative_Real := 0.0;
+         --  Seconds until its laser can fire again
+         Target     : Boid_Id'Base      := 0;
+         Retreating : Boolean           := False;
+         Last_Hit   : Real              := Never;
+         Hit_By     : Boid_Id'Base      := 0;
+         Hit_From   : Flock.Vectors.Vector_3;
+         --  When it was last hit, by which boid, and from where
+         Last_Shot  : Real              := Never;
+         Shot_Hit   : Boid_Id'Base      := 0;
+         Shot_End   : Flock.Vectors.Vector_3;
+         --  When it last fired, which boid it hit, and how far the shot went
       end record;
 
    function Heading (Boid : Boid_Type) return Flock.Vectors.Vector_3
@@ -77,6 +96,7 @@ package Flock.Boids is
       Flight : Ship_Flight := Classic);
    --  Put Boid in Ship, facing the way it moves. It gets the size of the
    --  ship, and keeps its velocity, within the limits of a Classic ship.
+   --  It has all of its energy.
 
    procedure Update
      (Boid      : in out Boid_Type;
@@ -90,16 +110,19 @@ package Flock.Boids is
    procedure Fly
      (Boid      : in out Boid_Type;
       Force     : Flock.Vectors.Vector_3;
-      Time_Step : Positive_Real)
+      Time_Step : Positive_Real;
+      Aim       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
    with Pre => Boid.Flight = Classic;
    --  Advance Boid by Time_Step seconds in its ship, coming as close to the
-   --  effect of Force as the ship can. Force is limited to Max_Thrust.
+   --  effect of Force as the ship can. Force is limited to Max_Thrust. Aim is
+   --  where to point the ship if that does not get in the way, or Zero.
 
    procedure Fly_Newtonian
      (Boid      : in out Boid_Type;
       Force     : Flock.Vectors.Vector_3;
       Gravity   : Flock.Vectors.Vector_3;
-      Time_Step : Positive_Real)
+      Time_Step : Positive_Real;
+      Aim       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
    with Pre => Boid.Flight = Newtonian;
    --  The same for Newtonian flight, where gravity matters too
 

@@ -25,6 +25,14 @@ package Flock.Scenarios is
    --  overlap. The scenarios below have free boids to start with. Classic
    --  flight suits those without gravity.
 
+   procedure Set_All_Ships
+     (World      : in out Flock.Worlds.World_Type;
+      Flight     : not null access
+        function (Team : Team_Id) return Flock.Boids.Flight_Model;
+      Same_Ships : Boolean := False);
+   --  The same, with a flight model for each team. Teams with Free flight do
+   --  not get ships. If Same_Ships is True, all teams get the ship of team 1.
+
    type Character_Type is
       record
          Gap           : Positive_Real     := 10.0;
@@ -126,6 +134,25 @@ package Flock.Scenarios is
      (Reaction_Time : Non_Negative_Real := 0.0)
       return Flock.Behaviours.Behaviour_List;
    --  Hunting alone, while avoiding obstacles and other boids
+
+   function Battle
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type
+   with Pre => Team_Count >= 2;
+   --  Teams that start evenly spread on a circle, and head for its centre
+   --  among a few rocks. Boids have Natural_Senses. To make the teams fight,
+   --  put them in ships and call World.Set_Fighters for each.
+
+   function Fighter_Behaviours
+     (Character : Character_Type := (Plain with delta Real_Size => True);
+      Flocking  : Boolean        := True)
+      return Flock.Behaviours.Behaviour_List;
+   --  Attacking, evading and retreating, while avoiding obstacles and other
+   --  boids. Fighters without a target fly to their goal. If Flocking is
+   --  False, each fights on its own: it does not align or group with its
+   --  teammates.
 
    Rock_Radius : constant := 40.0;
 

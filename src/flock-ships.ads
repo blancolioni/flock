@@ -13,8 +13,40 @@ package Flock.Ships is
    --  the same as in Oolite. Ships are therefore as large as they should be
    --  for their speed.
 
+   Laser_Scale : constant := 100.0;
+   --  The reach of lasers is divided by more than Scale. They would reach
+   --  600 m otherwise, across a whole battle.
+
+   type Ship_Kind is
+     (Kind_Cobra, Kind_Fer_De_Lance, Kind_Viper, Kind_Thargoid);
+
+   type Laser_Type is
+      record
+         Reach    : Positive_Real;
+         Damage   : Non_Negative_Real;
+         --  Energy that a shot takes from the ship that it hits
+         Interval : Positive_Real;
+         --  Seconds between shots
+         Turret   : Boolean := False;
+         --  Whether it fires in any direction, and not only forwards
+      end record;
+
+   --  From Oolite's equipment.plist
+
+   Beam_Laser     : constant Laser_Type :=
+                      (Reach    => 15_000.0 / Laser_Scale,
+                       Damage   => 6.0,
+                       Interval => 0.1,
+                       Turret   => False);
+   Thargoid_Laser : constant Laser_Type :=
+                      (Reach    => 17_500.0 / Laser_Scale,
+                       Damage   => 12.5,
+                       Interval => 1.0,
+                       Turret   => True);
+
    type Ship_Type is
       record
+         Kind               : Ship_Kind;
          Radius             : Positive_Real;
          --  Of the sphere that just holds the whole ship
          Min_Speed          : Non_Negative_Real := 0.0;
@@ -27,6 +59,10 @@ package Flock.Ships is
          Max_Yaw_Rate       : Positive_Real;
          Yaw_Acceleration   : Positive_Real;
          --  Only for Newtonian flight, which ignores the limits on speed
+         Max_Energy         : Positive_Real;
+         Recharge_Rate      : Non_Negative_Real;
+         --  Energy that comes back each second
+         Laser              : Laser_Type;
       end record;
    --  The limits of a ship, in metres, radians and seconds. It can roll and
    --  pitch equally well both ways, and slow down as hard as it speeds up.
@@ -74,11 +110,15 @@ package Flock.Ships is
       Attitude     : Attitude_Type;
       Speed        : Non_Negative_Real;
       Acceleration : Flock.Vectors.Vector_3;
-      Time_Step    : Positive_Real)
+      Time_Step    : Positive_Real;
+      Aim          : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
       return Controls_Type;
    --  The controls that bring the ship as close as they can to the wanted
    --  Acceleration. It rolls to bring the way it wants to go into line with
    --  its pitch, pitches towards it, and slows down if it is far off course.
+   --  Aim is a unit vector in the direction to point at, or Zero. The ship
+   --  points there exactly, and faster than it would otherwise turn, unless
+   --  it has a more urgent need to go elsewhere.
 
    procedure Fly
      (Ship      : Ship_Type;
@@ -91,9 +131,13 @@ package Flock.Ships is
 private
 
    function From_Oolite
-     (Reach, Speed, Thrust, Roll, Pitch : Positive_Real)
+     (Kind                              : Ship_Kind;
+      Reach, Speed, Thrust, Roll, Pitch : Positive_Real;
+      Energy, Recharge                  : Positive_Real;
+      Laser                             : Laser_Type)
       return Ship_Type
-   is (Radius             => Reach / Scale,
+   is (Kind               => Kind,
+       Radius             => Reach / Scale,
        Min_Speed          => 0.0,
        Max_Speed          => Speed / Scale,
        Acceleration       => 5.0 * Thrust / Scale,
@@ -102,10 +146,14 @@ private
        Roll_Acceleration  => 2.0 * Roll,
        Pitch_Acceleration => 2.0 * Pitch,
        Max_Yaw_Rate       => Pitch,
-       Yaw_Acceleration   => 2.0 * Pitch);
+       Yaw_Acceleration   => 2.0 * Pitch,
+       Max_Energy         => Energy,
+       Recharge_Rate      => Recharge,
+       Laser              => Laser);
    --  Reach is the distance from the centre of Oolite's model to its furthest
    --  point. The other arguments are max_flight_speed, thrust,
-   --  max_flight_roll and max_flight_pitch from Oolite's shipdata.plist. As
+   --  max_flight_roll, max_flight_pitch, max_energy, energy_recharge_rate
+   --  and forward_weapon_type from Oolite's shipdata.plist. As
    --  in Oolite, acceleration is five times thrust, and the player's ship
    --  takes half a second to reach its full turn rate.
    --  None of these ships has its own limit for yaw, and Oolite then uses
@@ -141,13 +189,21 @@ private
    --  Turn for one step, changing towards these rates as fast as Ship can
 
    Cobra_Mark_III : constant Ship_Type :=
-                      From_Oolite (72.70, 350.0, 32.0, 2.0, 1.0);
+                      From_Oolite
+                        (Kind_Cobra, 72.70, 350.0, 32.0, 2.0, 1.0,
+                         256.0, 4.0, Beam_Laser);
    Fer_De_Lance   : constant Ship_Type :=
-                      From_Oolite (47.75, 300.0, 36.0, 3.6, 1.0);
+                      From_Oolite
+                        (Kind_Fer_De_Lance, 47.75, 300.0, 36.0, 3.6, 1.0,
+                         150.0, 4.5, Beam_Laser);
    Viper          : constant Ship_Type :=
-                      From_Oolite (35.06, 320.0, 32.0, 2.8, 1.8);
+                      From_Oolite
+                        (Kind_Viper, 35.06, 320.0, 32.0, 2.8, 1.8,
+                         180.0, 4.0, Beam_Laser);
    Thargoid       : constant Ship_Type :=
-                      From_Oolite (86.15, 500.0, 50.0, 2.0, 1.0);
+                      From_Oolite
+                        (Kind_Thargoid, 86.15, 500.0, 50.0, 2.0, 1.0,
+                         600.0, 4.0, Thargoid_Laser);
 
    function Team_Ship (Team : Team_Id) return Ship_Type
    is (case Team mod 4 is

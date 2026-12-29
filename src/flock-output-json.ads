@@ -29,6 +29,8 @@ private
       record
          File        : Ada.Text_IO.File_Type;
          First_Frame : Boolean := True;
+         Last_Time   : Real    := Real'First;
+         --  Of the previous frame
       end record;
 
 end Flock.Output.Json;

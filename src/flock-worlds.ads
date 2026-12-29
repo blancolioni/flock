@@ -61,6 +61,35 @@ package Flock.Worlds is
 
    function Has_Hunters (World : World_Type) return Boolean;
 
+   type Fighter_Type is
+      record
+         Sight      : Positive_Real := 250.0;
+         --  Fighters can choose a target within this distance
+         Share      : Positive_Real := 1.0;
+         --  A target that a teammate already attacks seems this many times
+         --  as far away. Less than one makes teammates attack together, and
+         --  more than one makes them spread out over different targets.
+         Retreat_At : Non_Negative_Real := 0.25;
+         Return_At  : Non_Negative_Real := 0.6;
+         --  A ship with less than the first share of its energy retreats,
+         --  until it has the second
+      end record;
+
+   procedure Set_Fighters
+     (World  : in out World_Type;
+      Team   : Team_Id;
+      Habits : Fighter_Type := (others => <>));
+   --  Arm the ships of Team. Teams of fighters are each other's enemies. All
+   --  other boids are left alone. This is not meant for worlds with hunters:
+   --  both use alarm.
+
+   function Is_Fighter
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean;
+
+   function Has_Fighters (World : World_Type) return Boolean;
+
    type Alarm_Type is
       record
          Sight      : Non_Negative_Real       := 40.0;
@@ -127,6 +156,18 @@ package Flock.Worlds is
 
    function Boid_Count (World : World_Type) return Natural;
 
+   function Find
+     (World : World_Type;
+      Id    : Boid_Id'Base)
+      return Natural;
+   --  The index of a boid in Boids, or zero if it is not in the world
+
+   function Boid
+     (World : World_Type;
+      Index : Positive)
+      return Flock.Boids.Boid_Type
+   with Pre'Class => Index <= World.Boid_Count;
+
    function Boids
      (World : World_Type)
       return Flock.Boids.Boid_Vectors.Vector;
@@ -176,6 +217,10 @@ package Flock.Worlds is
    --  The prey that hunters have caught so far, in order. These boids are
    --  removed from the world too, but are not counted as lost.
 
+   function Destroyed (World : World_Type) return Boid_Id_Vectors.Vector;
+   --  The ships that fighters have destroyed so far, in order. These are
+   --  removed as well, and not counted as lost.
+
    function Contact_Count (World : World_Type) return Natural;
    --  Number of times that two boids have touched. A pair that stays in
    --  contact is counted once. Contact does not affect the boids.
@@ -192,11 +237,11 @@ package Flock.Worlds is
    with Pre'Class => Forces'First = 1
      and then Forces'Last = World.Boid_Count;
    --  Advance the world: move the boids, then the obstacles, then look for
-   --  collisions and catches, then see which teams have reached their goals
-   --  and which boids are alarmed. Obstacles
-   --  move at constant velocity. Forces has the thrust wanted by each boid,
-   --  in the same order as Boids. Gravity and air do not affect boids with
-   --  Classic flight.
+   --  collisions and catches, then let fighters fire, then see which teams
+   --  have reached their goals and which boids are alarmed. Obstacles move
+   --  at constant velocity. Forces has the thrust wanted by each boid, in the
+   --  same order as Boids. Gravity and air do not affect boids with Classic
+   --  flight.
 
 private
 
@@ -231,6 +276,9 @@ private
    package Hunter_Maps is
      new Ada.Containers.Ordered_Maps (Team_Id, Hunter_Type);
 
+   package Fighter_Maps is
+     new Ada.Containers.Ordered_Maps (Team_Id, Fighter_Type);
+
    type World_Type is tagged
       record
          Gravity    : Gravity_Holders.Holder;
@@ -238,6 +286,8 @@ private
          Obstacles  : Flock.Obstacles.Obstacle_Vectors.Vector;
          Journeys   : Journey_Maps.Map;
          Hunters    : Hunter_Maps.Map;
+         Fighters   : Fighter_Maps.Map;
+         Destroyed  : Boid_Id_Vectors.Vector;
          Alarm      : Alarm_Type;
          Caught     : Boid_Id_Vectors.Vector;
          Touching   : Boid_Pair_Sets.Set;
@@ -307,6 +357,24 @@ private
       Team  : Team_Id)
       return Boolean
    is (World.Hunters.Contains (Team));
+
+   function Has_Fighters (World : World_Type) return Boolean
+   is (not World.Fighters.Is_Empty);
+
+   function Is_Fighter
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean
+   is (World.Fighters.Contains (Team));
+
+   function Boid
+     (World : World_Type;
+      Index : Positive)
+      return Flock.Boids.Boid_Type
+   is (World.Boids (Index));
+
+   function Destroyed (World : World_Type) return Boid_Id_Vectors.Vector
+   is (World.Destroyed);
 
    function Lost_Count (World : World_Type) return Natural
    is (World.Lost);

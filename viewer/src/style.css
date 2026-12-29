@@ -78,6 +78,7 @@ button:hover, .button:hover { background: #283145; }
 .boids .choice:focus-visible { outline-offset: -2px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .lost { margin-left: auto; color: #ff9b8f; }
+.energy { margin-left: auto; width: 60px; height: 10px; }
 
 .controls {
   display: flex;

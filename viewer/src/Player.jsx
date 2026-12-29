@@ -40,6 +40,9 @@ export default function Player({ recording, name }) {
 
   const frame = frameAt(times, time);
   const caught = recording.caught[frame];
+  const destroyed = recording.destroyed[frame];
+  const left = (team) =>
+    boids.filter((b) => b.team === team && frame >= b.first && frame <= b.last).length;
   const goals = new Map(recording.goals[frame].map((g) => [g.team, g.reached]));
   return (
     <div className="player">
@@ -48,9 +51,10 @@ export default function Player({ recording, name }) {
       <aside className="panel">
         <h1 title={name}>{name}</h1>
         <dl>
-          <dt>Boids</dt><dd>{boids.length - recording.lost[frame] - (caught?.length ?? 0)}</dd>
+          <dt>Boids</dt><dd>{boids.length - recording.lost[frame] - (caught?.length ?? 0) - (destroyed?.length ?? 0)}</dd>
           <dt>Lost</dt><dd>{recording.lost[frame]}</dd>
           {caught && <><dt>Caught</dt><dd>{caught.length}</dd></>}
+          {destroyed && <><dt>Destroyed</dt><dd>{destroyed.length}</dd></>}
           <dt>Contacts</dt><dd>{recording.contacts[frame]}</dd>
           {['x', 'y', 'z'].map((axis, i) => (
             <Range key={axis} axis={axis} min={bounds.min[i]} max={bounds.max[i]} />
@@ -67,9 +71,11 @@ export default function Player({ recording, name }) {
             />
             <span>
               Team {team}
-              <small>{shipName(team)}</small>
+              <small>{shipName(team, recording.ships.get(team))}</small>
             </span>
-            {goals.has(team) && (
+            {destroyed ? (
+              <span className="reached">{left(team)} left</span>
+            ) : goals.has(team) && (
               <span className="reached">{goals.get(team)} reached</span>
             )}
           </label>
@@ -90,6 +96,7 @@ export default function Player({ recording, name }) {
           boids={boids}
           frame={frame}
           caught={recording.caught.at(-1)}
+          destroyed={recording.destroyed.at(-1)}
           colours={colours}
           attached={attached}
           onAttach={setAttached}
@@ -134,7 +141,7 @@ function Range({ axis, min, max }) {
 }
 
 // Memoised, because the player renders again on every animation frame.
-const BoidList = memo(function BoidList({ boids, frame, caught, colours, attached, onAttach }) {
+const BoidList = memo(function BoidList({ boids, frame, caught, destroyed, colours, attached, onAttach }) {
   return (
     <div className="boids">
       {boids.map((boid, index) => (
@@ -146,8 +153,13 @@ const BoidList = memo(function BoidList({ boids, frame, caught, colours, attache
         >
           <span className="dot" style={{ background: colours[boid.team] }} />
           {boid.name}
-          {frame > boid.last && (
-            <span className="lost">{caught?.includes(boid.id) ? 'caught' : 'lost'}</span>
+          {frame > boid.last ? (
+            <span className="lost">
+              {caught?.includes(boid.id) ? 'caught'
+                : destroyed?.includes(boid.id) ? 'destroyed' : 'lost'}
+            </span>
+          ) : boid.energies && (
+            <meter className="energy" aria-label="Energy" value={boid.energies[frame]} />
           )}
         </button>
       ))}

@@ -1,3 +1,5 @@
+with Flock.Worlds.Combat;
+
 package body Flock.Worlds is
 
    procedure Move_Obstacles
@@ -170,6 +172,26 @@ package body Flock.Worlds is
          World.Gravity := Gravity_Holders.To_Holder (Gravity);
       end return;
    end Create;
+
+   ----------
+   -- Find --
+   ----------
+
+   function Find
+     (World : World_Type;
+      Id    : Boid_Id'Base)
+      return Natural
+   is
+   begin
+      if Id > 0 then
+         for I in 1 .. World.Boids.Last_Index loop
+            if World.Boids (I).Id = Id then
+               return I;
+            end if;
+         end loop;
+      end if;
+      return 0;
+   end Find;
 
    ------------------------
    -- For_Each_Neighbour --
@@ -385,6 +407,19 @@ package body Flock.Worlds is
       World.Alarm := Alarm;
    end Set_Alarm;
 
+   ------------------
+   -- Set_Fighters --
+   ------------------
+
+   procedure Set_Fighters
+     (World  : in out World_Type;
+      Team   : Team_Id;
+      Habits : Fighter_Type := (others => <>))
+   is
+   begin
+      World.Fighters.Include (Team, Habits);
+   end Set_Fighters;
+
    ---------------
    -- Set_Route --
    ---------------
@@ -457,7 +492,14 @@ package body Flock.Worlds is
    is
       use type Flock.Boids.Flight_Model;
       Starts : Flock.Vectors.Vector_Array (Forces'Range);
+      Aims   : Flock.Vectors.Vector_Array (Forces'Range);
    begin
+      if not World.Fighters.Is_Empty then
+         for I in Aims'Range loop
+            Aims (I) := Combat.Aim (World, World.Boids (I), Time_Step);
+         end loop;
+      end if;
+
       for I in Forces'Range loop
          declare
             Boid : Flock.Boids.Boid_Type renames World.Boids (I);
@@ -486,13 +528,15 @@ package body Flock.Worlds is
                   Flock.Boids.Fly
                     (Boid      => Boid,
                      Force     => Forces (I),
-                     Time_Step => Time_Step);
+                     Time_Step => Time_Step,
+                     Aim       => Aims (I));
                when Flock.Boids.Newtonian =>
                   Flock.Boids.Fly_Newtonian
                     (Boid      => Boid,
                      Force     => Forces (I),
                      Gravity   => World.Gravity_At (Boid.Position),
-                     Time_Step => Time_Step);
+                     Time_Step => Time_Step,
+                     Aim       => Aims (I));
             end case;
          end;
       end loop;
@@ -500,6 +544,7 @@ package body Flock.Worlds is
       Move_Obstacles (World, Time_Step);
       Remove_Lost_Boids (World, Starts, Time_Step);
       Catch_Prey (World, Time_Step);
+      Combat.Fight (World, Time_Step);
       Count_Contacts (World);
       Update_Journeys (World);
       Update_Alarm (World, Time_Step);

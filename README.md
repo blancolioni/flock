@@ -12,6 +12,9 @@ All quantities are in SI units.
     bin/flock-driver --scenario=tour --teams=4 --teams-alike
     bin/flock-driver --scenario=tour --teams=4 --flight=free
     bin/flock-driver --scenario=hunt --boids=60 --hunters=3
+    bin/flock-driver --scenario=battle --teams=4
+    bin/flock-driver --scenario=battle --same-ships --flight=classic,newtonian
+    bin/flock-driver --scenario=battle --same-ships --tactics=spread,flock
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=planet --flight=newtonian
     bin/flock-driver --scenario=orbit
@@ -32,6 +35,7 @@ what is planned.
   again.
 - `hunt`: Thargoids wait at the centre of the route of `tour`, and hunt the
   Cobras that fly along it. `--boids` is the number of prey, in up to 3 teams.
+- `battle`: two or more teams of armed ships fight each other among a few rocks.
 - `planet`: a flock flies through moving rocks, straight at a miniature planet
   with an atmosphere. Add `--no-avoidance` to see what happens when boids do
   not steer around obstacles.
@@ -58,11 +62,14 @@ forces up as equals. To add a behaviour, implement
   its centre arrives.
 - Cruising: keep a steady speed, in any direction
 - Hunting: chase the nearest prey in sight, aiming ahead of it
-- Fleeing: fly away from the hunter that the boid is alarmed about
+- Fleeing: fly away from the hunter or enemy that the boid is alarmed about
+- Attacking: fly to where the ship's laser can hit its target. Classic ships
+  that have passed their target fly on for a while before they turn back.
+- Evading: move sideways after a hit, unless the ship can fire back
 
 ## Flight
 
-In `flock`, `tour`, `rock` and `hunt`, boids fly ships as in classic Elite. A ship always
+In `flock`, `tour`, `rock`, `hunt` and `battle`, boids fly ships as in classic Elite. A ship always
 moves the way it points, and controls only its speed, roll and pitch. The total
 force from the behaviours is what the pilot aims for: it rolls until the way it
 wants to go is straight above or below, pitches towards it, and slows down if it
@@ -89,6 +96,9 @@ is no top speed, and gravity and air matter. The pilot points the ship where it
 wants to go and fires the engine, and coasts when it wants less than 0.3 m/s^2.
 Yaw has the same limits as pitch.
 
+To give each team its own flight model, list them: `--flight=classic,newtonian`.
+Further teams use the last one.
+
 ## Teams
 
 Each team of ships also behaves in its own way:
@@ -114,10 +124,40 @@ one boid to the teammates that follow it, a little weaker each time, along with
 where the hunter is. It fades once the danger is out of sight. With
 `--no-alarm`, prey do not warn each other, and hunters catch more of them.
 
+## Battles
+
+A ship chooses the nearest enemy that it sees within 250 m, points at it, and
+fires if its laser would pass close to the target and no teammate is in the way.
+A beam stops at the first ship or rock that it meets. A hit takes energy, and a
+ship without energy is destroyed. A ship with less than 25% of its energy turns
+red and flees until it is back to 60%.
+
+Energy, damage and time between shots are Oolite's. The reach of lasers is
+divided by 100 and not by 25, or they would reach across the whole battle:
+
+| Ship | Energy | Recharge | Laser | Damage | Reach |
+|---|---|---|---|---|---|
+| Cobra Mark III | 256 | 4.0 per second | beam | 6 every 0.1 s | 150 m |
+| Fer-de-Lance | 150 | 4.5 per second | beam | 6 every 0.1 s | 150 m |
+| Viper | 180 | 4.0 per second | beam | 6 every 0.1 s | 150 m |
+| Thargoid | 600 | 4.0 per second | turret | 12.5 every second | 175 m |
+
+A turret fires in any direction, so a Thargoid does not have to aim. Shields,
+missiles, and the heat and energy that lasers cost in Oolite are left out.
+
+Choose how teams fight with `--tactics`, one for all or a list with one for each:
+
+- `flock` (default): stay together, and attack whatever is nearest
+- `spread`: the same, but prefer targets that no teammate attacks
+- `focus`: the same, but prefer targets that teammates attack
+- `alone`: do not align or group with teammates
+
+`--same-ships` puts all teams in the ship of team 1, for a fair comparison.
+
 ## Senses
 
 A boid aligns and groups only with teammates that it can see, and only with the
-nearest few of those. In `tour`, `rock` and `hunt`, boids see 270 degrees and follow 7
+nearest few of those. In `tour`, `rock`, `hunt` and `battle`, boids see 270 degrees and follow 7
 teammates; in other scenarios they see and follow everyone in range. Change this
 with `--field-of-view=DEGREES` and `--neighbours=COUNT` (or `all`). Boids notice
 obstacles, and other boids that come too close, all around.
@@ -137,15 +177,17 @@ obstacles, and other boids that come too close, all around.
 One JSON document, with one frame per line:
 
     {"format": "flock-2", "units": "SI", "time_step": ...,
+     "teams": [{"team", "ship"}],
      "obstacles": [{"id", "radius", "mu",
                     "atmosphere": {"surface_density", "scale_height",
                                    "height"} or null}],
      "frames": [
-       {"step", "time", "lost", "caught", "contacts",
+       {"step", "time", "lost", "caught", "destroyed", "contacts",
         "obstacles": [{"id", "position", "velocity"}],
         "goals": [{"team", "position", "radius", "reached"}],
         "boids": [{"id", "team", "position", "velocity",
-                   "radius", "engine", "forward", "up", "alarm"}]}
+                   "radius", "engine", "forward", "up", "alarm",
+                   "energy", "target", "shot": {"end", "hit"}}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
@@ -157,6 +199,12 @@ the sphere that just holds it. Boids that do not fly a ship do not have them.
 `engine` is the acceleration from the main engine, for Newtonian flight only.
 `caught` lists the ids of the prey caught so far, if there are hunters. `alarm`
 is from 0 to 1, and is left out for calm boids.
+
+Only a battle has `teams`, with the ship of each team, `destroyed`, with the ids
+of the ships destroyed so far, and these fields of a boid: `energy`, as a share
+of its maximum, `target`, the id of the ship that it attacks, and `shot`, if it
+has fired since the previous frame. `end` is where that shot ended, and `hit` the
+id of the ship that it hit, if any.
 
 ## Viewer
 
@@ -174,7 +222,8 @@ Team 1 flies the Cobra Mark III, team 2 the Fer-de-Lance, team 3 the Viper and
 team 4 the Thargoid. Further teams start again with the Cobra. Ships are drawn
 at their real size, except that distant ones are enlarged so that you can see
 them. Each ship's edges are lit in its team's colour, which
-turns to red when it is alarmed. The ships are from [Oolite](https://oolite.space),
+turns to red when it is alarmed. In a battle, laser beams have the colour of the
+team that fires, and the panel shows the energy of each ship. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md).
 Engines glow when a ship gains speed or, with Newtonian flight, when they fire. For boids that do not fly a ship, they glow
 with thrust, which the viewer works out from the change in velocity that gravity

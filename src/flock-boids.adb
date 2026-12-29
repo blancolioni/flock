@@ -43,6 +43,7 @@ package body Flock.Boids is
       Boid.Flight := Flight;
       Boid.Ship := Ship;
       Boid.Radius := Ship.Radius;
+      Boid.Energy := Ship.Max_Energy;
       Boid.Max_Thrust := Boid.Mass * Ship.Acceleration;
       Boid.Attitude := Flock.Ships.Level (Boid.Velocity);
       if Flight = Classic then
@@ -75,7 +76,8 @@ package body Flock.Boids is
    procedure Fly
      (Boid      : in out Boid_Type;
       Force     : Flock.Vectors.Vector_3;
-      Time_Step : Positive_Real)
+      Time_Step : Positive_Real;
+      Aim       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
    is
       use Flock.Vectors;
       Speed : Non_Negative_Real := Norm (Boid.Velocity);
@@ -90,7 +92,8 @@ package body Flock.Boids is
               Attitude     => Boid.Attitude,
               Speed        => Speed,
               Acceleration => Clamp (Force, Boid.Max_Thrust) / Boid.Mass,
-              Time_Step    => Time_Step),
+              Time_Step    => Time_Step,
+              Aim          => Aim),
          Time_Step => Time_Step);
       Boid.Velocity := Boid.Attitude.Forward * Speed;
       Boid.Position := @ + Boid.Velocity * Time_Step;
@@ -104,7 +107,8 @@ package body Flock.Boids is
      (Boid      : in out Boid_Type;
       Force     : Flock.Vectors.Vector_3;
       Gravity   : Flock.Vectors.Vector_3;
-      Time_Step : Positive_Real)
+      Time_Step : Positive_Real;
+      Aim       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
    is
       use Flock.Vectors;
    begin
@@ -116,7 +120,8 @@ package body Flock.Boids is
              (Ship         => Boid.Ship,
               Attitude     => Boid.Attitude,
               Acceleration => Clamp (Force, Boid.Max_Thrust) / Boid.Mass,
-              Time_Step    => Time_Step),
+              Time_Step    => Time_Step,
+              Aim          => Aim),
          Thrust    => Boid.Engine,
          Time_Step => Time_Step);
       Update

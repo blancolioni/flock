@@ -1,0 +1,21 @@
+private package Flock.Worlds.Combat is
+
+   --  Fights between the teams that World's fighters belong to
+
+   function Aim
+     (World     : World_Type'Class;
+      Boid      : Flock.Boids.Boid_Type;
+      Time_Step : Positive_Real)
+      return Flock.Vectors.Vector_3;
+   --  The direction in which Boid should point its laser to hit its target
+   --  at the end of the next step. Zero if it has no reason to aim: there is
+   --  no target near enough, it is retreating, or it has a turret.
+
+   procedure Fight
+     (World     : in out World_Type'Class;
+      Time_Step : Positive_Real);
+   --  Fire lasers, all at the same time, and remove ships that run out of
+   --  energy. Then recharge the others, see which ones have to retreat, and
+   --  choose the target of each.
+
+end Flock.Worlds.Combat;

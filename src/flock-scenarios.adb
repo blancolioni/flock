@@ -2,9 +2,11 @@ with Ada.Numerics.Float_Random;
 with Ada.Numerics.Generic_Elementary_Functions;
 
 with Flock.Behaviours.Alignment;
+with Flock.Behaviours.Attacking;
 with Flock.Behaviours.Avoidance;
 with Flock.Behaviours.Cohesion;
 with Flock.Behaviours.Cruising;
+with Flock.Behaviours.Evading;
 with Flock.Behaviours.Fleeing;
 with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
@@ -114,6 +116,77 @@ package body Flock.Scenarios is
       end loop;
    end Add_Tour_Rocks;
 
+   ------------
+   -- Battle --
+   ------------
+
+   function Battle
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type
+   is
+      use Flock.Vectors;
+
+      Start_Distance : constant := 200.0;
+      Rock_Distance  : constant := 60.0;
+      Rock_Count     : constant := 4;
+
+      Gravity   : Flock.Gravity.Uniform_Gravity;
+      Generator : Ada.Numerics.Float_Random.Generator;
+      Centre    : Flock.Routes.Route_Type;
+      Next_Id   : Boid_Id := 1;
+
+      function On_Circle
+        (Turns, Radius : Real)
+         return Vector_3
+      is (Real_Functions.Cos (Turns, 1.0) * Radius,
+          Real_Functions.Sin (Turns, 1.0) * Radius,
+          0.0);
+
+   begin
+      Ada.Numerics.Float_Random.Reset (Generator, Seed);
+      Centre.Waypoints.Append
+        (Flock.Routes.Waypoint_Type'(Zero, Radius => 40.0));
+
+      return World : Flock.Worlds.World_Type :=
+        Flock.Worlds.Create (Gravity)
+      do
+         for I in 1 .. Rock_Count loop
+            World.Add_Obstacle
+              ((Id       => Obstacle_Id (I),
+                Position =>
+                  On_Circle
+                    ((Real (I) - 0.5) / Real (Rock_Count), Rock_Distance),
+                Radius   => 12.0,
+                others   => <>));
+         end loop;
+
+         for Team in 1 .. Team_Count loop
+            declare
+               Count : constant Natural :=
+                         (Boid_Count + Team_Count - Team) / Team_Count;
+            begin
+               if Count > 0 then
+                  Add_Random_Boids
+                    (World, Generator, Count, 1,
+                     Centre     =>
+                       On_Circle
+                         (Real (Team - 1) / Real (Team_Count),
+                          Start_Distance),
+                     Velocity   => Zero,
+                     Max_Speed  => 5.0,
+                     First_Id   => Next_Id,
+                     First_Team => Team_Id (Team));
+                  World.Set_Route (Team_Id (Team), Centre);
+                  Next_Id := Next_Id + Boid_Id'Base (Count);
+               end if;
+            end;
+         end loop;
+         World.Set_Senses (Natural_Senses);
+      end return;
+   end Battle;
+
    --------------------
    -- Circular_Orbit --
    --------------------
@@ -164,6 +237,51 @@ package body Flock.Scenarios is
             Weight => 1.0);
       end return;
    end Cruising_Behaviours;
+
+   ------------------------
+   -- Fighter_Behaviours --
+   ------------------------
+
+   function Fighter_Behaviours
+     (Character : Character_Type := (Plain with delta Real_Size => True);
+      Flocking  : Boolean        := True)
+      return Flock.Behaviours.Behaviour_List
+   is
+   begin
+      return List : Flock.Behaviours.Behaviour_List :=
+        Flocking_Behaviours
+          (if Flocking then Character
+           else (Character with delta Alignment => 0.0, Cohesion => 0.0))
+      do
+         List.Append
+           (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
+              (Look_Ahead    => 10.0,
+               Clearance     => 5.0,
+               Reaction_Time => Character.Reaction_Time),
+            Weight   => 2.0,
+            Priority => 1);
+         List.Append
+           (Flock.Behaviours.Fleeing.Fleeing_Behaviour'
+              (Speed => 14.0, Response_Time => 1.0),
+            Weight   => 1.0,
+            Priority => 3);
+         List.Append
+           (Flock.Behaviours.Evading.Evading_Behaviour'
+              (Acceleration => 5.0, Duration => 1.5, Change_Time => 2.0),
+            Weight   => 1.0,
+            Priority => 4);
+         List.Append
+           (Flock.Behaviours.Attacking.Attacking_Behaviour'
+              (Speed         => 12.0,
+               Patrol_Speed  => Character.Speed,
+               Stand_Off     => 60.0,
+               Break_Off     => 40.0,
+               Response_Time => 1.0,
+               Steady_Time   => 3.0),
+            Weight   => 1.0,
+            Priority => 5);
+      end return;
+   end Fighter_Behaviours;
 
    -------------------------
    -- Flocking_Behaviours --
@@ -545,18 +663,45 @@ package body Flock.Scenarios is
      (World  : in out Flock.Worlds.World_Type;
       Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
    is
+      function Same_Flight
+        (Unused_Team : Team_Id)
+         return Flock.Boids.Flight_Model
+      is (Flight);
+   begin
+      Set_All_Ships (World, Same_Flight'Access);
+   end Set_All_Ships;
+
+   -------------------
+   -- Set_All_Ships --
+   -------------------
+
+   procedure Set_All_Ships
+     (World      : in out Flock.Worlds.World_Type;
+      Flight     : not null access
+        function (Team : Team_Id) return Flock.Boids.Flight_Model;
+      Same_Ships : Boolean := False)
+   is
       use type Flock.Boids.Flight_Model;
-      Last : Team_Id := 1;
+      Last          : Team_Id := 1;
+      Any_Ships     : Boolean := False;
+      Any_Newtonian : Boolean := False;
    begin
       for Boid of World.Boids loop
          Last := Team_Id'Max (@, Boid.Team);
       end loop;
       for Team in 1 .. Last loop
-         World.Set_Ship (Team, Flock.Ships.Team_Ship (Team), Flight);
+         if Flight (Team) in Flock.Boids.Ship_Flight then
+            World.Set_Ship
+              (Team, Flock.Ships.Team_Ship (if Same_Ships then 1 else Team),
+               Flight (Team));
+            Any_Ships := True;
+            Any_Newtonian := @ or else Flight (Team) = Flock.Boids.Newtonian;
+         end if;
       end loop;
-      World.Move_Apart
-        (Gap => (if Flight = Flock.Boids.Newtonian then 8.0 else 4.0));
-      --  Ships that may have to turn around first need more room
+      if Any_Ships then
+         World.Move_Apart (Gap => (if Any_Newtonian then 8.0 else 4.0));
+         --  Ships that may have to turn around first need more room
+      end if;
    end Set_All_Ships;
 
    --------------------

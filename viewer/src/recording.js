@@ -62,6 +62,15 @@ export function parseRecording(text) {
     contacts: frames.map((frame) => frame.contacts),
     // The ids of the boids caught so far, or null if there are no hunters
     caught: frames.map((frame) => frame.caught ?? null),
+    // The same for boids destroyed in a battle, or null if there is none
+    destroyed: frames.map((frame) => frame.destroyed ?? null),
+    // The laser shots since the previous frame. `by` and `hit` are ids, and
+    // `hit` is undefined for a miss.
+    shots: frames.map((frame) =>
+      frame.boids.filter((b) => b.shot).map((b) => ({ by: b.id, ...b.shot })),
+    ),
+    // Which ship each team flies, if the file says so
+    ships: new Map((data.teams ?? []).map((t) => [t.team, t.ship])),
   };
   recording.teams = [...new Set(recording.boids.map((b) => b.team))].sort(
     (a, b) => a - b,
@@ -95,6 +104,10 @@ function buildTracks(frames, key) {
       if (item.alarm) {
         track.alarms ??= new Float32Array(frames.length); // calm if not in the file
         track.alarms[index] = item.alarm;
+      }
+      if (item.energy !== undefined) {
+        track.energies ??= new Float32Array(frames.length); // from 0 to 1
+        track.energies[index] = item.energy;
       }
       if (item.engine !== undefined) {
         track.engines ??= new Float32Array(frames.length); // Newtonian flight
@@ -215,6 +228,33 @@ function findBounds({ boids, obstacles, goals }) {
   }
   if (min[0] > max[0]) throw new Error('This file has no boids or obstacles.');
   return { min, max };
+}
+
+// The boids that were destroyed, where, and when: at the first frame without them.
+export function findExplosions({ boids, times, destroyed }) {
+  const ids = new Set(destroyed.at(-1) ?? []);
+  return boids
+    .filter((boid) => ids.has(boid.id))
+    .map((boid) => {
+      const time = times[Math.min(boid.last + 1, times.length - 1)];
+      const elapsed = time - times[boid.last];
+      const at = boid.last * STRIDE;
+      return {
+        time,
+        size: boid.radius ?? 1,
+        position: [0, 1, 2].map(
+          (i) => boid.states[at + i] + boid.states[at + 3 + i] * elapsed,
+        ),
+      };
+    });
+}
+
+// The frame whose time is closest.
+export function nearestFrame(times, time) {
+  const frame = frameAt(times, time);
+  return frame + 1 < times.length && times[frame + 1] - time < time - times[frame]
+    ? frame + 1
+    : frame;
 }
 
 // The last frame at or before the time.
