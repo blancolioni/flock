@@ -8,6 +8,7 @@ with Ada.Strings.Maps;
 with Ada.Strings.Unbounded;
 
 with Flock.Builds.Elite;
+with Flock.Cockpits;
 
 package body Flock.Builds.Modular.Files is
 
@@ -40,10 +41,14 @@ package body Flock.Builds.Modular.Files is
    function Trim (Text : String) return String
    is (Ada.Strings.Fixed.Trim (Text, Blanks, Blanks));
 
-   function File_Name (Kind : Part_Kind) return String
+   function In_File (Image : String) return String
    is (Ada.Strings.Fixed.Translate
-         (Ada.Characters.Handling.To_Lower (Kind'Image),
+         (Ada.Characters.Handling.To_Lower (Image),
           Ada.Strings.Maps.To_Mapping ("_", "-")));
+   --  How a design writes the name of a value
+
+   function File_Name (Kind : Part_Kind) return String
+   is (In_File (Kind'Image));
    --  What a design calls this part, such as fuel-tank
 
    function Own_Properties (Kind : Part_Kind) return String
@@ -62,6 +67,10 @@ package body Flock.Builds.Modular.Files is
           when Band_Drive       => "thrust wall recharge",
           when Launcher         => "missiles tubes face");
    --  The properties that only this kind of part has
+
+   Cockpit_Properties : constant String :=
+                          "position top-left top top-right left centre right"
+                          & " bottom-left bottom bottom-right";
 
    function Contains_Word (List, Word : String) return Boolean
    is (Ada.Strings.Fixed.Index (" " & List & " ", " " & Word & " ") > 0);
@@ -97,6 +106,10 @@ package body Flock.Builds.Modular.Files is
       Flown_Like : Unbounded_String;
       Parts      : Part_Vectors.Vector;
 
+      Cockpit     : Flock.Cockpits.Cockpit_Type;
+      Has_Cockpit : Boolean := False;
+      In_Cockpit  : Boolean := False;
+
       In_Part    : Boolean := False;
       Kind       : Part_Kind := Hull;
       Part_Line  : Positive := 1;
@@ -109,7 +122,7 @@ package body Flock.Builds.Modular.Files is
       procedure Read_Line (Content : String);
 
       procedure Finish_Part;
-      --  Add the part that has been read, if there is one
+      --  Add the part or cockpit that has been read, if there is one
 
       function Aims_At_Missiles return Boolean;
       --  Whether a weapon is only for defence against missiles
@@ -119,6 +132,9 @@ package body Flock.Builds.Modular.Files is
 
       function Face return Flock.Ships.Ship_Face;
       --  Where missiles come out
+
+      function New_Cockpit return Flock.Cockpits.Cockpit_Type;
+      --  From Properties
 
       function New_Part return Part_Type;
       --  From Properties
@@ -240,9 +256,12 @@ package body Flock.Builds.Modular.Files is
       begin
          if In_Part then
             Parts.Append (New_Part);
-            Properties.Clear;
-            In_Part := False;
+         elsif In_Cockpit then
+            Cockpit := New_Cockpit;
          end if;
+         Properties.Clear;
+         In_Part := False;
+         In_Cockpit := False;
       end Finish_Part;
 
       -----------
@@ -274,6 +293,85 @@ package body Flock.Builds.Modular.Files is
                Item.Line);
          end if;
       end Mount;
+
+      -----------------
+      -- New_Cockpit --
+      -----------------
+
+      function New_Cockpit return Flock.Cockpits.Cockpit_Type is
+         use Flock.Cockpits;
+
+         Result : Cockpit_Type;
+         Used   : array (Component_Type) of Boolean := [others => False];
+
+         procedure Add
+           (Word    : String;
+            Place   : Place_Type;
+            At_Line : Positive);
+
+         ---------
+         -- Add --
+         ---------
+
+         procedure Add
+           (Word    : String;
+            Place   : Place_Type;
+            At_Line : Positive)
+         is
+         begin
+            for Component in Component_Type loop
+               if Word = In_File (Component'Image) then
+                  if Used (Component) then
+                     Fail ("the cockpit already has " & Word, At_Line);
+                  elsif Component in Overlay_Type
+                    and then Place /= Centre
+                  then
+                     Fail (Word & " can only be in the centre", At_Line);
+                  elsif Component not in Overlay_Type
+                    and then Place = Centre
+                  then
+                     Fail ("only crosshair and markers can be in the centre",
+                           At_Line);
+                  end if;
+                  Used (Component) := True;
+                  Result.Layout (Place).Append (Component);
+                  return;
+               end if;
+            end loop;
+            Fail ("a cockpit cannot have """ & Word & """, only crosshair,"
+                  & " markers, target, scanner, speed, engine, hull,"
+                  & " shields, walls, damage and warnings", At_Line);
+         end Add;
+
+      begin
+         if Properties.Contains ("position") then
+            Result.Has_Position := True;
+            Result.Position := Vector ("position");
+         end if;
+         for Place in Place_Type loop
+            if Properties.Contains (In_File (Place'Image)) then
+               declare
+                  Item : constant Property_Type :=
+                           Properties (In_File (Place'Image));
+                  Rest : Unbounded_String := Item.Value;
+               begin
+                  while Rest /= "" loop
+                     declare
+                        Left : constant String := To_String (Rest);
+                        Word : constant String := First_Word (Left);
+                     begin
+                        Add (Word, Place, Item.Line);
+                        Rest :=
+                          To_Unbounded_String
+                            (Trim (Left (Left'First + Word'Length
+                                         .. Left'Last)));
+                     end;
+                  end loop;
+               end;
+            end if;
+         end loop;
+         return Result;
+      end New_Cockpit;
 
       --------------
       -- New_Part --
@@ -470,6 +568,13 @@ package body Flock.Builds.Modular.Files is
                    Trim
                      (Line_Text
                         (Line_Text'First + Key'Length .. Line_Text'Last));
+
+         Section : constant String :=
+                     (if In_Cockpit then "cockpit" else File_Name (Kind));
+         Allowed : constant String :=
+                     (if In_Cockpit then Cockpit_Properties
+                      else "mass position size strength needs "
+                           & Own_Properties (Kind));
       begin
          if Key = "" then
             return;
@@ -489,10 +594,23 @@ package body Flock.Builds.Modular.Files is
             end if;
          end loop;
 
+         if Key = "cockpit" then
+            if Value /= "" then
+               Fail ("put what the cockpit has on the lines below it", Line);
+            elsif Has_Cockpit then
+               Fail ("a ship can have only one cockpit", Line);
+            end if;
+            Finish_Part;
+            Has_Cockpit := True;
+            In_Cockpit := True;
+            return;
+         end if;
+
          if Key in "ship" | "flown-like" then
             if Value = "" then
                Fail (Key & " needs a value", Line);
-            elsif In_Part or else not Parts.Is_Empty then
+            elsif In_Part or else Has_Cockpit or else not Parts.Is_Empty
+            then
                Fail (Key & " must come before all parts", Line);
             elsif (if Key = "ship" then Name else Flown_Like) /= "" then
                Fail (Key & " is given twice", Line);
@@ -514,18 +632,17 @@ package body Flock.Builds.Modular.Files is
                end if;
                Flown_Like := To_Unbounded_String (Value);
             end if;
-         elsif not In_Part then
+         elsif not In_Part and then not In_Cockpit then
             Fail ("""" & Key & """ is not a kind of part", Line);
-         elsif not Contains_Word
-                     ("mass position size strength needs "
-                      & Own_Properties (Kind), Key)
-         then
+         elsif not Contains_Word (Allowed, Key) then
             Fail
-              ((if (for some Each in Part_Kind =>
-                      Contains_Word (Own_Properties (Each), Key))
-                then File_Name (Kind) & " cannot have " & Key
+              ((if Contains_Word
+                     ("mass size strength needs " & Cockpit_Properties, Key)
+                  or else (for some Each in Part_Kind =>
+                             Contains_Word (Own_Properties (Each), Key))
+                then Section & " cannot have " & Key
                 else """" & Key & """ is not a part or a property of "
-                     & File_Name (Kind)),
+                     & Section),
                Line);
          elsif Properties.Contains (Key) then
             Fail (Key & " is given twice", Line);
@@ -612,6 +729,7 @@ package body Flock.Builds.Modular.Files is
             else Flock.Ships.Kind_Scout);
          Build.Name := Name;
          Build.Parts := Parts;
+         Build.Cockpit := Cockpit;
          if Name = "" then
             Fail ("the design has no name: start it with a line such as"
                   & " ""ship Patrol boat""", 0);

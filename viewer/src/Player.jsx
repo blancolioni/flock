@@ -1,4 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { Cockpit } from './Cockpit.jsx';
+import { LOOKS } from './cockpit.js';
 import { teamColours } from './colours.js';
 import { brokenParts, frameAt, stepAt, strengthName } from './recording.js';
 import { FlockScene } from './scene.js';
@@ -14,6 +16,7 @@ export default function Player({ recording, name }) {
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [attached, setAttached] = useState(null);
+  const [look, setLook] = useState(null); // out of the cockpit, or null to see the ship
   const [colours, setColours] = useState(() => teamColours(teams, recording.ships));
 
   useEffect(() => {
@@ -26,6 +29,20 @@ export default function Player({ recording, name }) {
   useEffect(() => scene.current.setPlaying(playing), [recording, playing]);
   useEffect(() => { scene.current.speed = speed; }, [recording, speed]);
   useEffect(() => scene.current.attach(attached), [recording, attached]);
+  useEffect(
+    () => scene.current.setLook(attached === null ? null : look), [recording, attached, look],
+  );
+  useEffect(() => {
+    const onKey = (event) => {
+      if (attached === null || event.ctrlKey || event.altKey || event.metaKey
+        || event.target.matches?.('select')) return;
+      if (event.key.toLowerCase() === 'c') setLook(look ? null : 'ahead');
+      const chosen = Object.keys(LOOKS)[Number(event.key) - 1];
+      if (chosen) setLook(chosen);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [attached, look]);
 
   const frame = frameAt(times, time);
   const caught = recording.caught[frame];
@@ -45,7 +62,18 @@ export default function Player({ recording, name }) {
   const goals = new Map(recording.goals[frame].map((g) => [g.team, g.reached]));
   return (
     <div className="player">
-      <div className="view" ref={container} />
+      <div className="view" ref={container}>
+        {followed && look && scene.current && (
+          <Cockpit
+            recording={recording}
+            boid={followed}
+            time={time}
+            look={look}
+            eyes={scene.current.eyes.get(followed)[look]}
+            colours={colours}
+          />
+        )}
+      </div>
 
       <aside className="panel">
         <h1 title={name}>{name}</h1>
@@ -99,6 +127,23 @@ export default function Player({ recording, name }) {
         >
           Overview
         </button>
+        {followed && (
+          <>
+            <div className="looks">
+              <button aria-pressed={!look} title="C" onClick={() => setLook(null)}>Follow</button>
+              <button aria-pressed={!!look} title="C" onClick={() => setLook(look ?? 'ahead')}>Cockpit</button>
+            </div>
+            {look && (
+              <div className="looks">
+                {Object.keys(LOOKS).map((name, i) => (
+                  <button key={name} aria-pressed={look === name} title={`${i + 1}`} onClick={() => setLook(name)}>
+                    {name[0].toUpperCase() + name.slice(1)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
         {followed?.shields && present.includes(followed) && (
           <p className="shields">
             Shields

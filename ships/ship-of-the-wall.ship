@@ -409,3 +409,12 @@ launcher
   missiles   10
   tubes      2
   face       back
+
+cockpit                     # a bridge on top. Its guns fire to the sides, so no crosshair
+  position     2 9 0
+  centre       markers
+  top          warnings
+  top-left     damage
+  bottom-left  hull walls
+  bottom       scanner
+  bottom-right target speed engine

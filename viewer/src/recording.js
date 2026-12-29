@@ -28,8 +28,8 @@ export function parseRecording(text) {
   const obstacles = buildTracks(frames, 'obstacles');
   const missiles = buildTracks(frames.map((f) => ({ missiles: f.missiles ?? [] })), 'missiles');
 
-  const missileTeam = new Map(
-    frames.flatMap((f) => f.missiles ?? []).map((m) => [m.id, m.team]),
+  const missileById = new Map(
+    frames.flatMap((f) => f.missiles ?? []).map((m) => [m.id, m]),
   );
 
   const teamOf = new Map();
@@ -95,7 +95,8 @@ export function parseRecording(text) {
     ),
     missiles: missiles.map((track) => ({
       ...track,
-      team: missileTeam.get(track.id),
+      team: missileById.get(track.id).team,
+      target: missileById.get(track.id).target, // an id, or undefined in older files
       ups: findUps(track),
       thrusts: new Float32Array(frames.length).fill(20), // the engine is always on
     })),
@@ -104,6 +105,9 @@ export function parseRecording(text) {
     ships,
     // The parts of each kind of ship that is made from them
     designs: new Map((data.designs ?? []).map((d) => [d.ship, d.parts])),
+    // What their designs say about the cockpit: what goes where, and the eyes of the pilot
+    cockpits: new Map((data.designs ?? []).filter((d) => d.cockpit).map((d) => [d.ship, d.cockpit])),
+    eyes: new Map((data.designs ?? []).filter((d) => d.eyes).map((d) => [d.ship, d.eyes])),
   };
   recording.teams = [...new Set(recording.boids.map((b) => b.team))].sort(
     (a, b) => a - b,
@@ -141,6 +145,10 @@ function buildTracks(frames, key) {
       if (item.energy !== undefined) {
         track.energies ??= new Float32Array(frames.length); // from 0 to 1
         track.energies[index] = item.energy;
+      }
+      if (item.target !== undefined && track.forwards) {
+        track.targets ??= new Int32Array(frames.length); // 0 for none
+        track.targets[index] = item.target;
       }
       if (item.shields) { // how full they are at the front and the back, from 0 to 1
         track.shields ??= new Float32Array(frames.length * 2); // empty if not in the file

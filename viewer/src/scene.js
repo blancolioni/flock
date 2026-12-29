@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { findBandHits } from './band-hits.js';
 import { Bands } from './bands.js';
+import { COCKPIT_FOV, LOOKS } from './cockpit.js';
 import { Exhausts } from './exhaust.js';
+import { findEyes } from './eyes.js';
 import { Fight } from './fight.js';
 import { pickBoid } from './pick.js';
 import { frameAt, sampleTrack } from './recording.js';
 import { createShip, enlargement, FREE_SIZE, packConditions } from './ships.js';
 
+const FOV = 50; // degrees
 const CLICK_MOVE = 4; // a pointer that moves further than this turns the view, in pixels
 
 // Draws one recording, and owns the playback clock and the camera.
@@ -23,6 +26,7 @@ export class FlockScene {
     this.playing = false;
     this.speed = 1;
     this.attached = null;
+    this.look = null; // one of LOOKS in the cockpit, or null outside the ship
     this.chaseLengths = 4; // distance behind a boid, in lengths of that boid
     this.state = {
       position: [0, 0, 0], velocity: [0, 0, 0],
@@ -46,7 +50,7 @@ export class FlockScene {
     sun.position.set(1, 1, 1);
     this.scene.add(sun);
 
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1e7);
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 1e7);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
 
     this.box = new THREE.Box3(
@@ -63,7 +67,7 @@ export class FlockScene {
     this.scene.add(...this.fight.meshes, ...this.bands.meshes);
 
     this.onWheel = (event) => {
-      if (this.attached === null) return;
+      if (this.attached === null || this.look) return;
       event.preventDefault();
       this.chaseLengths = THREE.MathUtils.clamp(
         this.chaseLengths * Math.exp(event.deltaY * 0.001),
@@ -128,6 +132,7 @@ export class FlockScene {
 
   addBoids() {
     this.sizes = new Map(); // of each boid along its longest side, in metres
+    this.eyes = new Map(); // of each pilot for each of LOOKS, as [ahead, above, beside] in metres
     const missiles = this.recording.missiles.map((m) => ({ ...m, ship: 'missile', radius: 0.42 }));
     // One fleet for each kind of ship in each team
     const kinds = new Map(
@@ -142,8 +147,14 @@ export class FlockScene {
       const { geometry, reach, materials, nozzles, highlight, partCount } = createShip(
         team, ship ?? this.recording.ships.get(team), this.recording.designs,
       );
+      const given = this.recording.eyes.get(ship ?? this.recording.ships.get(team));
+      const found = given ? {} : findEyes(geometry);
       for (const boid of boids) {
-        this.sizes.set(boid, boid.radius ? boid.radius / reach : FREE_SIZE);
+        const size = boid.radius ? boid.radius / reach : FREE_SIZE;
+        this.sizes.set(boid, size);
+        this.eyes.set(boid, Object.fromEntries(Object.keys(LOOKS).map(
+          (look) => [look, given ?? found[look].map((value) => size * value)],
+        )));
       }
       const alarm = new THREE.InstancedBufferAttribute(new Float32Array(boids.length), 1);
       alarm.setUsage(THREE.DynamicDrawUsage);
@@ -246,6 +257,14 @@ export class FlockScene {
     if (index === null && wasAttached) this.resetView();
   }
 
+  // Look out of the cockpit of the boid that the camera is attached to, or at it from behind
+  // with null.
+  setLook(look) {
+    this.look = look;
+    this.camera.fov = look ? COCKPIT_FOV : FOV;
+    this.camera.updateProjectionMatrix();
+  }
+
   // Look in from the maximum z side, far enough back to see the whole box.
   resetView() {
     const centre = this.box.getCenter(new THREE.Vector3());
@@ -305,6 +324,14 @@ export class FlockScene {
     const position = new THREE.Vector3(...this.state.position);
     const distance = this.chaseLengths * this.sizes.get(boids[this.attached]);
     this.findAxes();
+    if (this.look) {
+      this.camera.position.copy(position).add(this.onAxes(this.eyes.get(boids[this.attached])[this.look]));
+      this.camera.up.copy(this.up);
+      this.camera.lookAt(
+        this.onAxes(LOOKS[this.look].towards).add(this.camera.position),
+      );
+      return;
+    }
     this.camera.position
       .copy(position)
       .addScaledVector(this.forward, -distance)
@@ -313,6 +340,15 @@ export class FlockScene {
     this.camera.lookAt(
       position.addScaledVector(this.forward, distance),
     );
+  }
+
+  // A place on the ship whose axes findAxes has found, as an offset in the world. There,
+  // this.right is on the left.
+  onAxes([ahead, above, beside]) {
+    return new THREE.Vector3()
+      .addScaledVector(this.forward, ahead)
+      .addScaledVector(this.up, above)
+      .addScaledVector(this.right, -beside);
   }
 
   // Where a boid is now, its axes, and how much larger to draw it, or null if it does not exist.

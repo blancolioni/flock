@@ -6,6 +6,7 @@ with Ada.Strings.Unbounded;
 
 with Flock.Boids;
 with Flock.Builds.Modular;
+with Flock.Cockpits;
 with Flock.Missiles;
 with Flock.Obstacles;
 with Flock.Routes;
@@ -77,6 +78,11 @@ package body Flock.Output.Json is
       return String;
    --  What the ships in World that are made from parts look like, or nothing
    --  if there are none
+
+   function Cockpit_To_Json
+     (Cockpit : Flock.Cockpits.Cockpit_Type)
+      return String;
+   --  Nothing if the design says nothing about it
 
    function Condition_To_Json
      (Condition : Flock.Ships.Condition_Type)
@@ -181,6 +187,7 @@ package body Flock.Output.Json is
    function To_Json (Missile : Flock.Missiles.Missile_Type) return String
    is ("{""id"": " & Trim (Missile.Id'Image)
        & ", ""team"": " & Trim (Missile.Team'Image)
+       & ", ""target"": " & Trim (Missile.Target'Image)
        & ", ""position"": " & To_Json (Missile.Position)
        & ", ""velocity"": " & To_Json (Flock.Missiles.Velocity (Missile))
        & "}");
@@ -207,6 +214,45 @@ package body Flock.Output.Json is
    --  The ship of each team
 
    function To_Json (Ids : Flock.Worlds.Boid_Id_Vectors.Vector) return String;
+
+   ---------------------
+   -- Cockpit_To_Json --
+   ---------------------
+
+   function Cockpit_To_Json
+     (Cockpit : Flock.Cockpits.Cockpit_Type)
+      return String
+   is
+      use Ada.Strings.Unbounded;
+
+      function Name (Image : String) return String
+      is ("""" & Ada.Characters.Handling.To_Lower (Image) & """");
+
+      Layout : Unbounded_String;
+   begin
+      for Place in Cockpit.Layout'Range loop
+         if not Cockpit.Layout (Place).Is_Empty then
+            declare
+               Components : Unbounded_String;
+            begin
+               for Component of Cockpit.Layout (Place) loop
+                  Append (Components,
+                          (if Components = "" then "" else ", ")
+                          & Name (Component'Image));
+               end loop;
+               Append (Layout,
+                       (if Layout = "" then "" else ", ")
+                       & Name (Place'Image) & ": ["
+                       & To_String (Components) & "]");
+            end;
+         end if;
+      end loop;
+      return (if Cockpit.Has_Position
+              then ", ""eyes"": " & Direction_To_Json (Cockpit.Position)
+              else "")
+        & (if Flock.Cockpits.Has_Layout (Cockpit)
+           then ", ""cockpit"": {" & To_String (Layout) & "}" else "");
+   end Cockpit_To_Json;
 
    ------------------------
    -- Conditions_To_Json --
@@ -297,7 +343,8 @@ package body Flock.Output.Json is
          Append (Result,
                  (if Result = "" then ", ""designs"": [" else ", ")
                  & "{""ship"": """ & Build.Name & """, ""parts"": "
-                 & Parts_To_Json (Build.Parts) & "}");
+                 & Parts_To_Json (Build.Parts)
+                 & Cockpit_To_Json (Build.Cockpit) & "}");
       end loop;
       return To_String (Result) & (if Result = "" then "" else "]");
    end Designs_To_Json;

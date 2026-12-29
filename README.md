@@ -479,6 +479,36 @@ If there is a mistake in the file, the message says where:
 
     flock-driver: ships/gunboat.ship:18: protection must be a percentage, such as 20%
 
+A design can also say what its [cockpit](#cockpit) looks like in the viewer. That does not change how
+the ship flies, and it is not a part, so it has no mass:
+
+    cockpit
+      position      2 9 0         # the pilot's eyes
+      centre        crosshair markers
+      top           warnings
+      bottom-left   hull shields
+      bottom        scanner
+      bottom-right  target speed
+
+Everything is optional. Without a `position` the viewer finds a place on top of the ship. The places are
+`top-left`, `top`, `top-right`, `left`, `centre`, `right`, `bottom-left`, `bottom` and `bottom-right`.
+Each can have several components, from top to bottom. If you name any place, you only get
+what you list. Otherwise you get the default, which has all of these:
+
+| Component | Shows |
+|---|---|
+| `crosshair` | Where the ship points. Only in the `centre` |
+| `markers` | Brackets around the target or an arrow towards it, and a diamond around each missile that comes in. Only in the `centre` |
+| `target` | Its name, distance, how fast it comes closer, and its hull or energy |
+| `scanner` | The ships around this one, each on a line from the disc that shows how far above or below it is |
+| `speed`, `engine` | Speed, and how hard the engine pushes compared with the most it does in the recording |
+| `hull` | The hull, or the energy of a ship that has that |
+| `shields`, `walls` | For ships that have them |
+| `damage` | The parts that are broken |
+| `warnings` | Missiles that come in, a hull that is nearly gone, and lost bands or sensors |
+
+`ships/ship-of-the-wall.ship` has a cockpit of its own.
+
 ## Senses
 
 A boid aligns and groups only with teammates that it can see, and only with the
@@ -554,9 +584,10 @@ that have landed. They are not in `boids` until they go out again, with the same
 
 `designs` has the ships made from parts, if there are any. Each part is a box:
 `position` is its centre and `extent` how far it goes from there each way, in metres,
-both as `[forward, up, right]`.
+both as `[forward, up, right]`. `cockpit` has the components in each place, and `eyes` the
+position of the pilot, if the design says so.
 
-`missiles` has those in flight, and `blasts` what happened since the previous
+`missiles` has those in flight, with the id of their `target`, and `blasts` what happened since the previous
 frame: an `explosion` next to a ship, a `puff` for a missile that was destroyed or
 gave up, or an `ecm` pulse. Both are left out until the first launch.
 
@@ -574,6 +605,19 @@ to zoom. Click on a ship, or on its name in the panel, to follow it. Ships are n
 Trader 1 and Light fighter 1, and boids without a ship are Boid 1 and so on. Hold the mouse over a
 name to see its id in the file. Next to the time is the step of the
 simulator, to point at an exact moment.
+
+### Cockpit
+
+While you follow a ship, choose Cockpit in the panel to see what its pilot sees. You can look ahead,
+left, right and back, and click on another ship to change to its cockpit. The keys are
+`C` for in and out, and `1` to `4` for the way to look. The arrow points to a
+target that is out of view. The scanner picks its range from how far away the target is, or
+the nearest enemy, and its two lines show what is in view. It shows every ship in
+range, also those that the pilot has not seen, but only up to 50 metres when all sensors are broken.
+Missiles are only marked in recordings made since the viewer got its cockpit. A design can have
+[a cockpit of its own](#your-own-designs).
+
+### Ships
 
 Team 1 flies the Cobra Mark III, team 2 the Fer-de-Lance, team 3 the Viper and
 team 4 the Thargoid, unless the file says otherwise. Further teams start again

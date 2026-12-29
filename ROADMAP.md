@@ -564,13 +564,18 @@ The second half of milestone 15. Pilots do not know yet that their fuel can run 
 little of it they should coast more, use gravity, slow down in an atmosphere, and turn back
 in time.
 
-### 23. A cockpit view
+### 23. A cockpit view (done)
 
-A camera in the pilot's seat, next to the one that follows a ship. It looks ahead and turns
-with the ship, also when it rolls, and can look back, left and right. Oolite has no cockpit
-models, but it does have a place for the camera in each direction for the ships that a
-player can fly, and a display over the view with a crosshair, a scanner, and dials for
-shields, energy and speed. The viewer can use those places, work one out for the other
-ships, and draw a display of its own from what is in the file: the target, missiles that
-come in, the hull or energy, and the shields. A design in a file can say where its cockpit
-is.
+The viewer can look out of the cockpit of the ship that it follows: ahead, left, right and back. It
+turns and rolls with the ship. Over the view is a display with a crosshair, a scanner and
+instruments. There is one layout for all ships, and a design in a file can have its own: a
+`cockpit` with the position of the pilot, and the names of the components in each of nine
+places. [The README](README.md#your-own-designs) lists them.
+
+- The ship itself is drawn too, so the default position is on top, high enough to see over it. To
+  look back, the pilot sits further back. The viewer works this out from the shape, and
+  does not use the places from Oolite.
+- The driver adds the target of each missile to the file. The simulator does the same as before.
+- The scanner shows all ships in range, and not only those that the pilot has seen, because the
+  file does not say which. It does not have fuel or the number of missiles left either, so
+  there are no instruments for those.

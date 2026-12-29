@@ -22,6 +22,7 @@ with Flock.Boids;
 with Flock.Builds.Elite;
 with Flock.Builds.Modular;
 with Flock.Builds.Modular.Files;
+with Flock.Cockpits;
 with Flock.Gravity;
 with Flock.Metrics;
 with Flock.Missiles;
@@ -2496,6 +2497,66 @@ procedure Flock_Tests is
             Start & Hull & "band-drive" & LF & "mass 1" & LF & "size 1 1 1"
             & LF & "strength 5" & LF & "thrust 9" & LF & "recharge 1",
             "boat:6: band-drive has no wall");
+      end;
+
+      declare
+         use Flock.Cockpits;
+
+         Seat    : constant String := Start & Hull & "cockpit" & LF;
+         Plain   : constant Cockpit_Type :=
+                     Parse (Start & Hull, "boat").Cockpit;
+         Moved   : constant Cockpit_Type :=
+                     Parse (Seat & "position 1 2 -3", "boat").Cockpit;
+         Cockpit : constant Cockpit_Type :=
+                     Parse (Start & "cockpit" & LF
+                            & "centre markers" & LF
+                            & "bottom-left speed   hull # comment" & LF
+                            & Hull, "boat").Cockpit;
+      begin
+         Check ("a design does not need a cockpit",
+                not Plain.Has_Position and then not Has_Layout (Plain));
+         Check ("a cockpit can have only a position",
+                Moved.Has_Position and then not Has_Layout (Moved)
+                and then Moved.Position = (1.0, 2.0, -3.0));
+         Check ("a cockpit has its components in the order of the design",
+                not Cockpit.Has_Position
+                and then Cockpit.Layout (Bottom_Left).Last_Index = 2
+                and then Cockpit.Layout (Bottom_Left) (1)
+                         = Flock.Cockpits.Speed
+                and then Cockpit.Layout (Bottom_Left) (2)
+                         = Flock.Cockpits.Hull
+                and then Cockpit.Layout (Centre) (1) = Markers
+                and then Cockpit.Layout (Top).Is_Empty);
+         Check ("a ship of the wall has its own cockpit",
+                Has_Layout (Read (Folder & "ship-of-the-wall.ship").Cockpit));
+
+         Check_Message
+           ("a cockpit with something else", Seat & "top radio",
+            "boat:7: a cockpit cannot have ""radio"", only crosshair,"
+            & " markers, target, scanner, speed, engine, hull, shields,"
+            & " walls, damage and warnings");
+         Check_Message
+           ("a cockpit with two scanners",
+            Seat & "top scanner" & LF & "left speed scanner",
+            "boat:8: the cockpit already has scanner");
+         Check_Message
+           ("a crosshair in a corner", Seat & "top-left crosshair",
+            "boat:7: crosshair can only be in the centre");
+         Check_Message
+           ("a scanner over the view", Seat & "centre crosshair scanner",
+            "boat:7: only crosshair and markers can be in the centre");
+         Check_Message
+           ("a cockpit with a mass", Seat & "mass 1",
+            "boat:7: cockpit cannot have mass");
+         Check_Message
+           ("a cockpit with an unknown place", Seat & "middle scanner",
+            "boat:7: ""middle"" is not a part or a property of cockpit");
+         Check_Message
+           ("a hull with instruments", Start & "hull" & LF & "top scanner",
+            "boat:3: hull cannot have top");
+         Check_Message
+           ("two cockpits", Seat & "cockpit",
+            "boat:7: a ship can have only one cockpit");
       end;
 
       begin

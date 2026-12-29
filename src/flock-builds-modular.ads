@@ -1,5 +1,6 @@
 with Flock.Builds.Bands;
 with Flock.Builds.Shields;
+with Flock.Cockpits;
 with Flock.Ships;
 with Flock.Vectors;
 
@@ -131,6 +132,11 @@ package Flock.Builds.Modular is
    --  - a trader: slow, heavy and tough, with two turrets
 
    function Parts (Build : Modular_Build) return Part_Array;
+
+   function Cockpit
+     (Build : Modular_Build)
+      return Flock.Cockpits.Cockpit_Type;
+   --  Only a design in a file can say something about it
 
    function Mass (Build : Modular_Build) return Positive_Real;
    --  Including fuel
@@ -269,10 +275,16 @@ private
 
    type Modular_Build is new Build_Interface with
       record
-         Kind  : Flock.Ships.Ship_Kind := Flock.Ships.Kind_Scout;
-         Name  : Ada.Strings.Unbounded.Unbounded_String;
-         Parts : Part_Vectors.Vector;
+         Kind    : Flock.Ships.Ship_Kind := Flock.Ships.Kind_Scout;
+         Name    : Ada.Strings.Unbounded.Unbounded_String;
+         Parts   : Part_Vectors.Vector;
+         Cockpit : Flock.Cockpits.Cockpit_Type;
       end record;
+
+   function Cockpit
+     (Build : Modular_Build)
+      return Flock.Cockpits.Cockpit_Type
+   is (Build.Cockpit);
 
    function Parts (Build : Modular_Build) return Part_Array
    is ([for I in 1 .. Build.Parts.Last_Index => Build.Parts (I)]);
