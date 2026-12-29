@@ -161,7 +161,41 @@ fights between equal teams of 20 Cobras:
   with classic flight, and lose to them with Newtonian flight. Thargoids
   usually beat everyone.
 
-### 9. Limited fuel
+### 9. Thargons
+
+Thargoids launch thargons: small robot ships that attack on their own. In Oolite
+each Thargoid carries five, and can launch one every 1.5 seconds. A thargon has
+150 energy, a pulse laser that fires forwards, and flies almost as fast as its
+mothership. When there are no motherships left, thargons stop fighting and drift.
+
+This is the first time that ships join the world during a run. Thargons are in
+the same team as their mothership, but fly and look different, so ships and
+behaviours have to belong to a boid and not to its team. Questions to answer:
+
+- How many Vipers are 5 Thargoids worth, with and without thargons?
+- Does it pay to go for the motherships first, or for whatever is nearest?
+- Do thargons that flock do better than thargons that each fight alone?
+
+### 10. Missiles
+
+Ships carry a few missiles, which chase their target and explode near it. In
+Oolite a Viper has one, a Fer-de-Lance two and a Cobra three. A missile is more
+than twice as fast as any of them and turns much harder, but has only 5 energy,
+so a laser can shoot it down. The blast hurts everything close by, teammates
+included. This builds on launching thargons. Decisions to make:
+
+- When to fire one, since they do not come back.
+- How to escape: dodge until it is out of range, shoot it, or put a rock or
+  planet in between.
+- Whether to include ECM, which destroys missiles. In Oolite, Vipers,
+  Fers-de-Lance and Thargoids always have it, and few Cobras do.
+
+Questions to answer:
+
+- Is it better to fire together, or to save missiles for ships that flee?
+- Does a tight formation suffer more from blasts than a loose one?
+
+### 11. Limited fuel
 
 Thrust uses up fuel, so boids have to coast, use gravity, or slow down in an
 atmosphere. With Newtonian flight, the main engine and the thrusters can use
