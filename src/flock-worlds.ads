@@ -4,6 +4,7 @@ with Flock.Boids;
 with Flock.Builds;
 with Flock.Gravity;
 with Flock.Missiles;
+with Flock.Neighbours;
 with Flock.Obstacles;
 with Flock.Routes;
 with Flock.Vectors;
@@ -497,6 +498,8 @@ private
       record
          Gravity    : Gravity_Holders.Holder;
          Boids      : Flock.Boids.Boid_Vectors.Vector;
+         Index      : Flock.Neighbours.Neighbour_Index;
+         --  Of where they are. Clear it when that changes.
          Builds     : Build_Maps.Map;
          --  Of the ships of these boids. Behaviours cannot see them.
          Decks      : Deck_Maps.Map;
@@ -527,6 +530,9 @@ private
          Step_Count : Natural           := 0;
          Time       : Non_Negative_Real := 0.0;
       end record;
+
+   procedure Refresh_Index (World : in out World_Type'Class);
+   --  Build the index if it is out of date. Searches are slow without it.
 
    procedure Remove_Boid
      (World : in out World_Type'Class;

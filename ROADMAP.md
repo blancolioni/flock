@@ -553,10 +553,20 @@ of four against four, for up to five minutes. Each comparison is 64 battles, 32 
 The bands of one ship do not protect the ships behind it. A ship that flees shows its stern, where it
 has no wall. The line knows where all enemies are, however far away.
 
-### 21. A faster neighbour search
+### 21. A faster neighbour search (done)
 
-Every boid looks at every other boid, which limits runs to a few hundred boids. The results
-have to stay exactly the same.
+Every boid looked at every other boid, which limited runs to a few hundred boids. The results
+are exactly the same as before: 27 runs of all kinds gave the same files, byte for byte.
+
+- Most of the time did not go to finding neighbours, but to reading and copying whole boids, which
+  are several kilobytes each. The world now keeps a small list with only the position, number
+  and team of each boid, and looks at the boid itself when it is near enough.
+- With 400 boids a step takes about 20 to 50 ms, instead of 40 to 100. With 1200 it takes about
+  200 ms. An optimised build, `alr build --release`, is about twice as fast again and gave the same
+  files in those 27 runs.
+- Moving boids apart at the start took 9 seconds with 1200 boids, and now takes less than one.
+- There is no grid. Boids start close together and look 50 m or more around them, so most of them
+  are in range of each other. Going through the small list is only a few percent of the time.
 
 ### 22. Saving fuel
 

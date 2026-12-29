@@ -15,7 +15,8 @@ package body Flock.Worlds is
    --  Remove boids that hit an obstacle during the last step. Starts has the
    --  position of each boid before the step.
 
-   procedure Count_Contacts (World : in out World_Type'Class);
+   procedure Count_Contacts (World : in out World_Type'Class)
+   with Pre => Flock.Neighbours.Is_Ready (World.Index);
 
    procedure Catch_Prey
      (World     : in out World_Type'Class;
@@ -32,6 +33,21 @@ package body Flock.Worlds is
 
    procedure Update_Journeys (World : in out World_Type'Class);
    --  Give a new goal to each team that has reached its present one
+
+   function Extent (Boid : Flock.Boids.Boid_Type) return Non_Negative_Real
+   is (Real'Max
+         (Boid.Radius,
+          Flock.Boids.Girth (Boid)
+          + (if Flock.Ships.Is_Large (Boid.Ship) then Boid.Ship.Keel
+             else 0.0)));
+   --  No part of its hull is further from its centre than this
+
+   procedure With_Index
+     (World   : World_Type'Class;
+      Process : not null access
+        procedure (Index : Flock.Neighbours.Neighbour_Index));
+   --  Call Process with the index of World, or with a new one if that is out
+   --  of date
 
    ------------
    -- Aboard --
@@ -60,6 +76,7 @@ package body Flock.Worlds is
    is
    begin
       World.Boids.Append (Boid);
+      Flock.Neighbours.Clear (World.Index);
       World.Largest := Real'Max (@, Boid.Radius);
       World.Highest_Id := Boid_Id'Max (@, Boid.Id);
    end Add_Boid;
@@ -229,16 +246,25 @@ package body Flock.Worlds is
    procedure Count_Contacts (World : in out World_Type'Class) is
       use Flock.Vectors;
       Touching : Boid_Pair_Sets.Set;
+      Longest  : Non_Negative_Real := 0.0;
+      --  The largest Extent of all boids
    begin
+      for Boid of World.Boids loop
+         Longest := Real'Max (@, Extent (Boid));
+      end loop;
       for I in 1 .. World.Boids.Last_Index loop
          declare
             A : Flock.Boids.Boid_Type renames World.Boids (I);
          begin
-            for J in I + 1 .. World.Boids.Last_Index loop
+            for Spot of Flock.Neighbours.Around
+              (World.Index, A.Position, Extent (A) + Longest)
+            loop
                declare
-                  B : Flock.Boids.Boid_Type renames World.Boids (J);
+                  B : Flock.Boids.Boid_Type renames
+                        World.Boids (Spot.Index);
                begin
-                  if Norm (Flock.Boids.Offset (A, B))
+                  if Spot.Index > I
+                    and then Norm (Flock.Boids.Offset (A, B))
                     < Flock.Boids.Girth (A) + Flock.Boids.Girth (B)
                   then
                      Touching.Insert ((A.Id, B.Id));
@@ -296,7 +322,9 @@ package body Flock.Worlds is
       return Natural
    is
    begin
-      if Id > 0 then
+      if Id > 0 and then Flock.Neighbours.Is_Ready (World.Index) then
+         return Flock.Neighbours.Find (World.Index, Id);
+      elsif Id > 0 then
          for I in 1 .. World.Boids.Last_Index loop
             if World.Boids (I).Id = Id then
                return I;
@@ -319,20 +347,31 @@ package body Flock.Worlds is
                    Offset    : Flock.Vectors.Vector_3;
                    Distance  : Non_Negative_Real))
    is
-      use Flock.Vectors;
-   begin
-      for Other of World.Boids loop
-         if Other.Id /= Boid.Id then
+      procedure Search (Index : Flock.Neighbours.Neighbour_Index);
+
+      ------------
+      -- Search --
+      ------------
+
+      procedure Search (Index : Flock.Neighbours.Neighbour_Index) is
+         use Flock.Vectors;
+      begin
+         for Spot of
+           Flock.Neighbours.Around (Index, Boid.Position, Radius)
+         loop
             declare
-               Offset   : constant Vector_3 := Other.Position - Boid.Position;
+               Offset   : constant Vector_3 := Spot.Position - Boid.Position;
                Distance : constant Non_Negative_Real := Norm (Offset);
             begin
-               if Distance <= Radius then
-                  Process (Other, Offset, Distance);
+               if Spot.Id /= Boid.Id and then Distance <= Radius then
+                  Process (World.Boids (Spot.Index), Offset, Distance);
                end if;
             end;
-         end if;
-      end loop;
+         end loop;
+      end Search;
+
+   begin
+      With_Index (World, Search'Access);
    end For_Each_Neighbour;
 
    -----------------------
@@ -352,18 +391,17 @@ package body Flock.Worlds is
 
       type Sighting is
          record
-            Neighbour : Flock.Boids.Boid_Type;
-            Offset    : Flock.Vectors.Vector_3;
-            Distance  : Non_Negative_Real;
+            Index    : Positive;
+            Offset   : Flock.Vectors.Vector_3;
+            Distance : Non_Negative_Real;
          end record;
 
-      package Sighting_Vectors is
-        new Ada.Containers.Vectors (Positive, Sighting);
+      Limit   : constant Positive := Boid.Senses.Max_Teammates;
 
-      Nearest : Sighting_Vectors.Vector;
+      Nearest : array (1 .. Natural'Min (Limit, World.Boids.Last_Index))
+                  of Sighting;
+      Count   : Natural := 0;
       --  The nearest teammates so far, nearest first
-
-      Limit : constant Positive := Boid.Senses.Max_Teammates;
 
       Heading : constant Vector_3 := Flock.Boids.Heading (Boid);
       Length  : constant Real := Norm (Heading);
@@ -373,47 +411,72 @@ package body Flock.Worlds is
       --  A free boid that is not moving can see all around
 
       procedure Look
-        (Neighbour : Flock.Boids.Boid_Type;
-         Offset    : Flock.Vectors.Vector_3;
-         Distance  : Non_Negative_Real);
+        (I        : Positive;
+         Offset   : Flock.Vectors.Vector_3;
+         Distance : Non_Negative_Real);
+
+      procedure Search (Index : Flock.Neighbours.Neighbour_Index);
 
       ----------
       -- Look --
       ----------
 
       procedure Look
-        (Neighbour : Flock.Boids.Boid_Type;
-         Offset    : Flock.Vectors.Vector_3;
-         Distance  : Non_Negative_Real)
+        (I        : Positive;
+         Offset   : Flock.Vectors.Vector_3;
+         Distance : Non_Negative_Real)
       is
-         Place : Positive := Nearest.Last_Index + 1;
+         Place : Positive;
       begin
-         if Neighbour.Team /= Boid.Team
-           or else (Edge > -1.0
-                    and then Dot (Offset, Heading)
-                             < Edge * Distance * Length)
+         if Edge > -1.0
+           and then Dot (Offset, Heading) < Edge * Distance * Length
          then
             return;
          elsif Limit = Positive'Last then
-            Process (Neighbour, Offset, Distance);
+            Process (World.Boids (I), Offset, Distance);
+            return;
+         elsif Count < Limit then
+            Count := @ + 1;
+         elsif Nearest (Count).Distance <= Distance then
             return;
          end if;
 
+         --  Make room, which drops the last one if there were enough
+         Place := Count;
          while Place > 1 and then Nearest (Place - 1).Distance > Distance loop
+            Nearest (Place) := Nearest (Place - 1);
             Place := @ - 1;
          end loop;
-         if Place <= Limit then
-            Nearest.Insert (Place, Sighting'(Neighbour, Offset, Distance));
-            if Nearest.Last_Index > Limit then
-               Nearest.Delete_Last;
-            end if;
-         end if;
+         Nearest (Place) := (I, Offset, Distance);
       end Look;
 
+      ------------
+      -- Search --
+      ------------
+
+      procedure Search (Index : Flock.Neighbours.Neighbour_Index) is
+      begin
+         for Spot of
+           Flock.Neighbours.Around (Index, Boid.Position, Radius)
+         loop
+            declare
+               Offset   : constant Vector_3 := Spot.Position - Boid.Position;
+               Distance : constant Non_Negative_Real := Norm (Offset);
+            begin
+               if Spot.Team = Boid.Team
+                 and then Spot.Id /= Boid.Id
+                 and then Distance <= Radius
+               then
+                  Look (Spot.Index, Offset, Distance);
+               end if;
+            end;
+         end loop;
+      end Search;
+
    begin
-      World.For_Each_Neighbour (Boid, Radius, Look'Access);
-      for Item of Nearest loop
-         Process (Item.Neighbour, Item.Offset, Item.Distance);
+      With_Index (World, Search'Access);
+      for Item of Nearest (1 .. Count) loop
+         Process (World.Boids (Item.Index), Item.Offset, Item.Distance);
       end loop;
    end For_Each_Teammate;
 
@@ -461,37 +524,65 @@ package body Flock.Worlds is
       --  Going a little further than needed, and more so each time round,
       --  makes this finish soon even in a crowd
       Moved : Boolean := True;
+
+      Places  : Vector_Array (1 .. World.Boids.Last_Index) :=
+                  [for I in 1 .. World.Boids.Last_Index =>
+                     World.Boids (I).Position];
+      Extents : constant array (Places'Range) of Non_Negative_Real :=
+                  [for I in Places'Range => Extent (World.Boids (I))];
+      --  Nearly all pairs are far apart. Boids are large, so this is a much
+      --  faster way to find that out.
+
+      function Are_Far_Apart (I, J : Positive) return Boolean
+      is ((Places (I).X - Places (J).X) ** 2
+          + (Places (I).Y - Places (J).Y) ** 2
+          + (Places (I).Z - Places (J).Z) ** 2
+          > (Extents (I) + Extents (J) + Gap) ** 2 * (1.0 + 1.0E-9));
+
+      procedure Check (I, J : Positive);
+      --  Move this pair apart if it is too close
+
+      -----------
+      -- Check --
+      -----------
+
+      procedure Check (I, J : Positive) is
+         A      : Flock.Boids.Boid_Type renames World.Boids (I);
+         B      : Flock.Boids.Boid_Type renames World.Boids (J);
+         Large  : constant Boolean :=
+                    Flock.Ships.Is_Large (A.Ship)
+                    and then Flock.Ships.Is_Large (B.Ship);
+         --  Two of these also need room to turn
+         Offset : constant Vector_3 :=
+                    (if Large then B.Position - A.Position
+                     else Flock.Boids.Offset (A, B));
+         Wanted : constant Real :=
+                    (if Large then A.Radius + B.Radius
+                     else Flock.Boids.Girth (A) + Flock.Boids.Girth (B))
+                    + Gap;
+         Push   : constant Vector_3 :=
+                    (if Offset = Zero then (1.0, 0.0, 0.0)
+                     else Normalise (Offset))
+                    * ((Wanted - Norm (Offset)) / 2.0 + Slack);
+      begin
+         if Norm (Offset) < Wanted then
+            A.Position := @ - Push;
+            B.Position := @ + Push;
+            Places (I) := A.Position;
+            Places (J) := B.Position;
+            Moved := True;
+         end if;
+      end Check;
+
    begin
+      Flock.Neighbours.Clear (World.Index);
       while Moved loop
          Moved := False;
          for I in 1 .. World.Boids.Last_Index loop
             for J in I + 1 .. World.Boids.Last_Index loop
-               declare
-                  A      : Flock.Boids.Boid_Type renames World.Boids (I);
-                  B      : Flock.Boids.Boid_Type renames World.Boids (J);
-                  Large  : constant Boolean :=
-                             Flock.Ships.Is_Large (A.Ship)
-                             and then Flock.Ships.Is_Large (B.Ship);
-                  --  Two of these also need room to turn
-                  Offset : constant Vector_3 :=
-                             (if Large then B.Position - A.Position
-                              else Flock.Boids.Offset (A, B));
-                  Wanted : constant Real :=
-                             (if Large then A.Radius + B.Radius
-                              else Flock.Boids.Girth (A)
-                                   + Flock.Boids.Girth (B))
-                             + Gap;
-                  Push   : constant Vector_3 :=
-                             (if Offset = Zero then (1.0, 0.0, 0.0)
-                              else Normalise (Offset))
-                             * ((Wanted - Norm (Offset)) / 2.0 + Slack);
-               begin
-                  if Norm (Offset) < Wanted then
-                     A.Position := @ - Push;
-                     B.Position := @ + Push;
-                     Moved := True;
-                  end if;
-               end;
+               if not Are_Far_Apart (I, J) then
+                  Check (I, J);
+               end if;
             end loop;
          end loop;
          Slack := @ * 1.2;
@@ -512,6 +603,17 @@ package body Flock.Worlds is
          Obstacle.Position := @ + Obstacle.Velocity * Time_Step;
       end loop;
    end Move_Obstacles;
+
+   -------------------
+   -- Refresh_Index --
+   -------------------
+
+   procedure Refresh_Index (World : in out World_Type'Class) is
+   begin
+      if not Flock.Neighbours.Is_Ready (World.Index) then
+         Flock.Neighbours.Build (World.Index, World.Boids);
+      end if;
+   end Refresh_Index;
 
    -----------------------
    -- Remove_Lost_Boids --
@@ -578,6 +680,7 @@ package body Flock.Worlds is
       end if;
       World.Builds.Exclude (Id);
       World.Boids.Delete (Index);
+      Flock.Neighbours.Clear (World.Index);
    end Remove_Boid;
 
    ---------------
@@ -701,6 +804,7 @@ package body Flock.Worlds is
             Rolls (I) := Combat.Roll (World, World.Boids (I));
          end loop;
       end if;
+      Flock.Neighbours.Clear (World.Index);
 
       for I in Forces'Range loop
          declare
@@ -756,6 +860,7 @@ package body Flock.Worlds is
       Catch_Prey (World, Time_Step);
       Welcome_Arrivals (World);
       Combat.Fight (World, Time_Step);
+      Refresh_Index (World);
       Count_Contacts (World);
       Update_Journeys (World);
       Update_Alarm (World, Time_Step);
@@ -948,5 +1053,24 @@ package body Flock.Worlds is
          end if;
       end loop;
    end Welcome_Arrivals;
+
+   ----------------
+   -- With_Index --
+   ----------------
+
+   procedure With_Index
+     (World   : World_Type'Class;
+      Process : not null access
+        procedure (Index : Flock.Neighbours.Neighbour_Index))
+   is
+      Index : Flock.Neighbours.Neighbour_Index;
+   begin
+      if Flock.Neighbours.Is_Ready (World.Index) then
+         Process (World.Index);
+      else
+         Flock.Neighbours.Build (Index, World.Boids);
+         Process (Index);
+      end if;
+   end With_Index;
 
 end Flock.Worlds;

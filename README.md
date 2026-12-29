@@ -33,6 +33,10 @@ Run the tests with `cd tests && alr run`. To run only some of them, name the
 sections: `tests/bin/flock_tests senses routes`. See [ROADMAP.md](ROADMAP.md) for
 what is planned.
 
+For runs with many boids, `alr build --release` makes a driver that is about twice as
+fast. It is optimised, and does not check the contracts in the code. `alr build` goes
+back to the normal one.
+
 ## Scenarios
 
 - `flock` (default): boids start with random positions and velocities in empty

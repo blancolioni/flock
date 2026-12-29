@@ -26,6 +26,7 @@ with Flock.Cockpits;
 with Flock.Gravity;
 with Flock.Metrics;
 with Flock.Missiles;
+with Flock.Neighbours;
 with Flock.Output;
 with Flock.Output.Json;
 with Flock.Obstacles;
@@ -103,6 +104,7 @@ procedure Flock_Tests is
    procedure Test_Priorities;
    procedure Test_Ships;
    procedure Test_Ships_In_World;
+   procedure Test_Neighbours;
    procedure Test_Newtonian;
    procedure Test_Newtonian_Rock;
    procedure Test_Newtonian_Tour;
@@ -3700,6 +3702,185 @@ procedure Flock_Tests is
                          = (I in 1 | 2 | 20)));
    end Test_Missiles;
 
+   procedure Test_Neighbours is
+      Boids : Flock.Boids.Boid_Vectors.Vector;
+      Index : Flock.Neighbours.Neighbour_Index;
+      World : Flock.Worlds.World_Type := Empty_World;
+
+      function Place (I : Positive) return Vector_3
+      is (Real (I * 37 mod 101) / 3.0,
+          Real (I * 53 mod 97) / 3.0,
+          Real (I * 71 mod 89) / 3.0);
+      --  Spread out, in no particular order
+
+      function Is_Same (Centre : Positive; Radius : Real) return Boolean;
+      --  Whether the index finds what looking at every boid does, in the
+      --  same order
+
+      function Is_Same_In_World (Radius : Real) return Boolean;
+      --  The same for the neighbours of each boid in World
+
+      -------------
+      -- Is_Same --
+      -------------
+
+      function Is_Same (Centre : Positive; Radius : Real) return Boolean is
+         Middle : constant Vector_3 := Boids (Centre).Position;
+         Next   : Positive := 1;
+      begin
+         for Spot of Flock.Neighbours.Around (Index, Middle, Radius) loop
+            if Norm (Spot.Position - Middle) <= Radius then
+               while Next < Spot.Index loop
+                  if Norm (Boids (Next).Position - Middle) <= Radius then
+                     return False;
+                  end if;
+                  Next := @ + 1;
+               end loop;
+               if Next /= Spot.Index
+                 or else Boids (Next).Id /= Spot.Id
+                 or else Boids (Next).Team /= Spot.Team
+               then
+                  return False;
+               end if;
+               Next := @ + 1;
+            end if;
+         end loop;
+         return (for all I in Next .. Boids.Last_Index =>
+                   Norm (Boids (I).Position - Middle) > Radius);
+      end Is_Same;
+
+      ----------------------
+      -- Is_Same_In_World --
+      ----------------------
+
+      function Is_Same_In_World (Radius : Real) return Boolean is
+         All_Boids : constant Flock.Boids.Boid_Vectors.Vector := World.Boids;
+         Good      : Boolean := True;
+         Next      : Positive;
+         Me        : Positive;
+
+         procedure See
+           (Neighbour : Flock.Boids.Boid_Type;
+            Offset    : Vector_3;
+            Distance  : Non_Negative_Real);
+
+         procedure Skip;
+         --  Go to the next boid that is a neighbour
+
+         ---------
+         -- See --
+         ---------
+
+         procedure See
+           (Neighbour : Flock.Boids.Boid_Type;
+            Offset    : Vector_3;
+            Distance  : Non_Negative_Real)
+         is
+         begin
+            Skip;
+            Good := @
+              and then Next <= All_Boids.Last_Index
+              and then Neighbour.Id = All_Boids (Next).Id
+              and then Offset
+                       = All_Boids (Next).Position - All_Boids (Me).Position
+              and then Distance = Norm (Offset);
+            Next := @ + 1;
+         end See;
+
+         ----------
+         -- Skip --
+         ----------
+
+         procedure Skip is
+         begin
+            while Next <= All_Boids.Last_Index
+              and then (Next = Me
+                        or else Norm (All_Boids (Next).Position
+                                      - All_Boids (Me).Position) > Radius)
+            loop
+               Next := @ + 1;
+            end loop;
+         end Skip;
+
+      begin
+         for I in 1 .. All_Boids.Last_Index loop
+            Me := I;
+            Next := 1;
+            World.For_Each_Neighbour (All_Boids (I), Radius, See'Access);
+            Skip;
+            Good := @
+              and then Next > All_Boids.Last_Index
+              and then World.Find (All_Boids (I).Id) = I;
+         end loop;
+         return Good;
+      end Is_Same_In_World;
+
+   begin
+      Check ("neighbours: a new index is not ready",
+             not Flock.Neighbours.Is_Ready (Index));
+      Flock.Neighbours.Build (Index, Boids);
+      Check ("neighbours: none in an empty world",
+             Flock.Neighbours.Is_Ready (Index)
+             and then Flock.Neighbours.Around (Index, Zero, 10.0)'Length = 0
+             and then Flock.Neighbours.Find (Index, 1) = 0);
+
+      for I in 1 .. 60 loop
+         Boids.Append
+           (New_Boid (Boid_Id (100 - I), Place (I),
+                      Team => Team_Id (1 + I mod 3)));
+      end loop;
+      Flock.Neighbours.Build (Index, Boids);
+      Check ("neighbours: the same as when looking at every boid",
+             (for all I in 1 .. 60 =>
+                Is_Same (I, 0.0)
+                and then Is_Same (I, 8.0)
+                and then Is_Same (I, 20.0)
+                and then Is_Same (I, Real'Last)));
+      Check ("neighbours: exactly as far away as the radius counts",
+             (for all I in 2 .. 60 =>
+                (for some Spot of Flock.Neighbours.Around
+                   (Index, Place (1), Norm (Place (I) - Place (1))) =>
+                   Spot.Index = I)));
+      Check ("neighbours: finds boids by their number",
+             (for all I in 1 .. 60 =>
+                Flock.Neighbours.Find (Index, Boid_Id (100 - I)) = I)
+             and then Flock.Neighbours.Find (Index, 100) = 0);
+      Flock.Neighbours.Clear (Index);
+      Check ("neighbours: not ready once cleared",
+             not Flock.Neighbours.Is_Ready (Index));
+
+      --  In a world, the index has to keep up with what happens
+      for I in 1 .. 40 loop
+         World.Add_Boid
+           (New_Boid (Boid_Id (100 - I), Place (I), Place (I + 1)));
+      end loop;
+      Check ("neighbours: right before the first step",
+             Is_Same_In_World (12.0));
+      World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+      Check ("neighbours: right after a step", Is_Same_In_World (12.0));
+      World.Add_Boid (New_Boid (200, Place (50)));
+      Check ("neighbours: right after a boid is added",
+             Is_Same_In_World (12.0) and then World.Find (200) = 41);
+      World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+      World.Add_Boid (New_Boid (201, World.Boid (41).Position));
+      World.Move_Apart (Gap => 5.0);
+      Check ("neighbours: right after boids are moved apart",
+             World.Boid (42).Position /= World.Boid (41).Position
+             and then Is_Same_In_World (12.0));
+      World.Add_Obstacle
+        (Obstacle_Type'
+           (Id       => 1,
+            Position => World.Boid (7).Position,
+            Velocity => Zero,
+            Radius   => 1.0,
+            others   => <>));
+      World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+      Check ("neighbours: right after a boid is lost",
+             World.Lost_Count > 0
+             and then World.Boid_Count = 42 - World.Lost_Count
+             and then Is_Same_In_World (12.0));
+   end Test_Neighbours;
+
    procedure Test_Newtonian is
       use Flock.Ships;
 
@@ -5686,6 +5867,9 @@ begin
    end if;
    if Chosen ("ships_in_world") then
       Test_Ships_In_World;
+   end if;
+   if Chosen ("neighbours") then
+      Test_Neighbours;
    end if;
    if Chosen ("newtonian") then
       Test_Newtonian;

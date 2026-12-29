@@ -355,6 +355,7 @@ package body Flock.Worlds.Combat is
                   [others => 0];
       --  All pilots choose before any of them changes
    begin
+      Refresh_Index (World);
       for I in Targets'Range loop
          if Is_Armed (World, World.Boids (I)) then
             Targets (I) :=
