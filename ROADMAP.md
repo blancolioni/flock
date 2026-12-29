@@ -303,9 +303,48 @@ flight unless noted:
 - Around a planet, light fighters now crash: about one in each battle of 20 against 5
   Thargoids. None did before.
 
-## Also worth doing
+### 15. Convoys
 
-- Boids that save fuel, when a scenario gives them little: coast more, use gravity, slow
-  down in an atmosphere, and turn back in time.
-- A faster neighbour search. Every boid looks at every other boid, which
-  limits runs to a few hundred boids.
+A scenario with a purpose: traders have to reach a destination, and fighters try to stop
+them. Every battle so far is a fight to the death, which gives a slow trader no reason to
+run. The result is how many traders arrive, and the question is whether it helps them to
+flock, or to have an escort. The scenario also says how much fuel there is. With little of
+it, boids have to save fuel: coast more, use gravity, slow down in an atmosphere, and turn
+back in time.
+
+### 16. Pilots who know about blind spots and armour
+
+Attackers come from where no turret covers them, or from behind, where there is no armour.
+Ships with turrets roll to bring both of them to bear, or turn their armour or an
+undamaged side to the enemy. Behaviours only see the performance of a ship, so that has to
+say from which sides it is weak.
+
+### 17. Shields
+
+Shields take damage before the ship does, and come back slowly if they have power. The
+ships from Elite have them in Oolite, and we left them out. For ships made from parts, a
+shield generator is one more part that needs power and can break. Shields could cover the
+front and back separately, as in Elite, so that it helps to turn the other side to the
+enemy.
+
+### 18. Designs in a file
+
+Read the parts of a ship from a file, so that a new design does not need a new build of
+the simulator. A mistake in a design gives a clear message.
+
+### 19. Capital ships and carriers
+
+Ships that are much larger than those we have. A capital ship is slow and tough, and has
+many turrets that each choose their own target. A carrier launches fighters, as a Thargoid
+does with thargons, but with pilots who can come back to land, refuel and rearm. They need
+some groundwork:
+
+- A ship counts as a sphere that just holds it. That is too rough for a long ship, both for
+  collisions and for shots.
+- A ship has at most four weapons, and only Thargoids can launch others.
+- Fighters have to attack a part of a large ship, and not its centre.
+
+### 20. A faster neighbour search
+
+Every boid looks at every other boid, which limits runs to a few hundred boids. The results
+have to stay exactly the same.
