@@ -49,7 +49,7 @@ package body Flock.Behaviours.Evading is
       begin
          return (Side * Real_Functions.Cos (Angle)
                  + Up * Real_Functions.Sin (Angle))
-           * (Behaviour.Acceleration * Boid.Mass);
+           * (Acceleration (Boid, Behaviour.Share) * Boid.Mass);
       end;
    end Force;
 

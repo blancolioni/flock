@@ -38,6 +38,8 @@ package body Flock.Behaviours.Attacking is
       end if;
 
       declare
+         Speed    : constant Real :=
+                      Behaviour.Share * Flock.Boids.Top_Speed (Boid);
          Target   : constant Flock.Boids.Boid_Type := World.Boid (Index);
          Offset   : constant Vector_3 := Target.Position - Boid.Position;
          Gap      : constant Real :=
@@ -49,12 +51,12 @@ package body Flock.Behaviours.Attacking is
          Lead     : constant Vector_3 :=
                       (if In_Reach then Zero
                        else Target.Velocity
-                         * Real'Min (Gap / Behaviour.Speed, Longest_Lead));
+                         * Real'Min (Gap / Speed, Longest_Lead));
          --  Out of reach, take the shortest way
          Towards  : constant Vector_3 := Normalise (Offset + Lead);
       begin
          if Boid.Flight = Flock.Boids.Newtonian then
-            return (Target.Velocity + Towards * (Behaviour.Speed * Share)
+            return (Target.Velocity + Towards * (Speed * Share)
                     - Boid.Velocity)
               * (Boid.Mass
                  / (if In_Reach then Behaviour.Steady_Time
@@ -63,10 +65,10 @@ package body Flock.Behaviours.Attacking is
            and then Gap < Behaviour.Break_Off
            and then Dot (Towards, Boid.Attitude.Forward) < Passed
          then
-            return (Boid.Attitude.Forward * Behaviour.Speed - Boid.Velocity)
+            return (Boid.Attitude.Forward * Speed - Boid.Velocity)
               * (Boid.Mass / Behaviour.Response_Time);
          else
-            return (Towards * (Behaviour.Speed * Real'Max (Share, Slowest))
+            return (Towards * (Speed * Real'Max (Share, Slowest))
                     - Boid.Velocity)
               * (Boid.Mass / Behaviour.Response_Time);
          end if;

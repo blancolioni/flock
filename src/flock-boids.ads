@@ -94,6 +94,19 @@ package Flock.Boids is
    --  The direction that Boid faces, of any length. Zero for a free boid
    --  that is not moving.
 
+   Braking_Distance : constant := 15.0;
+
+   function Top_Speed (Boid : Boid_Type) return Non_Negative_Real
+   with Pre => Boid.Flight in Ship_Flight;
+   --  How fast a pilot would take its ship. For Classic flight that is the
+   --  maximum speed. Newtonian flight has none, so there it is the speed from
+   --  which the main engine can stop the ship within Braking_Distance.
+
+   function Reaction_Time (Boid : Boid_Type) return Non_Negative_Real;
+   --  Seconds before Boid can steer away from danger. A ship with Newtonian
+   --  flight has to point its engine sideways first, which is a quarter
+   --  turn. The others react at once.
+
    function View_Cosine (Senses : Senses_Type) return Real;
    --  The cosine of the angle from straight ahead to the edge of the view
 

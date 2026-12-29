@@ -92,6 +92,13 @@ package Flock.Ships is
       return Flock.Vectors.Vector_3
    is (Flock.Vectors.Cross (Attitude.Forward, Attitude.Up));
 
+   function Time_To_Turn
+     (Ship  : Performance_Type;
+      Angle : Non_Negative_Real)
+      return Non_Negative_Real;
+   --  Seconds that a ship at rest takes to pitch or yaw through Angle and
+   --  stop there, whichever of the two is slower
+
    function Level
      (Direction : Flock.Vectors.Vector_3)
       return Attitude_Type;

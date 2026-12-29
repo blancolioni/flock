@@ -14,7 +14,8 @@ package body Flock.Behaviours.Fleeing is
       pragma Unreferenced (Gravity, World);
       use Flock.Vectors;
       Wanted : constant Vector_3 :=
-                 Normalise (Boid.Position - Boid.Threat) * Behaviour.Speed;
+                 Normalise (Boid.Position - Boid.Threat)
+                 * Speed (Boid, Behaviour.Pace);
    begin
       return (Wanted - Boid.Velocity)
         * (Boid.Alarm * Boid.Mass / Behaviour.Response_Time);

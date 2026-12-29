@@ -19,11 +19,16 @@ package body Flock.Behaviours.Goals is
       end if;
 
       declare
+         Speed  : constant Real :=
+                    (if Boid.Flight in Flock.Boids.Ship_Flight
+                     then Real'Min (Behaviour.Speed,
+                                    Flock.Boids.Top_Speed (Boid))
+                     else Behaviour.Speed);
          Offset : constant Vector_3 :=
                     World.Goal (Boid.Team).Position - Boid.Position;
          Wanted : constant Vector_3 :=
                     Clamp (Offset / Behaviour.Slowing_Distance, 1.0)
-                    * Behaviour.Speed;
+                    * Speed;
       begin
          return (Wanted - Boid.Velocity)
            * (Boid.Mass / Behaviour.Response_Time);

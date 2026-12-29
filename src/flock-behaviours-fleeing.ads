@@ -2,10 +2,10 @@ package Flock.Behaviours.Fleeing is
 
    type Fleeing_Behaviour is new Behaviour_Interface with
       record
-         Speed         : Positive_Real;
+         Pace          : Pace_Type;
          Response_Time : Positive_Real;
       end record;
-   --  Fly away from the threat that the boid is alarmed about at Speed. The
+   --  Fly away from the threat that the boid is alarmed about at Pace. The
    --  difference from the wanted velocity closes over about Response_Time
    --  seconds, or more slowly if the boid is not fully alarmed.
 

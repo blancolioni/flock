@@ -15,10 +15,8 @@ package Flock.Behaviours.Avoidance is
 
    type Avoidance_Behaviour is new Behaviour_Interface with
       record
-         Look_Ahead    : Positive_Real;
-         Clearance     : Non_Negative_Real;
-         Reaction_Time : Non_Negative_Real := 0.0;
-         --  See Steer_Clear
+         Look_Ahead : Positive_Real;
+         Clearance  : Non_Negative_Real;
       end record;
    --  Steer around obstacles that the boid would pass within Clearance
    --  metres of in the next Look_Ahead seconds, if both kept their present

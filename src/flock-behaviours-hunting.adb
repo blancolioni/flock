@@ -18,6 +18,7 @@ package body Flock.Behaviours.Hunting is
    is
       use Flock.Vectors;
 
+      Pace    : constant Real := Speed (Boid, Behaviour.Pace);
       Nearest : Real     := Behaviour.Sight;
       Aim     : Vector_3 := Zero;
       --  From the boid to where it should meet its prey
@@ -44,7 +45,7 @@ package body Flock.Behaviours.Hunting is
             Nearest := Distance;
             Aim := Offset
               + Neighbour.Velocity
-                * Real'Min (Distance / Behaviour.Speed, Longest_Lead);
+                * Real'Min (Distance / Pace, Longest_Lead);
          end if;
       end Look;
 
@@ -59,7 +60,7 @@ package body Flock.Behaviours.Hunting is
             Slowing_Distance => 20.0,
             Response_Time    => 5.0).Force (Boid, Gravity, World);
       else
-         return (Normalise (Aim) * Behaviour.Speed - Boid.Velocity)
+         return (Normalise (Aim) * Pace - Boid.Velocity)
            * (Boid.Mass / Behaviour.Response_Time);
       end if;
    end Force;

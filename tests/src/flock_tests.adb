@@ -99,6 +99,7 @@ procedure Flock_Tests is
    procedure Test_Builds;
    procedure Test_Combat;
    procedure Test_Fighter_Behaviours;
+   procedure Test_Pace;
    procedure Test_Battle;
    procedure Test_Battle_Of_Models;
    procedure Test_Battle_Of_Tactics;
@@ -137,16 +138,6 @@ procedure Flock_Tests is
       return Survivors;
    --  Ships left at the end of all runs, which start with 20 Cobras in each
    --  team. Checks that nothing else goes wrong.
-
-   function Character_For
-     (Team   : Team_Id;
-      Flight : Flock.Boids.Ship_Flight)
-      return Flock.Scenarios.Character_Type
-   is ((Flock.Scenarios.Team_Character (Team)
-        with delta Reaction_Time =>
-          (case Flight is
-              when Flock.Boids.Classic   => 0.0,
-              when Flock.Boids.Newtonian => Flock.Scenarios.Time_To_Turn)));
 
    Rock_Runs : constant := 6;
 
@@ -259,9 +250,7 @@ procedure Flock_Tests is
          Teams.Set_Team
            (Team,
             Flock.Scenarios.Fighter_Behaviours
-              ((Flock.Scenarios.Team_Character (1)
-                with delta Reaction_Time =>
-                  Character_For (1, Fleets (Team).Flight).Reaction_Time)));
+              (Flock.Scenarios.Team_Character (1)));
       end loop;
 
       return Left : Survivors := [others => 0] do
@@ -323,7 +312,7 @@ procedure Flock_Tests is
                      Flock.Scenarios.Tour_Behaviours
                        (Prioritise,
                         (if Ships_Of = 0 then Flock.Scenarios.Plain
-                         else Character_For (Ships_Of, Flight)));
+                         else Flock.Scenarios.Team_Character (Ships_Of)));
    begin
       return Result : Rock_Result do
          for Seed in 1 .. Runs loop
@@ -513,7 +502,7 @@ procedure Flock_Tests is
 
    procedure Test_Avoidance is
       Avoidance    : constant Flock.Behaviours.Avoidance.Avoidance_Behaviour
-        := (Look_Ahead => 10.0, Clearance => 1.0, others => <>);
+        := (Look_Ahead => 10.0, Clearance => 1.0);
       Compensation : constant Flock.Behaviours.Gravity_Compensation
                                 .Gravity_Compensation_Behaviour :=
                                   (null record);
@@ -888,8 +877,7 @@ procedure Flock_Tests is
          Teams.Set_Team
            (Team,
             Flock.Scenarios.Fighter_Behaviours
-              ((Flock.Scenarios.Ship_Character (Kinds (Team))
-                with delta Reaction_Time => Flock.Scenarios.Time_To_Turn),
+              (Flock.Scenarios.Ship_Character (Kinds (Team)),
                Planet => True));
       end loop;
 
@@ -1036,15 +1024,14 @@ procedure Flock_Tests is
          Flocking : Boolean := True)
          return Flock.Behaviours.Behaviour_List
       is (Flock.Scenarios.Fighter_Behaviours
-            ((Flock.Scenarios.Ship_Character (Kind)
-              with delta Reaction_Time => Flock.Scenarios.Time_To_Turn),
-             Flocking));
+            (Flock.Scenarios.Ship_Character (Kind), Flocking));
 
       function Fight
         (Launches        : Boolean;
+         Runs            : Positive;
          Mothership_Cost : Positive_Real := 1.0)
          return Survivors;
-      --  Vipers and Thargoids left after 4 runs that start with 20 and 5
+      --  Vipers and Thargoids left after runs that start with 20 and 5
 
       -----------
       -- Fight --
@@ -1052,6 +1039,7 @@ procedure Flock_Tests is
 
       function Fight
         (Launches        : Boolean;
+         Runs            : Positive;
          Mothership_Cost : Positive_Real := 1.0)
          return Survivors
       is
@@ -1066,7 +1054,7 @@ procedure Flock_Tests is
            (2, Behaviours (Flock.Ships.Kind_Thargon, Flocking => False));
 
          return Left : Survivors := [others => 0] do
-            for Seed in 1 .. 4 loop
+            for Seed in 1 .. Runs loop
                declare
                   World : Flock.Worlds.World_Type :=
                             Flock.Scenarios.Battle ([20, 5], Seed);
@@ -1100,10 +1088,12 @@ procedure Flock_Tests is
          end return;
       end Fight;
 
-      Without : constant Survivors := Fight (Launches => False);
-      Usual   : constant Survivors := Fight (Launches => True);
+      Without : constant Survivors := Fight (Launches => False, Runs => 4);
+      Usual   : constant Survivors := Fight (Launches => True, Runs => 10);
       Clever  : constant Survivors :=
-                  Fight (Launches => True, Mothership_Cost => 0.3);
+                  Fight
+                    (Launches => True, Runs => 10, Mothership_Cost => 0.3);
+      --  These battles are too close for a few runs to be enough
    begin
       Check ("battle with thargons: without them, Vipers win",
              Without (1) > 40 and then Without (2) = 0);
@@ -1445,15 +1435,14 @@ procedure Flock_Tests is
 
    procedure Test_Fighter_Behaviours is
       Attacking : constant Flock.Behaviours.Attacking.Attacking_Behaviour :=
-                    (Speed         => 10.0,
+                    (Share         => 10.0 / 14.0,
                      Patrol_Speed  => 5.0,
                      Stand_Off     => 50.0,
                      Break_Off     => 40.0,
                      Response_Time => 1.0,
                      Steady_Time   => 2.0);
       Evading   : constant Flock.Behaviours.Evading.Evading_Behaviour :=
-                    (Acceleration => 5.0, Duration => 1.0,
-                     Change_Time  => 2.0);
+                    (Share => 0.75, Duration => 1.0, Change_Time => 2.0);
 
       function Attack
         (Boid     : Flock.Boids.Boid_Type;
@@ -1498,7 +1487,8 @@ procedure Flock_Tests is
              Attack (Classic, (-60.0, 0.0, 0.0)).X < 0.0);
       Check ("fighters: Newtonian ships match the target's velocity",
              Close (Attack (Newtonian, (100.0, 0.0, 0.0), (0.0, 4.0, 0.0)),
-                    (5.0, 2.0, 0.0)));
+                    (0.5 * Flock.Boids.Top_Speed (Newtonian) / 1.4,
+                     2.0, 0.0)));
       Check ("fighters: a retreating ship does not attack",
              Attack ((Classic with delta Retreating => True),
                      (100.0, 0.0, 0.0)) = Zero);
@@ -1508,7 +1498,7 @@ procedure Flock_Tests is
                 Hit_From => (0.0, 0.0, 50.0));
       Push := Evading.Force (Hit, Zero, Empty_World);
       Check ("fighters: evade sideways after a hit",
-             Close (Norm (Push), 5.0) and then Close (Push.Z, 0.0));
+             Close (Norm (Push), 4.8) and then Close (Push.Z, 0.0));
       Check ("fighters: do not evade without a hit",
              Evading.Force (Classic, Zero, Empty_World) = Zero);
       Check ("fighters: do not evade a ship in their sights",
@@ -1822,10 +1812,13 @@ procedure Flock_Tests is
 
    procedure Test_Hunting is
       Hunting : constant Flock.Behaviours.Hunting.Hunting_Behaviour :=
-                  (Sight        => 50.0, Speed         => 10.0,
-                   Patrol_Speed => 5.0,  Response_Time => 1.0);
+                  (Sight         => 50.0,
+                   Pace          => (Share => 0.5, Free => 10.0),
+                   Patrol_Speed  => 5.0,
+                   Response_Time => 1.0);
       Fleeing : constant Flock.Behaviours.Fleeing.Fleeing_Behaviour :=
-                  (Speed => 10.0, Response_Time => 2.0);
+                  (Pace          => (Share => 0.5, Free => 10.0),
+                   Response_Time => 2.0);
       Hunter  : constant Flock.Boids.Boid_Type :=
                   New_Boid (9, Zero, Team => 2);
 
@@ -2293,7 +2286,7 @@ procedure Flock_Tests is
                      Flock.Scenarios.Planet_Behaviours
                        (Avoid_Obstacles => True,
                         Character       =>
-                          Character_For (1, Flock.Boids.Newtonian));
+                          Flock.Scenarios.Team_Character (1));
       Past       : Natural := 0;
    begin
       Flock.Scenarios.Set_All_Ships (World, Flock.Boids.Newtonian);
@@ -2347,7 +2340,7 @@ procedure Flock_Tests is
          Behaviours.Set_Team
            (Team,
             Flock.Scenarios.Tour_Behaviours
-              (Character => Character_For (Team, Flock.Boids.Newtonian)));
+              (Character => Flock.Scenarios.Team_Character (Team)));
       end loop;
       Flock.Scenarios.Set_All_Ships (World, Flock.Boids.Newtonian);
       for Step in 1 .. 3_000 loop
@@ -2364,6 +2357,75 @@ procedure Flock_Tests is
                          World.Reached_Count (Team) > 4));
       Check ("they turn around to brake", Most_Turn > 1.9);
    end Test_Newtonian_Tour;
+
+   ---------------
+   -- Test_Pace --
+   ---------------
+
+   procedure Test_Pace is
+      use Flock.Boids;
+
+      function Crew
+        (Build  : Flock.Builds.Build_Interface'Class;
+         Flight : Ship_Flight)
+         return Boid_Type;
+
+      ----------
+      -- Crew --
+      ----------
+
+      function Crew
+        (Build  : Flock.Builds.Build_Interface'Class;
+         Flight : Ship_Flight)
+         return Boid_Type
+      is
+      begin
+         return Boid : Boid_Type := New_Boid (1, Zero) do
+            Board (Boid, Build, Flight);
+            Boid.Alarm := 1.0;
+            Boid.Threat := (-10.0, 0.0, 0.0);
+         end return;
+      end Crew;
+
+      Fleeing  : constant Flock.Behaviours.Fleeing.Fleeing_Behaviour :=
+                   (Pace          => (Share => 0.5, Free => 9.0),
+                    Response_Time => 1.0);
+      Cobra    : constant Boid_Type := Crew (Elite.Cobra_Mark_III, Newtonian);
+      Viper    : constant Boid_Type := Crew (Elite.Viper, Newtonian);
+      Whole    : constant Boid_Type :=
+                   Crew (Fragile_Builds.Fragile_Build'(Hits => 0), Newtonian);
+      Damaged  : constant Boid_Type :=
+                   Crew (Fragile_Builds.Fragile_Build'(Hits => 1), Newtonian);
+
+      function Flee (Boid : Boid_Type) return Real
+      is (Fleeing.Force (Boid, Zero, Empty_World).X / Boid.Mass);
+      --  From standing still, this is the speed that it wants
+
+   begin
+      Check ("pace: classic ships have a top speed",
+             Close (Top_Speed (Crew (Elite.Thargoid, Classic)), 20.0));
+      Check ("pace: Newtonian ones only go as fast as they can brake",
+             Close (Top_Speed (Cobra) ** 2 / (2.0 * 6.4), Braking_Distance));
+      Check ("pace: a quarter turn takes a Cobra two seconds",
+             Close (Reaction_Time (Cobra), 2.07, 0.01));
+      Check ("pace: and a Viper less",
+             Close (Reaction_Time (Viper), 1.37, 0.01));
+      Check ("pace: a small turn never gets up to the full rate",
+             Close (Flock.Ships.Time_To_Turn (Cobra.Ship, 0.02), 0.2)
+             and then Close (Flock.Ships.Time_To_Turn (Cobra.Ship, 0.5), 1.0));
+      Check ("pace: others react at once",
+             Reaction_Time (Crew (Elite.Viper, Classic)) = 0.0
+             and then Reaction_Time (New_Boid (1, Zero)) = 0.0);
+      Check ("pace: fast ships flee faster",
+             Close (Flee (Crew (Elite.Thargoid, Classic)), 10.0)
+             and then Close (Flee (Crew (Elite.Fer_De_Lance, Classic)), 6.0));
+      Check ("pace: a boid without a ship has a speed of its own",
+             Close (Flee ((New_Boid (1, Zero)
+                           with delta Alarm  => 1.0,
+                                      Threat => (-10.0, 0.0, 0.0))), 9.0));
+      Check ("pace: half the engine power makes a ship slower",
+             Close (Flee (Damaged) ** 2, Flee (Whole) ** 2 / 2.0));
+   end Test_Pace;
 
    ---------------------------
    -- Test_Planet_Encounter --
@@ -2758,7 +2820,7 @@ procedure Flock_Tests is
         := (Radius => 10.0, Between_Hulls => True, others => <>);
       Passing    : constant Flock.Behaviours.Passing.Passing_Behaviour :=
                      (Look_Ahead => 4.0, Clearance => 1.0,
-                      Max_Range  => 50.0, others => <>);
+                      Max_Range  => 50.0);
 
       function Force
         (Behaviour : Flock.Behaviours.Behaviour_Interface'Class;
@@ -3453,6 +3515,9 @@ begin
    end if;
    if Chosen ("builds") then
       Test_Builds;
+   end if;
+   if Chosen ("pace") then
+      Test_Pace;
    end if;
    if Chosen ("combat") then
       Test_Combat;

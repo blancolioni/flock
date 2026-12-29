@@ -20,6 +20,29 @@ package Flock.Behaviours is
    --  The force, in newtons, that Behaviour wants to apply to Boid.
    --  Gravity is the gravitational acceleration at the boid's position.
 
+   type Pace_Type is
+      record
+         Share : Positive_Real;
+         --  For a ship: the share of its top speed
+         Free  : Positive_Real;
+         --  For a boid without a ship: the speed itself
+      end record;
+   --  How fast to go, for a behaviour that suits any ship
+
+   function Speed
+     (Boid : Flock.Boids.Boid_Type;
+      Pace : Pace_Type)
+      return Non_Negative_Real
+   is (if Boid.Flight in Flock.Boids.Ship_Flight
+       then Pace.Share * Flock.Boids.Top_Speed (Boid) else Pace.Free);
+
+   function Acceleration
+     (Boid  : Flock.Boids.Boid_Type;
+      Share : Positive_Real)
+      return Non_Negative_Real
+   is (Share * Boid.Max_Thrust / Boid.Mass);
+   --  A share of the most that Boid can do
+
    type Behaviour_List is tagged private;
    --  Behaviours and their weights. A default-initialised list is empty.
 

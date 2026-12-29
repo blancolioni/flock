@@ -48,6 +48,7 @@ that measure whether the flock does what it should.
   `--tactics=motherships`)
 - Milestone 10, missiles (`--missiles`, `--no-missiles`, `--ecm`)
 - Milestone 11, builds (no options: nothing looks different yet)
+- Milestone 12, behaviours that know their ship (no options)
 
 ## Milestones
 
@@ -214,11 +215,26 @@ destroyed. The build of Elite ships is a single store of energy, and their
 performance never changes. All runs that we compared are exactly as they were
 before.
 
-### 12. Behaviours that know their ship
+### 12. Behaviours that know their ship (done)
 
-All ships now attack at 12 m/s and flee at 14 m/s, whatever they can do. Speeds and
-reaction times should follow from the performance of the ship, so that fast ships use
-their speed, and damaged ones do not ask for what they can no longer do.
+All ships used to attack at 12 m/s and flee at 14 m/s, whatever they could do. Now
+they use a share of their own top speed and acceleration, so fast ships use their
+speed, and a ship whose engine is damaged asks for less. Newtonian ships have no top
+speed, so for them it is the speed from which they can stop within 15 m. The shares
+keep a Cobra as it was. What we found, from 24 battles of each kind:
+
+- The time that a Newtonian ship needs to react is that of a quarter turn, because
+  it has to push sideways. For a Cobra that is 2.07 seconds. We had already settled on
+  2 seconds by trying. A Viper only needs 1.37.
+- Thargoids gain the most, as they are the fastest. 20 Vipers that go for the
+  motherships first still win most battles against 5 of them with Newtonian flight, but
+  18 instead of 23.
+- Between other ships, little changes. Where a team won most battles before, it still
+  does, except that Fers-de-Lance and Cobras are now about even with classic flight.
+- Newtonian hunters catch fewer prey: in 4 hunts, about 18 of 60 instead of 28. Their engines are not
+  strong enough for the speed that we had given them.
+
+Numbers in earlier milestones are from before this change.
 
 ### 13. Limited fuel
 

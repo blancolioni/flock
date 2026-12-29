@@ -168,6 +168,28 @@ package body Flock.Ships is
                               (Pitch, Ship.Pitch_Acceleration, Time_Step))));
    end Steer;
 
+   ------------------
+   -- Time_To_Turn --
+   ------------------
+
+   function Time_To_Turn
+     (Ship  : Performance_Type;
+      Angle : Non_Negative_Real)
+      return Non_Negative_Real
+   is
+      Rate         : constant Real :=
+                       Real'Min (Ship.Max_Pitch_Rate, Ship.Max_Yaw_Rate);
+      Acceleration : constant Real :=
+                       Real'Min (Ship.Pitch_Acceleration,
+                                 Ship.Yaw_Acceleration);
+   begin
+      --  Getting up to the full rate and stopping again takes this angle
+      return
+        (if Angle < Rate ** 2 / Acceleration
+         then 2.0 * Real_Functions.Sqrt (Angle / Acceleration)
+         else Angle / Rate + Rate / Acceleration);
+   end Time_To_Turn;
+
    ----------
    -- Turn --
    ----------

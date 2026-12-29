@@ -2,7 +2,8 @@ package Flock.Behaviours.Evading is
 
    type Evading_Behaviour is new Behaviour_Interface with
       record
-         Acceleration : Positive_Real;
+         Share        : Positive_Real;
+         --  The share of its acceleration to use
          Duration     : Positive_Real;
          --  Seconds after the last hit
          Change_Time  : Positive_Real;

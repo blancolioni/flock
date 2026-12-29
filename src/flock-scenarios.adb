@@ -46,6 +46,10 @@ package body Flock.Scenarios is
    --  Max_Speed added to Velocity. They are numbered from First_Id, and
    --  divided over Team_Count teams from First_Team.
 
+   Flat_Out : constant Flock.Behaviours.Pace_Type :=
+                (Share => 1.0, Free => 14.0);
+   --  For boids that flee
+
    Miniature_Planet : constant Flock.Obstacles.Obstacle_Type :=
                         (Id         => 1,
                          Radius     => Planet_Radius,
@@ -290,28 +294,27 @@ package body Flock.Scenarios is
       do
          List.Append
            (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
-              (Look_Ahead    => (if Planet then 20.0 else 10.0),
-               Clearance     => (if Planet then 15.0 else 5.0),
-               Reaction_Time => Character.Reaction_Time),
+              (Look_Ahead => (if Planet then 20.0 else 10.0),
+               Clearance  => (if Planet then 15.0 else 5.0)),
             Weight   => 2.0,
             Priority => 1);
          List.Append
            (Flock.Behaviours.Fleeing.Fleeing_Behaviour'
-              (Speed => 14.0, Response_Time => 1.0),
+              (Pace => Flat_Out, Response_Time => 1.0),
             Weight   => 1.0,
             Priority => 3);
          List.Append
-           (Flock.Behaviours.Dodging.Dodging_Behaviour'(Acceleration => 6.0),
+           (Flock.Behaviours.Dodging.Dodging_Behaviour'(Share => 0.94),
             Weight   => 1.0,
             Priority => 3);
          List.Append
            (Flock.Behaviours.Evading.Evading_Behaviour'
-              (Acceleration => 5.0, Duration => 1.5, Change_Time => 2.0),
+              (Share => 0.78, Duration => 1.5, Change_Time => 2.0),
             Weight   => 1.0,
             Priority => 4);
          List.Append
            (Flock.Behaviours.Attacking.Attacking_Behaviour'
-              (Speed         => 12.0,
+              (Share         => 0.86,
                Patrol_Speed  => Character.Speed,
                Stand_Off     => 60.0,
                Break_Off     => 40.0,
@@ -358,10 +361,9 @@ package body Flock.Scenarios is
          if Character.Real_Size then
             List.Append
               (Flock.Behaviours.Passing.Passing_Behaviour'
-                 (Look_Ahead    => 4.0,
-                  Clearance     => 2.0,
-                  Max_Range     => 100.0,
-                  Reaction_Time => Character.Reaction_Time),
+                 (Look_Ahead => 4.0,
+                  Clearance  => 2.0,
+                  Max_Range  => 100.0),
                Weight   => 1.0,
                Priority => 2);
          end if;
@@ -472,31 +474,27 @@ package body Flock.Scenarios is
    -- Hunter_Behaviours --
    -----------------------
 
-   function Hunter_Behaviours
-     (Reaction_Time : Non_Negative_Real := 0.0)
-      return Flock.Behaviours.Behaviour_List
+   function Hunter_Behaviours return Flock.Behaviours.Behaviour_List
    is
    begin
       return List : Flock.Behaviours.Behaviour_List do
          List.Append
            (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
-              (Look_Ahead    => 10.0,
-               Clearance     => 5.0,
-               Reaction_Time => Reaction_Time),
+              (Look_Ahead => 10.0,
+               Clearance  => 5.0),
             Weight   => 2.0,
             Priority => 1);
          List.Append
            (Flock.Behaviours.Passing.Passing_Behaviour'
-              (Look_Ahead    => 4.0,
-               Clearance     => 2.0,
-               Max_Range     => 100.0,
-               Reaction_Time => Reaction_Time),
+              (Look_Ahead => 4.0,
+               Clearance  => 2.0,
+               Max_Range  => 100.0),
             Weight   => 1.0,
             Priority => 2);
          List.Append
            (Flock.Behaviours.Hunting.Hunting_Behaviour'
               (Sight         => 150.0,
-               Speed         => 18.0,
+               Pace          => (Share => 0.9, Free => 18.0),
                Patrol_Speed  => 8.0,
                Response_Time => 1.0),
             Weight => 1.0);
@@ -530,9 +528,8 @@ package body Flock.Scenarios is
          if Avoid_Obstacles then
             List.Append
               (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
-                 (Look_Ahead    => 20.0,
-                  Clearance     => 15.0,
-                  Reaction_Time => Character.Reaction_Time),
+                 (Look_Ahead => 20.0,
+                  Clearance  => 15.0),
                Weight   => 2.0,
                Priority => (if Prioritise then 1 else Positive'Last));
          end if;
@@ -606,7 +603,7 @@ package body Flock.Scenarios is
       do
          List.Append
            (Flock.Behaviours.Fleeing.Fleeing_Behaviour'
-              (Speed => 14.0, Response_Time => 1.0),
+              (Pace => Flat_Out, Response_Time => 1.0),
             Weight   => 1.0,
             Priority => 3);
       end return;
@@ -801,9 +798,8 @@ package body Flock.Scenarios is
             Weight => 1.0);
          List.Append
            (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
-              (Look_Ahead    => 10.0,
-               Clearance     => 5.0,
-               Reaction_Time => Character.Reaction_Time),
+              (Look_Ahead => 10.0,
+               Clearance  => 5.0),
             Weight   => 2.0,
             Priority => (if Prioritise then 1 else Positive'Last));
       end return;

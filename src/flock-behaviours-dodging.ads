@@ -2,7 +2,8 @@ package Flock.Behaviours.Dodging is
 
    type Dodging_Behaviour is new Behaviour_Interface with
       record
-         Acceleration : Positive_Real;
+         Share : Positive_Real;
+         --  The share of its acceleration to use
       end record;
    --  Run away from a missile that chases the boid, to stay ahead of it
    --  until it gives up. A boid that can shoot it down does that instead.

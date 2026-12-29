@@ -19,7 +19,7 @@ package body Flock.Behaviours.Dodging is
       return
         (if Index = 0 or else World.Can_Shoot_Down (Boid, Index) then Zero
          else Normalise (Boid.Position - World.Missile (Index).Position)
-              * (Behaviour.Acceleration * Boid.Mass));
+              * (Acceleration (Boid, Behaviour.Share) * Boid.Mass));
    end Force;
 
 end Flock.Behaviours.Dodging;

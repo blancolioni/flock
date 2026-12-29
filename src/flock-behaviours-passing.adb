@@ -16,6 +16,7 @@ package body Flock.Behaviours.Passing is
       pragma Unreferenced (Gravity);
       use Flock.Vectors;
 
+      Reaction     : constant Real := Flock.Boids.Reaction_Time (Boid);
       Acceleration : Vector_3 := Zero;
 
       procedure Add
@@ -41,7 +42,7 @@ package body Flock.Behaviours.Passing is
                 Safe_Distance =>
                   Boid.Radius + Neighbour.Radius + Behaviour.Clearance,
                 Look_Ahead    => Behaviour.Look_Ahead,
-                Reaction_Time => Behaviour.Reaction_Time);
+                Reaction_Time => Reaction);
       end Add;
 
    begin

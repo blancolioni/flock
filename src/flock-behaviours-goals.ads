@@ -6,10 +6,11 @@ package Flock.Behaviours.Goals is
          Slowing_Distance : Positive_Real;
          Response_Time    : Positive_Real;
       end record;
-   --  Fly to the present waypoint of the boid's team at Speed, slowing down
-   --  within Slowing_Distance so as to stop there. The difference from the
-   --  wanted velocity closes over about Response_Time seconds. Does nothing
-   --  if the team has no route.
+   --  Fly to the present waypoint of the boid's team at Speed, or as fast
+   --  as its ship can if that is slower. It slows down within
+   --  Slowing_Distance so as to stop there. The difference from the wanted
+   --  velocity closes over about Response_Time seconds. Does nothing if the
+   --  team has no route.
 
    overriding function Force
      (Behaviour : Goal_Behaviour;

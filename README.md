@@ -137,6 +137,16 @@ A beam stops at the first ship or rock that it meets. A hit takes energy, and a
 ship without energy is destroyed. A ship with less than 25% of its energy turns
 red and flees until it is back to 60%.
 
+Ships attack at 86% of their top speed and flee flat out. With Newtonian flight there
+is no top speed, and pilots go no faster than they can brake from within 15 m:
+
+| Ship | Attacks, classic | Flees, classic | Attacks, Newtonian | Flees, Newtonian |
+|---|---|---|---|---|
+| Cobra Mark III | 12.0 m/s | 14.0 m/s | 11.9 m/s | 13.9 m/s |
+| Fer-de-Lance | 10.3 m/s | 12.0 m/s | 12.6 m/s | 14.7 m/s |
+| Viper | 11.0 m/s | 12.8 m/s | 11.9 m/s | 13.9 m/s |
+| Thargoid | 17.2 m/s | 20.0 m/s | 14.9 m/s | 17.3 m/s |
+
 Energy, damage and time between shots are Oolite's. The reach of lasers is
 divided by 100 and not by 25, or they would reach across the whole battle:
 

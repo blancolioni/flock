@@ -45,28 +45,22 @@ package Flock.Scenarios is
 
    type Character_Type is
       record
-         Gap           : Positive_Real     := 10.0;
+         Gap        : Positive_Real     := 10.0;
          --  How close others may come before the boid moves away
-         Separation    : Non_Negative_Real := 4.0;
-         Alignment     : Non_Negative_Real := 1.0;
-         Cohesion      : Non_Negative_Real := 1.0;
+         Separation : Non_Negative_Real := 4.0;
+         Alignment  : Non_Negative_Real := 1.0;
+         Cohesion   : Non_Negative_Real := 1.0;
          --  Weights of these behaviours
-         Speed         : Positive_Real     := 8.0;
+         Speed      : Positive_Real     := 8.0;
          --  When flying to a goal
-         Real_Size     : Boolean           := False;
+         Real_Size  : Boolean           := False;
          --  Whether the size of boids matters, as it does for ships. If so,
          --  Gap is between their surfaces and not their centres, and they
          --  steer around others that they would hit.
-         Reaction_Time : Non_Negative_Real := 0.0;
-         --  How long before it can steer away from danger, in seconds
       end record;
    --  How a team flies
 
    Plain : constant Character_Type := (others => <>);
-
-   Time_To_Turn : constant := 2.0;
-   --  A good Reaction_Time for ships with Newtonian flight, which may have
-   --  to turn around first
 
    function Ship_Character
      (Kind : Flock.Ships.Ship_Kind)
@@ -148,9 +142,7 @@ package Flock.Scenarios is
       return Flock.Behaviours.Behaviour_List;
    --  Tour_Behaviours, and fleeing from hunters
 
-   function Hunter_Behaviours
-     (Reaction_Time : Non_Negative_Real := 0.0)
-      return Flock.Behaviours.Behaviour_List;
+   function Hunter_Behaviours return Flock.Behaviours.Behaviour_List;
    --  Hunting alone, while avoiding obstacles and other boids
 
    function Battle

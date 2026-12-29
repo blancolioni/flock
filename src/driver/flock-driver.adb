@@ -108,19 +108,14 @@ procedure Flock.Driver is
    function Chosen_Flight (Team : Team_Id) return Flock.Boids.Flight_Model;
    --  Classic by default, unless there is gravity, which it ignores
 
-   function Chosen_Reaction_Time (Team : Team_Id) return Non_Negative_Real
-   is (if Chosen_Flight (Team) = Flock.Boids.Newtonian
-       then Flock.Scenarios.Time_To_Turn else 0.0);
-
    function Chosen_Character
      (Team : Team_Id)
       return Flock.Scenarios.Character_Type
    is (if Chosen_Flight (Team) = Flock.Boids.Free
        then Flock.Scenarios.Plain
-       else (Flock.Scenarios.Ship_Character
-               (Chosen_Ship (if Teams_Alike then 1 else Team)
-                  .Performance.Kind)
-             with delta Reaction_Time => Chosen_Reaction_Time (Team)));
+       else Flock.Scenarios.Ship_Character
+              (Chosen_Ship (if Teams_Alike then 1 else Team)
+                 .Performance.Kind));
 
    function Flock_Behaviours
      (Team : Team_Id)
@@ -152,7 +147,6 @@ procedure Flock.Driver is
       return Flock.Behaviours.Behaviour_List
    is (if Team = Flock.Scenarios.Hunter_Team
        then Flock.Scenarios.Hunter_Behaviours
-              (Chosen_Reaction_Time (Team))
        else Flock.Scenarios.Prey_Behaviours (Chosen_Character (Team)));
 
    type Tactics_Type is (Alone, Flock_Together, Focus, Motherships, Spread);
@@ -172,12 +166,11 @@ procedure Flock.Driver is
           Planet    => Planet));
 
    function Thargon_Behaviours
-     (Team : Team_Id)
+     (Unused_Team : Team_Id)
       return Flock.Behaviours.Behaviour_List
    is (Flock.Scenarios.Fighter_Behaviours
          (Character =>
-            (Flock.Scenarios.Ship_Character (Flock.Ships.Kind_Thargon)
-             with delta Reaction_Time => Chosen_Reaction_Time (Team)),
+            Flock.Scenarios.Ship_Character (Flock.Ships.Kind_Thargon),
           Flocking  => Thargons_Flock,
           Planet    => Planet));
 

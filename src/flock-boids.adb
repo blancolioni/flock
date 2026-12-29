@@ -131,6 +131,27 @@ package body Flock.Boids is
          Time_Step => Time_Step);
    end Fly_Newtonian;
 
+   -------------------
+   -- Reaction_Time --
+   -------------------
+
+   function Reaction_Time (Boid : Boid_Type) return Non_Negative_Real
+   is (case Boid.Flight is
+          when Free | Classic => 0.0,
+          when Newtonian      =>
+             Flock.Ships.Time_To_Turn (Boid.Ship, Full_Circle / 4.0));
+
+   ---------------
+   -- Top_Speed --
+   ---------------
+
+   function Top_Speed (Boid : Boid_Type) return Non_Negative_Real
+   is (case Ship_Flight'(Boid.Flight) is
+          when Classic   => Boid.Ship.Max_Speed,
+          when Newtonian =>
+             Real_Functions.Sqrt
+               (2.0 * Boid.Ship.Acceleration * Braking_Distance));
+
    ------------
    -- Update --
    ------------

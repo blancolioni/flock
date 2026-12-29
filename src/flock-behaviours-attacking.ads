@@ -2,7 +2,8 @@ package Flock.Behaviours.Attacking is
 
    type Attacking_Behaviour is new Behaviour_Interface with
       record
-         Speed         : Positive_Real;
+         Share         : Positive_Real;
+         --  The share of the top speed of its ship to fly at
          Patrol_Speed  : Positive_Real;
          Stand_Off     : Non_Negative_Real;
          --  Slow down as the gap to the target gets smaller than this

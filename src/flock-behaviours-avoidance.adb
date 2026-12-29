@@ -17,7 +17,8 @@ package body Flock.Behaviours.Avoidance is
       return Flock.Vectors.Vector_3
    is
       pragma Unreferenced (Gravity);
-      Total : Vector_3 := Zero;
+      Reaction : constant Real := Flock.Boids.Reaction_Time (Boid);
+      Total    : Vector_3 := Zero;
    begin
       for Obstacle of World.Obstacles loop
          Total := @
@@ -27,7 +28,7 @@ package body Flock.Behaviours.Avoidance is
                 Safe_Distance =>
                   Obstacle.Radius + Boid.Radius + Behaviour.Clearance,
                 Look_Ahead    => Behaviour.Look_Ahead,
-                Reaction_Time => Behaviour.Reaction_Time);
+                Reaction_Time => Reaction);
       end loop;
       return Total * Boid.Mass;
    end Force;
