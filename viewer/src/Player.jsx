@@ -6,19 +6,13 @@ import { shipName } from './ships.js';
 
 const SPEEDS = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 
-// Start at a speed that plays the whole file in two minutes or less.
-function defaultSpeed(times) {
-  const duration = times[times.length - 1] - times[0];
-  return Math.max(1, SPEEDS.find((s) => duration / s <= 120) ?? SPEEDS.at(-1));
-}
-
 export default function Player({ recording, name }) {
   const { times, teams, boids, bounds } = recording;
   const container = useRef(null);
   const scene = useRef(null);
   const [time, setTime] = useState(times[0]);
   const [playing, setPlaying] = useState(true);
-  const [speed, setSpeed] = useState(() => defaultSpeed(times));
+  const [speed, setSpeed] = useState(1);
   const [attached, setAttached] = useState(null);
   const [colours, setColours] = useState(() => teamColours(teams, recording.ships));
 
