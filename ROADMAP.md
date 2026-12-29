@@ -580,3 +580,19 @@ view and large ones a bridge, unless the design says otherwise.
 - The scanner shows all ships in range, and not only those that the pilot has seen, because the
   file does not say which. It does not have fuel or the number of missiles left either, so
   there are no instruments for those.
+
+### 24. Missiles that explode at the bands
+
+In the simulator a missile flies on through the bands and walls of a ship of the wall, and
+explodes next to the hull. Only then does it count which of them stops the damage. The viewer
+hides this by drawing the explosion further out, up to a second early. The missile should
+explode where it meets a band or wall that works, and only reach the hull through the open
+ends or an empty wall. Point defence then has less time to shoot, so the battles of
+milestone 20 have to be measured again. The viewer can then draw explosions where the file
+says they are.
+
+### 25. Fuel and missiles in the cockpit
+
+Two more components for the [cockpit](#23-a-cockpit-view-done): `fuel`, for ships that can
+run out of it, and `missiles`, for how many are left. The driver has to add both to the
+file first. This goes well with milestone 22, to see why a pilot turns back.
