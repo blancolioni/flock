@@ -3,6 +3,7 @@ with Flock.Ships;
 with Flock.Vectors;
 
 private with Ada.Containers.Vectors;
+private with Ada.Strings.Unbounded;
 
 package Flock.Builds.Modular is
 
@@ -87,12 +88,13 @@ package Flock.Builds.Modular is
 
    function Create
      (Kind  : Flock.Ships.Ship_Kind;
-      Parts : Part_Array)
+      Parts : Part_Array;
+      Name  : String := "test ship")
       return Modular_Build
    with Pre => (for some Part of Parts => Part.Kind = Hull)
      and then (for all Part of Parts => Part.Mass > 0.0)
      and then Count (Parts, Weapon) <= Flock.Ships.Max_Weapons;
-   --  A ship as good as new. Kind only says what it looks like.
+   --  A ship as good as new. Kind only says which ship pilots fly it like.
 
    subtype Modular_Kind is Flock.Ships.Ship_Kind
      range Flock.Ships.Kind_Light_Fighter .. Flock.Ships.Kind_Trader;
@@ -126,6 +128,8 @@ package Flock.Builds.Modular is
    --  The share of the power that its parts need that the ship can give
    --  them. Broken parts do not need any. With less, drives and thrusters
    --  push less hard, and weapons take longer to reload.
+
+   overriding function Name (Build : Modular_Build) return String;
 
    overriding function Performance
      (Build : Modular_Build)
@@ -221,6 +225,7 @@ private
    type Modular_Build is new Build_Interface with
       record
          Kind  : Flock.Ships.Ship_Kind := Flock.Ships.Kind_Scout;
+         Name  : Ada.Strings.Unbounded.Unbounded_String;
          Parts : Part_Vectors.Vector;
       end record;
 

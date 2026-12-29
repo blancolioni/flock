@@ -13,6 +13,9 @@ package Fragile_Builds is
          Hits : Natural := 0;
       end record;
 
+   overriding function Name (Build : Fragile_Build) return String
+   is ("fragile");
+
    overriding function Performance
      (Build : Fragile_Build)
       return Flock.Ships.Performance_Type

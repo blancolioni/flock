@@ -1,0 +1,73 @@
+# The same ship as --ships=light-fighter. Copy it to start a design of your own.
+# See "Your own designs" in the README for what the properties mean.
+
+ship Light fighter
+flown-like light-fighter
+
+hull
+  mass       3
+  position   0 0 0
+  size       1.8 0.4 0.6
+  strength   130
+
+armour
+  mass       1
+  position   0.47 0 0
+  size       0.9 0.44 0.64
+  strength   50
+  protection 20%
+
+drive
+  mass       1.5
+  position   -0.95 0 0
+  size       0.4 0.36 0.5
+  strength   30
+  needs      6
+  thrust     80
+
+thrusters
+  mass       0.5
+  position   -0.3 0 0
+  size       0.2 0.48 0.76
+  strength   30
+  needs      1
+  torque     12
+
+power-plant
+  mass       1.5
+  position   -0.5 0 0
+  size       0.4 0.3 0.4
+  strength   30
+  output     10
+
+fuel-tank
+  mass       0.25
+  position   -0.2 0 0.5
+  size       0.7 0.2 0.24
+  strength   10
+  capacity   0.5
+
+fuel-tank
+  mass       0.25
+  position   -0.2 0 -0.5
+  size       0.7 0.2 0.24
+  strength   10
+  capacity   0.5
+
+weapon
+  mass       0.5
+  position   0.9 -0.12 0
+  size       0.5 0.16 0.16
+  strength   15
+  needs      2.5
+  damage     10
+  reach      150
+  interval   0.2
+
+sensors
+  mass       0.5
+  position   0.45 0.22 0
+  size       0.4 0.16 0.24
+  strength   10
+  needs      0.5
+  sight      200

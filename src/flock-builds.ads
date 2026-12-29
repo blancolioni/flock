@@ -30,6 +30,9 @@ package Flock.Builds is
 
    type Build_Interface is interface;
 
+   function Name (Build : Build_Interface) return String is abstract;
+   --  What this design is called, in lower case with underscores
+
    function Performance
      (Build : Build_Interface)
       return Flock.Ships.Performance_Type

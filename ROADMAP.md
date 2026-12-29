@@ -54,6 +54,7 @@ that measure whether the flock does what it should.
 - Milestone 15, convoys (`convoy`, `--fuel`, `--tactics=fight`)
 - Milestone 16, pilots who know their best side (`--best-side`)
 - Milestone 17, shields (`--shields`)
+- Milestone 18, designs in a file (`--ships=ships/gunboat.ship`, `--describe`)
 
 ## Milestones
 
@@ -411,10 +412,21 @@ is hit. What we found, from 24 battles of each kind and 32 convoys:
 
 Milestone 16 lets pilots turn the stronger side to the enemy.
 
-### 18. Designs in a file
+### 18. Designs in a file (done)
 
 Read the parts of a ship from a file, so that a new design does not need a new build of
 the simulator. A mistake in a design gives a clear message.
+
+Our three designs are now also files, to start from, and give exactly the same runs as the
+built-in ones. The gunboat is the first design that only exists as a file. It is a small ship
+with thick front armour, two turrets and shields. What we found, from 24 battles of each kind
+with Newtonian flight:
+
+- 10 gunboats win all battles against 15 Vipers, 15 light fighters or 8 traders, and 20 against
+  10 scouts, though one has less than two thirds of the mass of a scout.
+- The shields make the difference against scouts: without their generator, gunboats win 5.
+- Nothing limits a design yet, so the best one is simply the one with the largest numbers. A
+  price or a maximum mass would make designs comparable.
 
 ### 19. Capital ships and carriers
 
@@ -465,3 +477,14 @@ have to stay exactly the same.
 The second half of milestone 15. Pilots do not know yet that their fuel can run out. With
 little of it they should coast more, use gravity, slow down in an atmosphere, and turn back
 in time.
+
+### 23. A cockpit view
+
+A camera in the pilot's seat, next to the one that follows a ship. It looks ahead and turns
+with the ship, also when it rolls, and can look back, left and right. Oolite has no cockpit
+models, but it does have a place for the camera in each direction for the ships that a
+player can fly, and a display over the view with a crosshair, a scanner, and dials for
+shields, energy and speed. The viewer can use those places, work one out for the other
+ships, and draw a display of its own from what is in the file: the target, missiles that
+come in, the hull or energy, and the shields. A design in a file can say where its cockpit
+is.

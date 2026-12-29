@@ -1,3 +1,7 @@
+with Ada.Characters.Handling;
+with Ada.Strings.Fixed;
+with Ada.Strings.Maps;
+
 package body Flock.Builds.Modular is
 
    use Flock.Vectors;
@@ -170,12 +174,14 @@ package body Flock.Builds.Modular is
 
    function Create
      (Kind  : Flock.Ships.Ship_Kind;
-      Parts : Part_Array)
+      Parts : Part_Array;
+      Name  : String := "test ship")
       return Modular_Build
    is
    begin
       return Build : Modular_Build do
          Build.Kind := Kind;
+         Build.Name := Ada.Strings.Unbounded.To_Unbounded_String (Name);
          for Part of Parts loop
             Build.Parts.Append (Part);
          end loop;
@@ -207,7 +213,12 @@ package body Flock.Builds.Modular is
           (case Kind is
               when Flock.Ships.Kind_Light_Fighter => Light_Fighter_Parts,
               when Flock.Ships.Kind_Scout         => Scout_Parts,
-              when Flock.Ships.Kind_Trader        => Trader_Parts)));
+              when Flock.Ships.Kind_Trader        => Trader_Parts),
+          Name =>
+            (case Kind is
+                when Flock.Ships.Kind_Light_Fighter => "Light fighter",
+                when Flock.Ships.Kind_Scout         => "Scout",
+                when Flock.Ships.Kind_Trader        => "Trader")));
 
    -----------------
    -- Entry_Point --
@@ -325,6 +336,16 @@ package body Flock.Builds.Modular is
          end loop;
       end return;
    end Missiles;
+
+   ----------
+   -- Name --
+   ----------
+
+   overriding function Name (Build : Modular_Build) return String
+   is (Ada.Strings.Fixed.Translate
+         (Ada.Characters.Handling.To_Lower
+            (Ada.Strings.Unbounded.To_String (Build.Name)),
+          Ada.Strings.Maps.To_Mapping (" -", "__")));
 
    ---------------------
    -- Part_Conditions --

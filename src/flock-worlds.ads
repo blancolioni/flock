@@ -319,6 +319,19 @@ package Flock.Worlds is
    --  The index of the nearest missile that chases Boid and that it has
    --  noticed, or zero if there is none
 
+   function Has_Build
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Boolean;
+   --  Whether this boid is in the world and has a ship
+
+   function Build
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Flock.Builds.Build_Interface'Class
+   with Pre'Class => World.Has_Build (Id);
+   --  Its ship. This is for output: behaviours should not look.
+
    function Part_Conditions
      (World : World_Type;
       Id    : Boid_Id)
@@ -470,6 +483,18 @@ private
      (World : in out World_Type'Class;
       Index : Positive);
    --  Remove a boid and its ship
+
+   function Has_Build
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Boolean
+   is (World.Builds.Contains (Id));
+
+   function Build
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Flock.Builds.Build_Interface'Class
+   is (World.Builds.Element (Id));
 
    function Part_Conditions
      (World : World_Type;

@@ -1,4 +1,7 @@
+with Ada.Characters.Latin_1;
 with Ada.Command_Line;
+with Ada.Directories;
+with Ada.Exceptions;
 with Ada.Numerics.Generic_Elementary_Functions;
 with Ada.Text_IO;
 
@@ -18,6 +21,7 @@ with Flock.Behaviours.Separation;
 with Flock.Boids;
 with Flock.Builds.Elite;
 with Flock.Builds.Modular;
+with Flock.Builds.Modular.Files;
 with Flock.Gravity;
 with Flock.Metrics;
 with Flock.Missiles;
@@ -70,6 +74,7 @@ procedure Flock_Tests is
    is (Norm (Left - Right) <= Tolerance);
 
    procedure Test_Vectors;
+   procedure Test_Designs;
    procedure Test_Gravity;
    procedure Test_Update;
    procedure Test_Circular_Orbit;
@@ -1777,6 +1782,206 @@ procedure Flock_Tests is
              Flock.Metrics.Polarisation (World) > 0.9
              and then Flock.Metrics.Spread (World) in 5.0 .. 50.0);
    end Test_Cruising;
+
+   ------------------
+   -- Test_Designs --
+   ------------------
+
+   procedure Test_Designs is
+      use Flock.Builds.Modular;
+      use Flock.Builds.Modular.Files;
+      use type Flock.Ships.Ship_Kind;
+
+      LF    : constant Character := Ada.Characters.Latin_1.LF;
+      CR_LF : constant String := Ada.Characters.Latin_1.CR & LF;
+
+      Folder : constant String :=
+                 (if Ada.Directories.Exists ("ships") then "ships/"
+                  else "../ships/");
+
+      Start  : constant String := "ship Test-boat 2" & LF;
+      Hull   : constant String :=
+                 "hull" & LF & "mass 10" & LF & "size 4 2 1" & LF
+                 & "strength 50" & LF;
+      --  Together these are the smallest design, with five lines
+
+      function Same (File : String; Build : Modular_Build) return Boolean;
+
+      function Message (Text : String) return String;
+      --  What is wrong with a design, or nothing
+
+      procedure Check_Message (Name, Text, Expected : String);
+
+      -------------------
+      -- Check_Message --
+      -------------------
+
+      procedure Check_Message (Name, Text, Expected : String) is
+         Actual : constant String := Message (Text);
+      begin
+         Check ("a design is wrong: " & Name, Actual = Expected);
+         if Actual /= Expected then
+            Ada.Text_IO.Put_Line ("  " & Actual);
+         end if;
+      end Check_Message;
+
+      -------------
+      -- Message --
+      -------------
+
+      function Message (Text : String) return String is
+      begin
+         return Parse (Text, "boat").Name (1 .. 0);
+      exception
+         when E : Design_Error =>
+            return Ada.Exceptions.Exception_Message (E);
+      end Message;
+
+      ----------
+      -- Same --
+      ----------
+
+      function Same (File : String; Build : Modular_Build) return Boolean is
+         Read_Build : constant Modular_Build := Read (Folder & File);
+         Left       : constant Part_Array := Read_Build.Parts;
+         Right      : constant Part_Array := Build.Parts;
+      begin
+         return Read_Build.Name = Build.Name
+           and then Read_Build.Performance.Kind = Build.Performance.Kind
+           and then Left'Length = Right'Length
+           and then (for all I in Left'Range => Left (I) = Right (I));
+      end Same;
+
+   begin
+      Check ("the file of the light fighter is the built-in design",
+             Same ("light-fighter.ship", Design (Ships.Kind_Light_Fighter)));
+      Check ("the file of the scout is the built-in design",
+             Same ("scout.ship", Design (Ships.Kind_Scout)));
+      Check ("the file of the trader is the built-in design",
+             Same ("trader.ship", Design (Ships.Kind_Trader)));
+
+      declare
+         Gunboat : constant Modular_Build := Read (Folder & "gunboat.ship");
+      begin
+         Check ("a gunboat has power for all of its parts",
+                Gunboat.Power = 1.0);
+         Check ("a gunboat has shields",
+                Gunboat.Shield_Conditions'Length = 2);
+         Check ("the armour of a gunboat is in front of its hull",
+                Gunboat.Toughness (Ships.Front)
+                > 1.3 * Gunboat.Toughness (Ships.Back));
+      end;
+
+      declare
+         Small : constant Modular_Build := Parse (Start & Hull, "boat");
+         Part  : constant Part_Type := Small.Parts (1);
+      begin
+         Check ("the name of a design has lower case and underscores",
+                Small.Name = "test_boat_2");
+         Check ("sizes in a design are from side to side",
+                Close (Part.Extent, (2.0, 1.0, 0.5)));
+         Check ("a part is in the centre unless the design says otherwise",
+                Close (Part.Position, Zero));
+         Check ("a design may have comments, tabs and Windows line ends",
+                Parse
+                  ("# My boat" & CR_LF & "ship Test-boat 2  # small" & CR_LF
+                   & CR_LF & "hull" & CR_LF
+                   & Ada.Characters.Latin_1.HT & "mass"
+                   & Ada.Characters.Latin_1.HT & "10" & CR_LF
+                   & "size 4  2  1" & CR_LF & "strength 50", "boat") = Small);
+         Check ("a design may start with a byte order mark",
+                Parse
+                  (Character'Val (16#EF#) & Character'Val (16#BB#)
+                   & Character'Val (16#BF#) & Start & Hull, "boat") = Small);
+      end;
+
+      Check_Message
+        ("no name", Hull,
+         "boat: the design has no name: start it with a line such as"
+         & " ""ship Patrol boat""");
+      Check_Message ("no hull", Start, "boat: a ship needs a hull");
+      Check_Message
+        ("a name that is taken", "ship Viper" & LF & Hull,
+         "boat: there already is a Viper, so choose another name");
+      Check_Message
+        ("a name with a quote", "ship ""X""" & LF & Hull,
+         "boat:1: the name of a ship can only have letters, digits, spaces"
+         & " and hyphens");
+      Check_Message
+        ("two names", Start & Start & Hull, "boat:2: ship is given twice");
+      Check_Message
+        ("an unknown ship to fly like", Start & "flown-like brick" & LF & Hull,
+         "boat:2: flown-like must be light-fighter, scout or trader");
+      Check_Message
+        ("an unknown part", Start & "hulk" & LF,
+         "boat:2: ""hulk"" is not a kind of part");
+      Check_Message
+        ("an unknown property", Start & Hull & "colour red",
+         "boat:6: ""colour"" is not a part or a property of hull");
+      Check_Message
+        ("a property of another part", Start & Hull & "thrust 5",
+         "boat:6: hull cannot have thrust");
+      Check_Message
+        ("a property that is given twice", Start & Hull & "mass 5",
+         "boat:6: mass is given twice");
+      Check_Message
+        ("a property that is left out",
+         Start & Hull & "drive" & LF & "mass 5" & LF & "size 1 1 1" & LF
+         & "strength 5",
+         "boat:6: drive has no thrust");
+      Check_Message
+        ("no number", Start & "hull" & LF & "mass heavy" & LF
+         & "size 1 1 1" & LF & "strength 5",
+         "boat:3: mass must be a number, and not ""heavy""");
+      Check_Message
+        ("no mass", Start & "hull" & LF & "mass 0" & LF
+         & "size 1 1 1" & LF & "strength 5",
+         "boat:3: mass must be above zero");
+      Check_Message
+        ("a flat part", Start & "hull" & LF & "mass 1" & LF
+         & "size 1 0 1" & LF & "strength 5",
+         "boat:4: size must be above zero each way");
+      Check_Message
+        ("a size with two numbers", Start & "hull" & LF & "mass 1" & LF
+         & "size 1 1" & LF & "strength 5",
+         "boat:4: size needs three numbers");
+      Check_Message
+        ("armour without a percentage",
+         Start & Hull & "armour" & LF & "mass 1" & LF & "size 1 1 1" & LF
+         & "strength 5" & LF & "protection 0.2",
+         "boat:10: protection must be a percentage, such as 20%");
+      Check_Message
+        ("armour that stops too much",
+         Start & Hull & "armour" & LF & "mass 1" & LF & "size 1 1 1" & LF
+         & "strength 5" & LF & "protection 120%",
+         "boat:10: protection must be from 0% to 100%");
+
+      declare
+         Gun : constant String :=
+                 "weapon" & LF & "mass 1" & LF & "size 1 1 1" & LF
+                 & "strength 5" & LF & "damage 5" & LF & "reach 100" & LF
+                 & "interval 1" & LF;
+      begin
+         Check_Message
+           ("a turret that points nowhere",
+            Start & Hull & Gun & "turret sideways",
+            "boat:13: turret must be up, down, left, right, forward, back or"
+            & " all-round");
+         Check ("a design can have four weapons",
+                Message (Start & Hull & Gun & Gun & Gun & Gun) = "");
+         Check_Message
+           ("five weapons", Start & Hull & Gun & Gun & Gun & Gun & Gun,
+            "boat: a ship can have at most four weapons");
+      end;
+
+      begin
+         Check ("a design that is not there is a mistake",
+                Read (Folder & "no-such.ship").Name = "" and then False);
+      exception
+         when Design_Error =>
+            Check ("a design that is not there is a mistake", True);
+      end;
+   end Test_Designs;
 
    -------------------
    -- Test_Flocking --
@@ -4615,6 +4820,9 @@ begin
    end if;
    if Chosen ("modular_ships") then
       Test_Modular_Ships;
+   end if;
+   if Chosen ("designs") then
+      Test_Designs;
    end if;
    if Chosen ("part_damage") then
       Test_Part_Damage;

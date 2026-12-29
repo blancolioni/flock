@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildModularShip } from './modular.js';
+import { buildModularShip, designName } from './modular.js';
 import { parseOoliteModel } from './oolite.js';
 import cobraModel from './assets/oolite/oolite_cobra3.dat?raw';
 import cobraHull from './assets/oolite/oolite_cobra3_diffuse.png';
@@ -89,10 +89,11 @@ const THARGON = {
 const shipOf = (team, id) =>
   [...SHIPS, THARGON, MISSILE].find((ship) => ship.id === id) ?? SHIPS[(team - 1) % SHIPS.length];
 
-// Ships made from parts. The file says what those are.
-const MODULAR_NAMES = { light_fighter: 'Light fighter', scout: 'Scout', trader: 'Trader' };
-
-export const shipName = (team, id) => MODULAR_NAMES[id] ?? shipOf(team, id).name;
+export const shipName = (team, id) => {
+  const ship = shipOf(team, id);
+  return id === undefined || ship.id === id
+    ? ship.name : designName(id);
+};
 
 // The ship that a team flies, facing +z, with a longest side of one unit.
 // `highlight` is the team's colour: change it to repaint the whole team.

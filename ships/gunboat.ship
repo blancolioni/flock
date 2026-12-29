@@ -1,0 +1,87 @@
+# A small ship that can show an enemy both of its turrets and a thick front.
+# See "Your own designs" in the README for what the properties mean.
+
+ship Gunboat
+flown-like scout
+
+hull
+  mass       22
+  position   0 0 0
+  size       2.4 0.5 1
+  strength   200
+
+armour                      # just ahead of the hull, so shots meet it first
+  mass       14
+  position   0.62 0 0
+  size       1.2 0.56 1.06
+  strength   160
+  protection 35%
+
+drive
+  mass       6
+  position   -1.25 0 0
+  size       0.5 0.44 0.6
+  strength   45
+  needs      18
+  thrust     330
+
+thrusters
+  mass       2
+  position   -0.4 0 0
+  size       0.2 0.6 1.14
+  strength   50
+  needs      3
+  torque     90
+
+power-plant
+  mass       7
+  position   -0.75 0 0
+  size       0.5 0.4 0.5
+  strength   50
+  output     36
+
+fuel-tank
+  mass       1
+  position   0 -0.2 0
+  size       0.8 0.2 0.7
+  strength   20
+  capacity   3
+
+weapon
+  mass       1.5
+  position   0.1 0.38 0
+  size       0.4 0.3 0.4
+  strength   20
+  needs      4
+  damage     10
+  reach      150
+  interval   0.4
+  turret     up
+
+weapon
+  mass       1.5
+  position   -0.1 -0.4 0
+  size       0.4 0.3 0.4
+  strength   20
+  needs      4
+  damage     10
+  reach      150
+  interval   0.4
+  turret     down
+
+sensors
+  mass       1
+  position   0.8 0.28 0
+  size       0.3 0.12 0.3
+  strength   15
+  needs      1
+  sight      220
+
+shield-generator
+  mass       3
+  position   0.35 0.02 0
+  size       0.4 0.24 0.4
+  strength   25
+  needs      4
+  shield     60
+  recharge   2

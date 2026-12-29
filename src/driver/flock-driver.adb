@@ -1,6 +1,8 @@
 with Ada.Command_Line;
+with Ada.Containers.Indefinite_Ordered_Maps;
 with Ada.Exceptions;
 with Ada.Numerics;
+with Ada.Strings.Fixed;
 with Ada.Text_IO;
 
 with GNAT.Command_Line;
@@ -9,7 +11,7 @@ with GNAT.Strings;
 with Flock.Behaviours;
 with Flock.Boids;
 with Flock.Builds.Elite;
-with Flock.Builds.Modular;
+with Flock.Builds.Modular.Files;
 with Flock.Metrics;
 with Flock.Output.Json;
 with Flock.Scenarios;
@@ -22,6 +24,14 @@ procedure Flock.Driver is
    use type Flock.Boids.Flight_Model;
 
    Usage_Error : exception;
+
+   package Design_Maps is
+     new Ada.Containers.Indefinite_Ordered_Maps
+       (String, Flock.Builds.Modular.Modular_Build,
+        "=" => Flock.Builds.Modular."=");
+
+   Designs : Design_Maps.Map;
+   --  Those that have been read from a file, by its path
 
    Scenario    : aliased GNAT.Strings.String_Access;
    Output_Path : aliased GNAT.Strings.String_Access;
@@ -37,6 +47,7 @@ procedure Flock.Driver is
    Flight      : aliased GNAT.Strings.String_Access;
    Hunters     : aliased GNAT.Strings.String_Access;
    Shields     : aliased GNAT.Strings.String_Access;
+   Describe    : aliased Boolean := False;
    Best_Side   : aliased GNAT.Strings.String_Access;
    Tactics     : aliased GNAT.Strings.String_Access;
    Ships       : aliased GNAT.Strings.String_Access;
@@ -116,10 +127,25 @@ procedure Flock.Driver is
      (Team : Team_Id)
       return Flock.Builds.Build_Interface'Class;
 
-   function Chosen_Design
-     (Kind : Flock.Builds.Modular.Modular_Kind)
+   function Is_File (Ship : String) return Boolean
+   is (Ship'Length > 5 and then Ship (Ship'Last - 4 .. Ship'Last) = ".ship");
+   --  Whether this item of --ships is a file with a design
+
+   function Design_From_File
+     (Path : String)
       return Flock.Builds.Modular.Modular_Build;
-   --  A ship made from parts, with the chosen amount of fuel
+
+   function Fuelled
+     (Build : Flock.Builds.Modular.Modular_Build)
+      return Flock.Builds.Modular.Modular_Build;
+   --  The same ship with the chosen amount of fuel
+
+   procedure Check_Names (Last : Team_Id);
+   --  The viewer tells designs apart by their name, so teams up to Last
+   --  cannot fly different ones with the same name
+
+   procedure Describe_Ships;
+   --  Say what each of the chosen ships can do
 
    function Is_On
      (Switch  : String;
@@ -228,23 +254,53 @@ procedure Flock.Driver is
    Ship_Frame_Every : constant := 5;
    --  A ship can roll a long way in ten steps
 
-   -------------------
-   -- Chosen_Design --
-   -------------------
+   -----------------
+   -- Check_Names --
+   -----------------
 
-   function Chosen_Design
-     (Kind : Flock.Builds.Modular.Modular_Kind)
-      return Flock.Builds.Modular.Modular_Build
-   is
-      Percentage : constant Positive_Real :=
-                     To_Positive_Real ("--fuel", Fuel.all, Default => 100.0);
+   procedure Check_Names (Last : Team_Id) is
+      use Flock.Builds;
+      use type Modular.Part_Type;
+      use type Modular.Part_Kind;
+
+      function Same_Parts (Left, Right : Modular.Part_Array) return Boolean
+      is (for all I in 1 .. Integer'Max (Left'Length, Right'Length) =>
+            (if I > Left'Length
+             then Right (I).Kind = Modular.Shield_Generator
+             elsif I > Right'Length
+             then Left (I).Kind = Modular.Shield_Generator
+             else Left (I) = Right (I)));
+      --  One team can have shields while another does not
+
+      function Same_Design
+        (Left, Right : Build_Interface'Class)
+         return Boolean
+      is ((Left in Modular.Modular_Build'Class)
+            = (Right in Modular.Modular_Build'Class)
+          and then
+            (Left not in Modular.Modular_Build'Class
+             or else Same_Parts (Modular.Modular_Build (Left).Parts,
+                                 Modular.Modular_Build (Right).Parts)));
+
    begin
-      if Percentage > 100.0 then
-         raise Usage_Error with "--fuel must be at most 100";
-      end if;
-      return Flock.Builds.Modular.Design (Kind).With_Fuel
-        (Percentage / 100.0);
-   end Chosen_Design;
+      for Team in 2 .. Last loop
+         for Other in 1 .. Team - 1 loop
+            declare
+               This : constant Build_Interface'Class := Chosen_Ship (Team);
+               That : constant Build_Interface'Class := Chosen_Ship (Other);
+            begin
+               if This.Name = That.Name
+                 and then not Same_Design (This, That)
+               then
+                  raise Usage_Error with
+                    "teams" & Other'Image & " and" & Team'Image
+                    & " fly different ships with the same name, "
+                    & This.Name;
+               end if;
+            end;
+         end loop;
+      end loop;
+   end Check_Names;
 
    -------------------
    -- Chosen_Habits --
@@ -360,8 +416,9 @@ procedure Flock.Driver is
       function Modular_Ship
         (Kind : Flock.Builds.Modular.Modular_Kind)
          return Flock.Builds.Modular.Modular_Build
-      is (if Has_Shields (Team) then Chosen_Design (Kind).With_Shields
-          else Chosen_Design (Kind));
+      is (if Has_Shields (Team)
+          then Fuelled (Flock.Builds.Modular.Design (Kind)).With_Shields
+          else Fuelled (Flock.Builds.Modular.Design (Kind)));
 
    begin
       if Ship_List = "" then
@@ -380,10 +437,21 @@ procedure Flock.Driver is
          return Modular_Ship (Flock.Ships.Kind_Scout);
       elsif Choice = "trader" then
          return Modular_Ship (Flock.Ships.Kind_Trader);
+      elsif Is_File (Choice) then
+         return Build : constant Flock.Builds.Modular.Modular_Build :=
+           Fuelled (Design_From_File (Choice))
+         do
+            if Has_Shields (Team)
+              and then Build.Shield_Conditions'Length = 0
+            then
+               raise Usage_Error with
+                 "--shields=on needs a shield-generator in " & Choice;
+            end if;
+         end return;
       else
          raise Usage_Error with
            "--ships must be cobra, fer-de-lance, viper, thargoid,"
-           & " light-fighter, scout or trader";
+           & " light-fighter, scout, trader or a file that ends in .ship";
       end if;
    end Chosen_Ship;
 
@@ -454,6 +522,134 @@ procedure Flock.Driver is
            "--tactics must be flock, spread, focus, alone or motherships";
       end if;
    end Chosen_Tactics;
+
+   --------------------
+   -- Describe_Ships --
+   --------------------
+
+   procedure Describe_Ships is
+      type Rounded is delta 0.01 digits 12;
+
+      function Image (Value : Real) return String
+      is (Ada.Strings.Fixed.Trim
+            (Rounded'Round (Value)'Image, Ada.Strings.Both));
+
+      procedure Put (Label, Value : String);
+
+      procedure Put_Build (Build : Flock.Builds.Modular.Modular_Build);
+      --  What only a ship made from parts has
+
+      ---------
+      -- Put --
+      ---------
+
+      procedure Put (Label, Value : String) is
+      begin
+         Ada.Text_IO.Put_Line
+           ("  " & Ada.Strings.Fixed.Head (Label, 14) & Value);
+      end Put;
+
+      ---------------
+      -- Put_Build --
+      ---------------
+
+      procedure Put_Build (Build : Flock.Builds.Modular.Modular_Build) is
+         Force : constant Real := Build.Performance.Acceleration * Build.Mass;
+      begin
+         Put ("Mass", Image (Build.Mass) & " t, of which fuel "
+              & Image (Build.Fuel) & " t");
+         Put ("Power", Image (100.0 * Build.Power)
+              & "% of what its parts need");
+         if Force > 0.0 then
+            Put ("Fuel lasts",
+                 Image (Build.Fuel
+                        / (Force * Flock.Builds.Modular.Fuel_Per_Impulse)
+                        / 60.0)
+                 & " minutes flat out");
+         end if;
+         for Part of Build.Parts loop
+            if Part.Kind in Flock.Builds.Modular.Shield_Generator then
+               Put ("Shields", Image (Part.Shield.Strength)
+                    & " at each end, and "
+                    & Image (Part.Shield.Recharge_Rate) & " more per second");
+            end if;
+         end loop;
+      end Put_Build;
+
+   begin
+      for Team in 1 .. Team_Id (Item_Count (Ship_List)) loop
+         declare
+            Build : constant Flock.Builds.Build_Interface'Class :=
+                      Chosen_Ship (Team);
+            Ship  : constant Flock.Ships.Performance_Type :=
+                      Build.Performance;
+         begin
+            Ada.Text_IO.Put_Line (Build.Name);
+            if Build in Flock.Builds.Modular.Modular_Build'Class then
+               Put_Build (Flock.Builds.Modular.Modular_Build (Build));
+            end if;
+            Put ("Radius", Image (Ship.Radius) & " m");
+            Put ("Acceleration", Image (Ship.Acceleration) & " m/s^2");
+            Put ("Turn rates",
+                 "pitch " & Image (Ship.Max_Pitch_Rate)
+                 & ", yaw " & Image (Ship.Max_Yaw_Rate)
+                 & ", roll " & Image (Ship.Max_Roll_Rate) & " rad/s");
+            Put ("Can take",
+                 Image (Build.Toughness (Flock.Ships.Front))
+                 & " from the front, "
+                 & Image (Build.Toughness (Flock.Ships.Back))
+                 & " from the back"
+                 & (if Build.Shield_Conditions'Length > 0
+                    then ", with its shields" else ""));
+            for Laser of Ship.Weapons (1 .. Ship.Weapon_Count) loop
+               Put ((if Laser.Turret then "Turret" else "Fixed laser"),
+                    Image (Laser.Damage) & " every "
+                    & Image (Laser.Interval) & " s, up to "
+                    & Image (Laser.Reach) & " m");
+            end loop;
+            if Build.Missiles > 0 then
+               Put ("Missiles",
+                    Ada.Strings.Fixed.Trim
+                      (Build.Missiles'Image, Ada.Strings.Both));
+            end if;
+            if Ship.Sight < Real'Last then
+               Put ("Sees", Image (Ship.Sight) & " m");
+            end if;
+         end;
+      end loop;
+   end Describe_Ships;
+
+   ----------------------
+   -- Design_From_File --
+   ----------------------
+
+   function Design_From_File
+     (Path : String)
+      return Flock.Builds.Modular.Modular_Build
+   is
+   begin
+      if not Designs.Contains (Path) then
+         Designs.Insert (Path, Flock.Builds.Modular.Files.Read (Path));
+      end if;
+      return Designs (Path);
+   end Design_From_File;
+
+   -------------
+   -- Fuelled --
+   -------------
+
+   function Fuelled
+     (Build : Flock.Builds.Modular.Modular_Build)
+      return Flock.Builds.Modular.Modular_Build
+   is
+      Percentage : constant Positive_Real :=
+                     To_Positive_Real ("--fuel", Fuel.all, Default => 100.0);
+   begin
+      if Percentage > 100.0 then
+         raise Usage_Error with "--fuel must be at most 100";
+      end if;
+      return Build.With_Fuel (Percentage / 100.0);
+   end Fuelled;
 
    -----------
    -- Is_On --
@@ -596,8 +792,13 @@ procedure Flock.Driver is
          Long_Switch => "--ships=",
          Help        =>
            "cobra, fer-de-lance, viper, thargoid, light-fighter, scout or"
-           & " trader, for battle and convoy. A,B gives each team its own.",
+           & " trader, or a file with a design that ends in .ship, for"
+           & " battle and convoy. A,B gives each team its own.",
          Argument    => "SHIPS");
+      Define_Switch
+        (Config, Describe'Access,
+         Long_Switch => "--describe",
+         Help        => "Only say what the ships in --ships can do");
       Define_Switch
         (Config, Fuel'Access,
          Long_Switch => "--fuel=",
@@ -821,6 +1022,11 @@ procedure Flock.Driver is
 begin
    Load_Options;
 
+   if Describe then
+      Describe_Ships;
+      return;
+   end if;
+
    if Planet and then Scenario.all /= "battle" then
       raise Usage_Error with "--planet is only for battle";
    elsif Scenario.all not in "battle" | "convoy" then
@@ -899,6 +1105,7 @@ begin
                     then Flock.Scenarios.Convoy (Sizes, Chosen_Seed)
                     else Flock.Scenarios.Battle (Sizes, Chosen_Seed, Planet));
       begin
+         Check_Names (Sizes'Last);
          for Team in Sizes'Range loop
             if Chosen_Flight (Team) = Flock.Boids.Free then
                raise Usage_Error with
@@ -958,7 +1165,8 @@ exception
         (Ada.Text_IO.Standard_Error,
          "flock-driver: missing or invalid switch value; try --help");
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
-   when E : Usage_Error | Ada.Text_IO.Name_Error | Ada.Text_IO.Use_Error =>
+   when E : Usage_Error | Flock.Builds.Modular.Files.Design_Error
+      | Ada.Text_IO.Name_Error | Ada.Text_IO.Use_Error =>
       Ada.Text_IO.Put_Line
         (Ada.Text_IO.Standard_Error,
          "flock-driver: " & Ada.Exceptions.Exception_Message (E));

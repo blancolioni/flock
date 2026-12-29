@@ -43,6 +43,8 @@ package Flock.Builds.Elite is
    --  to recharge, but do not touch the last quarter unless one of them has
    --  less than a quarter left.
 
+   overriding function Name (Build : Elite_Build) return String;
+
    overriding function Performance
      (Build : Elite_Build)
       return Flock.Ships.Performance_Type;
@@ -255,6 +257,14 @@ private
       Hit   : Hit_Type)
       return Boolean
    is (Flock.Builds.Shields.Can_Stop (Build.Shield, Hit));
+
+   overriding function Name (Build : Elite_Build) return String
+   is (case Elite_Kind (Build.Performance.Kind) is
+          when Flock.Ships.Kind_Cobra        => "cobra",
+          when Flock.Ships.Kind_Fer_De_Lance => "fer_de_lance",
+          when Flock.Ships.Kind_Viper        => "viper",
+          when Flock.Ships.Kind_Thargoid     => "thargoid",
+          when Flock.Ships.Kind_Thargon      => "thargon");
 
    overriding function Performance
      (Build : Elite_Build)

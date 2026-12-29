@@ -1,0 +1,536 @@
+with Ada.Characters.Handling;
+with Ada.Characters.Latin_1;
+with Ada.Containers.Indefinite_Ordered_Maps;
+with Ada.IO_Exceptions;
+with Ada.Streams.Stream_IO;
+with Ada.Strings.Fixed;
+with Ada.Strings.Maps;
+with Ada.Strings.Unbounded;
+
+with Flock.Builds.Elite;
+
+package body Flock.Builds.Modular.Files is
+
+   use Ada.Strings.Unbounded;
+
+   Blanks : constant Ada.Strings.Maps.Character_Set :=
+              Ada.Strings.Maps.To_Set
+                (' ' & Ada.Characters.Latin_1.HT & Ada.Characters.Latin_1.CR);
+
+   Byte_Order_Mark : constant String :=
+                       Character'Val (16#EF#) & Character'Val (16#BB#)
+                       & Character'Val (16#BF#);
+   --  Some editors on Windows put this in front of the text
+
+   Largest : constant := 1.0E6;
+   --  No number in a design is larger than this
+
+   Shortest_Interval : constant := 0.01;
+
+   type Property_Type is
+      record
+         Value : Unbounded_String;
+         Line  : Positive;
+      end record;
+
+   package Property_Maps is
+     new Ada.Containers.Indefinite_Ordered_Maps (String, Property_Type);
+
+   function Trim (Text : String) return String
+   is (Ada.Strings.Fixed.Trim (Text, Blanks, Blanks));
+
+   function File_Name (Kind : Part_Kind) return String
+   is (Ada.Strings.Fixed.Translate
+         (Ada.Characters.Handling.To_Lower (Kind'Image),
+          Ada.Strings.Maps.To_Mapping ("_", "-")));
+   --  What a design calls this part, such as fuel-tank
+
+   function Own_Properties (Kind : Part_Kind) return String
+   is (case Kind is
+          when Hull | Cargo     => "",
+          when Armour           => "protection",
+          when Drive            => "thrust",
+          when Thrusters        => "torque",
+          when Power_Plant      => "output",
+          when Fuel_Tank        => "capacity",
+          when Weapon           => "damage reach interval turret",
+          when Missile_Rack     => "missiles",
+          when Sensors          => "sight",
+          when Shield_Generator => "shield recharge");
+   --  The properties that only this kind of part has
+
+   function Contains_Word (List, Word : String) return Boolean
+   is (Ada.Strings.Fixed.Index (" " & List & " ", " " & Word & " ") > 0);
+
+   function First_Word (Text : String) return String;
+
+   ----------------
+   -- First_Word --
+   ----------------
+
+   function First_Word (Text : String) return String is
+   begin
+      for I in Text'Range loop
+         if Ada.Strings.Maps.Is_In (Text (I), Blanks) then
+            return Text (Text'First .. I - 1);
+         end if;
+      end loop;
+      return Text;
+   end First_Word;
+
+   -----------
+   -- Parse --
+   -----------
+
+   function Parse
+     (Text   : String;
+      Source : String)
+      return Modular_Build
+   is
+      Line       : Natural := 0;
+      --  The line that is being read
+      Name       : Unbounded_String;
+      Flown_Like : Unbounded_String;
+      Parts      : Part_Vectors.Vector;
+
+      In_Part    : Boolean := False;
+      Kind       : Part_Kind := Hull;
+      Part_Line  : Positive := 1;
+      Properties : Property_Maps.Map;
+      --  Of the part that is being read, and where it starts
+
+      procedure Fail (Message : String; At_Line : Natural)
+      with No_Return;
+
+      procedure Read_Line (Content : String);
+
+      procedure Finish_Part;
+      --  Add the part that has been read, if there is one
+
+      function New_Part return Part_Type;
+      --  From Properties
+
+      function Number
+        (Text    : String;
+         Key     : String;
+         At_Line : Positive)
+         return Real;
+
+      function Property
+        (Key     : String;
+         Minimum : Real := 0.0)
+         return Real;
+      --  This one must be there
+
+      function Positive_Property (Key : String) return Positive_Real;
+
+      function Percentage (Key : String) return Share_Type;
+
+      function Vector (Key : String) return Flock.Vectors.Vector_3;
+      --  Three numbers
+
+      function Mount return Flock.Vectors.Vector_3;
+      --  Which way a turret sticks out
+
+      ----------
+      -- Fail --
+      ----------
+
+      procedure Fail (Message : String; At_Line : Natural) is
+         Image : constant String := At_Line'Image;
+      begin
+         raise Design_Error with
+           Source
+           & (if At_Line = 0 then ""
+              else ":" & Image (Image'First + 1 .. Image'Last))
+           & ": " & Message;
+      end Fail;
+
+      -----------------
+      -- Finish_Part --
+      -----------------
+
+      procedure Finish_Part is
+      begin
+         if In_Part then
+            Parts.Append (New_Part);
+            Properties.Clear;
+            In_Part := False;
+         end if;
+      end Finish_Part;
+
+      -----------
+      -- Mount --
+      -----------
+
+      function Mount return Flock.Vectors.Vector_3 is
+         Item  : constant Property_Type := Properties ("turret");
+         Value : constant String := To_String (Item.Value);
+      begin
+         if Value = "up" then
+            return (0.0, 1.0, 0.0);
+         elsif Value = "down" then
+            return (0.0, -1.0, 0.0);
+         elsif Value = "left" then
+            return (0.0, 0.0, -1.0);
+         elsif Value = "right" then
+            return (0.0, 0.0, 1.0);
+         elsif Value = "forward" then
+            return (1.0, 0.0, 0.0);
+         elsif Value = "back" then
+            return (-1.0, 0.0, 0.0);
+         elsif Value = "all-round" then
+            return Flock.Vectors.Zero;
+         else
+            Fail
+              ("turret must be up, down, left, right, forward, back or"
+               & " all-round",
+               Item.Line);
+         end if;
+      end Mount;
+
+      --------------
+      -- New_Part --
+      --------------
+
+      function New_Part return Part_Type is
+         Half : Flock.Vectors.Vector_3;
+      begin
+         return Part : Part_Type (Kind) do
+            Part.Mass := Positive_Property ("mass");
+            Part.Strength := Positive_Property ("strength");
+            if Properties.Contains ("position") then
+               Part.Position := Vector ("position");
+            end if;
+            if Properties.Contains ("needs") then
+               Part.Needs := Property ("needs");
+            end if;
+            Half := Flock.Vectors."*" (Vector ("size"), 0.5);
+            if Real'Min (Half.X, Real'Min (Half.Y, Half.Z)) <= 0.0 then
+               Fail ("size must be above zero each way",
+                     Properties ("size").Line);
+            end if;
+            Part.Extent := Half;
+
+            case Part.Kind is
+               when Hull | Cargo     =>
+                  null;
+               when Armour           =>
+                  Part.Protection := Percentage ("protection");
+               when Drive            =>
+                  Part.Thrust := Property ("thrust");
+               when Thrusters        =>
+                  Part.Torque := Property ("torque");
+               when Power_Plant      =>
+                  Part.Output := Property ("output");
+               when Fuel_Tank        =>
+                  Part.Capacity := Property ("capacity");
+                  Part.Fuel := Part.Capacity;
+               when Weapon           =>
+                  Part.Laser :=
+                    (Reach    => Positive_Property ("reach"),
+                     Damage   => Property ("damage"),
+                     Interval => Property ("interval", Shortest_Interval),
+                     others   => <>);
+                  if Properties.Contains ("turret") then
+                     Part.Laser.Turret := True;
+                     Part.Laser.Mount := Mount;
+                  end if;
+               when Missile_Rack     =>
+                  declare
+                     Value : constant Real := Property ("missiles");
+                  begin
+                     if Value /= Real'Floor (Value) then
+                        Fail ("missiles must be a whole number",
+                              Properties ("missiles").Line);
+                     end if;
+                     Part.Missiles := Natural (Value);
+                  end;
+               when Sensors          =>
+                  Part.Sight := Property ("sight");
+               when Shield_Generator =>
+                  Part.Shield :=
+                    Flock.Builds.Shields.Full
+                      (Strength      => Positive_Property ("shield"),
+                       Recharge_Rate => Property ("recharge"));
+            end case;
+         end return;
+      end New_Part;
+
+      ------------
+      -- Number --
+      ------------
+
+      function Number
+        (Text    : String;
+         Key     : String;
+         At_Line : Positive)
+         return Real
+      is
+         Value : Real := 0.0;
+      begin
+         --  Real'Value also takes numbers such as 16#F#
+         if Text = ""
+           or else (for some C of Text => C not in '0' .. '9' | '.' | '-')
+         then
+            raise Constraint_Error;
+         end if;
+         Value := Real'Value (Text);
+         if abs Value > Largest then
+            Fail (Key & " must be at most 1000000", At_Line);
+         end if;
+         return Value;
+      exception
+         when Constraint_Error =>
+            Fail (Key & " must be a number, and not """ & Text & """",
+                  At_Line);
+      end Number;
+
+      ----------------
+      -- Percentage --
+      ----------------
+
+      function Percentage (Key : String) return Share_Type is
+         Item  : constant Property_Type :=
+                   (if Properties.Contains (Key) then Properties (Key)
+                    else (Null_Unbounded_String, Part_Line));
+         Value : constant String := To_String (Item.Value);
+         Share : Real;
+      begin
+         if not Properties.Contains (Key) then
+            Fail (File_Name (Kind) & " has no " & Key, Part_Line);
+         elsif Value (Value'Last) /= '%' then
+            Fail (Key & " must be a percentage, such as 20%", Item.Line);
+         end if;
+         Share :=
+           Number (Trim (Value (Value'First .. Value'Last - 1)), Key,
+                   Item.Line) / 100.0;
+         if Share not in Share_Type then
+            Fail (Key & " must be from 0% to 100%", Item.Line);
+         end if;
+         return Share;
+      end Percentage;
+
+      -----------------------
+      -- Positive_Property --
+      -----------------------
+
+      function Positive_Property (Key : String) return Positive_Real is
+         Value : constant Real := Property (Key);
+      begin
+         if Value <= 0.0 then
+            Fail (Key & " must be above zero", Properties (Key).Line);
+         end if;
+         return Value;
+      end Positive_Property;
+
+      --------------
+      -- Property --
+      --------------
+
+      function Property
+        (Key     : String;
+         Minimum : Real := 0.0)
+         return Real
+      is
+         Value : Real;
+      begin
+         if not Properties.Contains (Key) then
+            Fail (File_Name (Kind) & " has no " & Key, Part_Line);
+         end if;
+         Value :=
+           Number (To_String (Properties (Key).Value), Key,
+                   Properties (Key).Line);
+         if Value < Minimum then
+            Fail
+              (Key & (if Minimum = 0.0 then " cannot be negative"
+                      else " must be at least 0.01"),
+               Properties (Key).Line);
+         end if;
+         return Value;
+      end Property;
+
+      ---------------
+      -- Read_Line --
+      ---------------
+
+      procedure Read_Line (Content : String) is
+         Hash  : constant Natural :=
+                   Ada.Strings.Fixed.Index (Content, "#");
+         Line_Text : constant String :=
+                   Trim (if Hash = 0 then Content
+                         else Content (Content'First .. Hash - 1));
+         Key   : constant String := First_Word (Line_Text);
+         Value : constant String :=
+                   Trim
+                     (Line_Text
+                        (Line_Text'First + Key'Length .. Line_Text'Last));
+      begin
+         if Key = "" then
+            return;
+         end if;
+
+         for Each in Part_Kind loop
+            if Key = File_Name (Each) then
+               if Value /= "" then
+                  Fail ("put the properties of " & Key
+                        & " on the lines below it", Line);
+               end if;
+               Finish_Part;
+               In_Part := True;
+               Kind := Each;
+               Part_Line := Line;
+               return;
+            end if;
+         end loop;
+
+         if Key in "ship" | "flown-like" then
+            if Value = "" then
+               Fail (Key & " needs a value", Line);
+            elsif In_Part or else not Parts.Is_Empty then
+               Fail (Key & " must come before all parts", Line);
+            elsif (if Key = "ship" then Name else Flown_Like) /= "" then
+               Fail (Key & " is given twice", Line);
+            elsif Key = "ship" then
+               if (for some C of Value =>
+                     C not in 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | ' '
+                     | '-')
+               then
+                  Fail ("the name of a ship can only have letters, digits,"
+                        & " spaces and hyphens", Line);
+               end if;
+               Name := To_Unbounded_String (Value);
+            else
+               if Value not in "light-fighter" | "scout" | "trader" then
+                  Fail ("flown-like must be light-fighter, scout or trader",
+                        Line);
+               end if;
+               Flown_Like := To_Unbounded_String (Value);
+            end if;
+         elsif not In_Part then
+            Fail ("""" & Key & """ is not a kind of part", Line);
+         elsif not Contains_Word
+                     ("mass position size strength needs "
+                      & Own_Properties (Kind), Key)
+         then
+            Fail
+              ((if (for some Each in Part_Kind =>
+                      Contains_Word (Own_Properties (Each), Key))
+                then File_Name (Kind) & " cannot have " & Key
+                else """" & Key & """ is not a part or a property of "
+                     & File_Name (Kind)),
+               Line);
+         elsif Properties.Contains (Key) then
+            Fail (Key & " is given twice", Line);
+         elsif Value = "" then
+            Fail (Key & " needs a value", Line);
+         else
+            Properties.Insert (Key, (To_Unbounded_String (Value), Line));
+         end if;
+      end Read_Line;
+
+      ------------
+      -- Vector --
+      ------------
+
+      function Vector (Key : String) return Flock.Vectors.Vector_3 is
+         Values : array (1 .. 3) of Real;
+         Rest   : Unbounded_String;
+      begin
+         if not Properties.Contains (Key) then
+            Fail (File_Name (Kind) & " has no " & Key, Part_Line);
+         end if;
+         Rest := Properties (Key).Value;
+         for Value of Values loop
+            declare
+               Left : constant String := Trim (To_String (Rest));
+               Word : constant String := First_Word (Left);
+            begin
+               if Word = "" then
+                  Fail (Key & " needs three numbers", Properties (Key).Line);
+               end if;
+               Value := Number (Word, Key, Properties (Key).Line);
+               Rest :=
+                 To_Unbounded_String
+                   (Left (Left'First + Word'Length .. Left'Last));
+            end;
+         end loop;
+         if Trim (To_String (Rest)) /= "" then
+            Fail (Key & " needs three numbers", Properties (Key).Line);
+         end if;
+         return (Values (1), Values (2), Values (3));
+      end Vector;
+
+      First : Positive :=
+                (if Ada.Strings.Fixed.Head (Text, 3) = Byte_Order_Mark
+                 then Text'First + 3 else Text'First);
+   begin
+      for I in Text'Range loop
+         if Text (I) = Ada.Characters.Latin_1.LF then
+            Line := @ + 1;
+            Read_Line (Text (First .. I - 1));
+            First := I + 1;
+         end if;
+      end loop;
+      Line := @ + 1;
+      Read_Line (Text (First .. Text'Last));
+      Finish_Part;
+
+      declare
+         Build : Modular_Build;
+
+         function Fitted (Kind : Part_Kind) return Natural
+         is ([for Part of Parts when Part.Kind = Kind => 1]'Reduce ("+", 0));
+
+      begin
+         Build.Kind :=
+           (if Flown_Like = "light-fighter"
+            then Flock.Ships.Kind_Light_Fighter
+            elsif Flown_Like = "trader" then Flock.Ships.Kind_Trader
+            else Flock.Ships.Kind_Scout);
+         Build.Name := Name;
+         Build.Parts := Parts;
+         if Name = "" then
+            Fail ("the design has no name: start it with a line such as"
+                  & " ""ship Patrol boat""", 0);
+         elsif Fitted (Hull) = 0 then
+            Fail ("a ship needs a hull", 0);
+         elsif Modular.Name (Build) = "missile"
+           or else (for some Kind in Flock.Builds.Elite.Elite_Kind =>
+                      Flock.Builds.Elite.Ship (Kind).Name
+                      = Modular.Name (Build))
+         then
+            Fail ("there already is a " & To_String (Name)
+                  & ", so choose another name", 0);
+         elsif Fitted (Weapon) > Flock.Ships.Max_Weapons then
+            Fail ("a ship can have at most four weapons", 0);
+         elsif Fitted (Shield_Generator) > 1 then
+            Fail ("a ship can have only one shield generator", 0);
+         end if;
+         return Build;
+      end;
+   end Parse;
+
+   ----------
+   -- Read --
+   ----------
+
+   function Read (Path : String) return Modular_Build is
+      use Ada.Streams.Stream_IO;
+
+      File : File_Type;
+   begin
+      Open (File, In_File, Path);
+      declare
+         Text : String (1 .. Natural (Size (File)));
+      begin
+         String'Read (Stream (File), Text);
+         Close (File);
+         return Parse (Text, Source => Path);
+      end;
+   exception
+      when Ada.IO_Exceptions.Name_Error | Ada.IO_Exceptions.Use_Error =>
+         raise Design_Error with "cannot read the design " & Path;
+   end Read;
+
+end Flock.Builds.Modular.Files;

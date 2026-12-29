@@ -1,4 +1,5 @@
 with Ada.Characters.Handling;
+with Ada.Containers.Indefinite_Ordered_Maps;
 with Ada.Containers.Ordered_Sets;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
@@ -162,17 +163,6 @@ package body Flock.Output.Json is
        & ", ""radius"": " & To_Json (Waypoint.Radius)
        & ", ""reached"": " & Trim (Reached'Image) & "}");
 
-   function Ship_Name (Kind : Flock.Ships.Ship_Kind) return String
-   is (case Kind is
-          when Flock.Ships.Kind_Cobra         => "cobra",
-          when Flock.Ships.Kind_Fer_De_Lance  => "fer_de_lance",
-          when Flock.Ships.Kind_Viper         => "viper",
-          when Flock.Ships.Kind_Thargoid      => "thargoid",
-          when Flock.Ships.Kind_Thargon       => "thargon",
-          when Flock.Ships.Kind_Light_Fighter => "light_fighter",
-          when Flock.Ships.Kind_Scout         => "scout",
-          when Flock.Ships.Kind_Trader        => "trader");
-
    function To_Json (Missile : Flock.Missiles.Missile_Type) return String
    is ("{""id"": " & Trim (Missile.Id'Image)
        & ", ""team"": " & Trim (Missile.Team'Image)
@@ -246,31 +236,39 @@ package body Flock.Output.Json is
       return String
    is
       use Ada.Strings.Unbounded;
-      use type Flock.Ships.Ship_Kind;
+      use Flock.Builds.Modular;
 
-      function Has_Shields
-        (Kind : Flock.Builds.Modular.Modular_Kind)
-         return Boolean
-      is (for some Boid of World.Boids =>
-            Boid.Ship.Kind = Kind
-            and then World.Shield_Conditions (Boid.Id)'Length > 0);
-      --  Of ships of the same kind, some can have shields. They have their
-      --  generator after all the parts that the others have too.
+      package Design_Maps is
+        new Ada.Containers.Indefinite_Ordered_Maps (String, Modular_Build);
 
-      Result : Unbounded_String;
+      Designs : Design_Maps.Map;
+      Result  : Unbounded_String;
    begin
-      for Kind in Flock.Builds.Modular.Modular_Kind loop
-         if (for some Boid of World.Boids => Boid.Ship.Kind = Kind) then
-            Append (Result,
-                    (if Result = "" then ", ""designs"": [" else ", ")
-                    & "{""ship"": """ & Ship_Name (Kind) & """, ""parts"": "
-                    & Parts_To_Json
-                        (if Has_Shields (Kind)
-                         then Flock.Builds.Modular.Design (Kind)
-                                .With_Shields.Parts
-                         else Flock.Builds.Modular.Design (Kind).Parts)
-                    & "}");
+      for Boid of World.Boids loop
+         if World.Has_Build (Boid.Id)
+           and then World.Build (Boid.Id) in Modular_Build'Class
+         then
+            declare
+               Build : constant Modular_Build :=
+                         Modular_Build (World.Build (Boid.Id));
+            begin
+               --  Of ships of the same design, some can have shields. They
+               --  have their generator after all the parts of the others.
+               if not Designs.Contains (Build.Name)
+                 or else Designs (Build.Name).Parts'Length
+                         < Build.Parts'Length
+               then
+                  Designs.Include (Build.Name, Build);
+               end if;
+            end;
          end if;
+      end loop;
+
+      for Build of Designs loop
+         Append (Result,
+                 (if Result = "" then ", ""designs"": [" else ", ")
+                 & "{""ship"": """ & Build.Name & """, ""parts"": "
+                 & Parts_To_Json (Build.Parts) & "}");
       end loop;
       return To_String (Result) & (if Result = "" then "" else "]");
    end Designs_To_Json;
@@ -381,7 +379,8 @@ package body Flock.Output.Json is
             Append (Result,
                     (if Seen.Is_Empty then "" else ", ")
                     & "{""team"": " & Trim (Boid.Team'Image)
-                    & ", ""ship"": """ & Ship_Name (Boid.Ship.Kind)
+                    & ", ""ship"": """ & (if World.Has_Build (Boid.Id)
+                       then World.Build (Boid.Id).Name else "none")
                     & """}");
             Seen.Insert (Boid.Team);
          end if;

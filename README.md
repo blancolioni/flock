@@ -21,6 +21,7 @@ All quantities are in SI units.
     bin/flock-driver --scenario=battle --ships=trader,light-fighter --boids=6,12
     bin/flock-driver --scenario=battle --ships=scout --boids=10,10 --shields=on,off
     bin/flock-driver --scenario=battle --ships=scout --boids=10,10 --best-side=on,off
+    bin/flock-driver --scenario=battle --ships=ships/gunboat.ship,scout --boids=10,10
     bin/flock-driver --scenario=convoy
     bin/flock-driver --scenario=convoy --boids=6,12 --tactics=alone,flock
     bin/flock-driver --scenario=planet
@@ -211,7 +212,8 @@ they drift, and nobody attacks them. `--no-thargons` keeps them aboard, and
 
 `--ships` chooses the ship of each team: `cobra`, `fer-de-lance`, `viper`,
 `thargoid`, or one of the [ships made from parts](#ships-made-from-parts):
-`light-fighter`, `scout` or `trader`. Each ship is flown in its own way, whatever team it is in.
+`light-fighter`, `scout` or `trader`. It can also be a file with
+[your own design](#your-own-designs). Each ship is flown in its own way, whatever team it is in.
 `--same-ships` puts all teams in the ship of team 1, for a fair comparison.
 `--boids=20,5` gives each team its own number of ships, and one number is divided
 evenly. There are as many teams as the longest of these lists, unless `--teams`
@@ -312,8 +314,87 @@ from Elite, use `--flight=newtonian` for a fair fight, because those still fly c
 by default. With classic flight they do not use fuel, and their top speed is the one
 from which they could brake within 15 m.
 
-To add a design, list its parts in `Flock.Builds.Modular`. For ships that work in
-another way altogether, implement `Flock.Builds.Build_Interface`.
+For ships that work in another way altogether, implement `Flock.Builds.Build_Interface`.
+
+## Your own designs
+
+A design is a text file whose name ends in `.ship`. Use it wherever `--ships` takes the name
+of a ship:
+
+    bin/flock-driver --ships=ships/gunboat.ship,scout --describe
+    bin/flock-driver --scenario=battle --ships=ships/gunboat.ship,scout --boids=10,10
+
+`--describe` says what each ship can do, and does not run anything. The folder `ships` has
+our three designs, to copy and change, and a gunboat with thick front armour, two turrets and
+shields.
+
+A file starts with the name of the ship, followed by its parts. Each property of a part has
+a line of its own, and `#` starts a comment. Order and indentation do not matter within a
+part. This is how a design might start, but it still needs a drive, thrusters and power:
+
+    ship Patrol boat
+    flown-like scout
+
+    hull
+      mass      20
+      size      3 0.6 1.2
+      strength  150
+
+    weapon
+      mass      1.5
+      position  0.2 0.42 0      # on top of the hull
+      size      0.4 0.3 0.4
+      strength  20
+      needs     4
+      damage    10
+      reach     150
+      interval  0.4
+      turret    up
+
+The name can have letters, digits, spaces and hyphens. Different ships in one run need
+different names, and those of the ships from Elite are taken. `flown-like` is `light-fighter`,
+`scout` or `trader`, and says how its pilots fly. Without it they fly like those of a scout.
+
+All parts have these properties:
+
+| Property | Meaning |
+|---|---|
+| `mass` | In tonnes. For a fuel tank, without the fuel |
+| `position` | Of its centre: metres forward, up and right of the centre of the ship. Default `0 0 0` |
+| `size` | Its length, height and width in metres |
+| `strength` | Damage that it can take |
+| `needs` | Power that it takes, default 0 |
+
+Some have more, which cannot be left out unless the table says so:
+
+| Part | Property | Meaning |
+|---|---|---|
+| `hull`, `cargo` | | None. A ship needs a hull |
+| `armour` | `protection` | Share of the damage that it stops, such as `20%` |
+| `drive` | `thrust` | In kN. 1 kN gives 1 tonne an acceleration of 1 m/s^2 |
+| `thrusters` | `torque` | In kN m. More of it turns the ship faster |
+| `power-plant` | `output` | Power, in the same unit as `needs` |
+| `fuel-tank` | `capacity` | Tonnes of fuel |
+| `weapon` | `damage`, `reach`, `interval` | Damage of each shot, metres, and seconds between shots |
+| | `turret` | `up`, `down`, `left`, `right`, `forward`, `back` or `all-round`: the half of the sky that it covers. Leave it out for a laser that only fires straight ahead |
+| `missile-rack` | `missiles` | How many it holds |
+| `sensors` | `sight` | How far the pilot sees, in metres |
+| `shield-generator` | `shield`, `recharge` | Damage that the shield at each end can take, and what it gains per second |
+
+A ship can have any number of most parts, but at most four weapons and one shield generator.
+A ship with a generator always has shields, also with `--shields=off`. `--shields=on` does not
+add a generator to a design from a file, but reports that it is missing.
+
+Some advice:
+
+- Put armour ahead of the front of the hull. It does nothing against a shot that meets the hull first.
+- If `--describe` says that there is less than 100% of the power that the parts need,
+  everything gets slower.
+- Mass far from the centre makes a ship turn slowly.
+
+If there is a mistake in the file, the message says where:
+
+    flock-driver: ships/gunboat.ship:18: protection must be a percentage, such as 20%
 
 ## Senses
 
