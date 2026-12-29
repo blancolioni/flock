@@ -39,7 +39,8 @@ that measure whether the flock does what it should.
 - Milestone 5, teams that differ (`--teams-alike` turns it off)
 - Milestone 6, predators and prey (`hunt`, `--hunters`, `--no-alarm`)
 - Milestone 7, Newtonian flight (`--flight=newtonian`)
-- Milestone 8, attack (`battle`, `--tactics`, `--same-ships`)
+- Milestone 8, attack (`battle`, `--tactics`, `--same-ships`, `--ships`,
+  `--planet`)
 
 ## Milestones
 

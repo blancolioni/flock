@@ -14,8 +14,8 @@ with Flock.Behaviours.Hunting;
 with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
 with Flock.Gravity;
+with Flock.Obstacles;
 with Flock.Routes;
-with Flock.Ships;
 with Flock.Vectors;
 
 package body Flock.Scenarios is
@@ -44,6 +44,16 @@ package body Flock.Scenarios is
    --  Add boids within 50 m of Centre. Each has a random velocity of up to
    --  Max_Speed added to Velocity. They are numbered from First_Id, and
    --  divided over Team_Count teams from First_Team.
+
+   Miniature_Planet : constant Flock.Obstacles.Obstacle_Type :=
+                        (Id         => 1,
+                         Radius     => Planet_Radius,
+                         Mu         => Planet_Mu,
+                         Atmosphere =>
+                           (Surface_Density => 1.2,
+                            Scale_Height    => 15.0,
+                            Height          => 60.0),
+                         others     => <>);
 
    Tour_Corners : constant Flock.Vectors.Vector_Array :=
                     [(200.0, 0.0, 50.0),
@@ -126,15 +136,33 @@ package body Flock.Scenarios is
       Seed       : Integer)
       return Flock.Worlds.World_Type
    is
+      Sizes : constant Team_Sizes :=
+                [for Team in 1 .. Team_Id (Team_Count) =>
+                   (Boid_Count + Team_Count - Positive (Team)) / Team_Count];
+   begin
+      return Battle (Sizes, Seed);
+   end Battle;
+
+   ------------
+   -- Battle --
+   ------------
+
+   function Battle
+     (Sizes  : Team_Sizes;
+      Seed   : Integer;
+      Planet : Boolean := False)
+      return Flock.Worlds.World_Type
+   is
       use Flock.Vectors;
 
-      Start_Distance : constant := 200.0;
-      Rock_Distance  : constant := 60.0;
-      Rock_Count     : constant := 4;
+      Start_Distance  : constant Real := (if Planet then 400.0 else 200.0);
+      Meeting_Height  : constant := 350.0;
+      --  From the centre of the planet
+      Rock_Distance   : constant := 60.0;
+      Rock_Count      : constant := 4;
 
-      Gravity   : Flock.Gravity.Uniform_Gravity;
       Generator : Ada.Numerics.Float_Random.Generator;
-      Centre    : Flock.Routes.Route_Type;
+      Meeting   : Flock.Routes.Route_Type;
       Next_Id   : Boid_Id := 1;
 
       function On_Circle
@@ -144,44 +172,49 @@ package body Flock.Scenarios is
           Real_Functions.Sin (Turns, 1.0) * Radius,
           0.0);
 
+      function Empty_World return Flock.Worlds.World_Type
+      is (if Planet
+          then Flock.Worlds.Create
+            (Flock.Gravity.Point_Mass_Gravity'(null record))
+          else Flock.Worlds.Create
+            (Flock.Gravity.Uniform_Gravity'(others => <>)));
+
    begin
       Ada.Numerics.Float_Random.Reset (Generator, Seed);
-      Centre.Waypoints.Append
-        (Flock.Routes.Waypoint_Type'(Zero, Radius => 40.0));
+      Meeting.Waypoints.Append
+        (Flock.Routes.Waypoint_Type'
+           (Position => (0.0, 0.0, (if Planet then Meeting_Height else 0.0)),
+            Radius   => 40.0));
 
-      return World : Flock.Worlds.World_Type :=
-        Flock.Worlds.Create (Gravity)
-      do
-         for I in 1 .. Rock_Count loop
-            World.Add_Obstacle
-              ((Id       => Obstacle_Id (I),
-                Position =>
-                  On_Circle
-                    ((Real (I) - 0.5) / Real (Rock_Count), Rock_Distance),
-                Radius   => 12.0,
-                others   => <>));
-         end loop;
+      return World : Flock.Worlds.World_Type := Empty_World do
+         if Planet then
+            World.Add_Obstacle (Miniature_Planet);
+         else
+            for I in 1 .. Rock_Count loop
+               World.Add_Obstacle
+                 ((Id       => Obstacle_Id (I),
+                   Position =>
+                     On_Circle
+                       ((Real (I) - 0.5) / Real (Rock_Count), Rock_Distance),
+                   Radius   => 12.0,
+                   others   => <>));
+            end loop;
+         end if;
 
-         for Team in 1 .. Team_Count loop
-            declare
-               Count : constant Natural :=
-                         (Boid_Count + Team_Count - Team) / Team_Count;
-            begin
-               if Count > 0 then
-                  Add_Random_Boids
-                    (World, Generator, Count, 1,
-                     Centre     =>
-                       On_Circle
-                         (Real (Team - 1) / Real (Team_Count),
-                          Start_Distance),
-                     Velocity   => Zero,
-                     Max_Speed  => 5.0,
-                     First_Id   => Next_Id,
-                     First_Team => Team_Id (Team));
-                  World.Set_Route (Team_Id (Team), Centre);
-                  Next_Id := Next_Id + Boid_Id'Base (Count);
-               end if;
-            end;
+         for Team in Sizes'Range loop
+            if Sizes (Team) > 0 then
+               Add_Random_Boids
+                 (World, Generator, Sizes (Team), 1,
+                  Centre     =>
+                    On_Circle
+                      (Real (Team - 1) / Real (Sizes'Last), Start_Distance),
+                  Velocity   => Zero,
+                  Max_Speed  => 5.0,
+                  First_Id   => Next_Id,
+                  First_Team => Team);
+               World.Set_Route (Team, Meeting);
+               Next_Id := Next_Id + Boid_Id'Base (Sizes (Team));
+            end if;
          end loop;
          World.Set_Senses (Natural_Senses);
       end return;
@@ -244,7 +277,8 @@ package body Flock.Scenarios is
 
    function Fighter_Behaviours
      (Character : Character_Type := (Plain with delta Real_Size => True);
-      Flocking  : Boolean        := True)
+      Flocking  : Boolean        := True;
+      Planet    : Boolean        := False)
       return Flock.Behaviours.Behaviour_List
    is
    begin
@@ -255,8 +289,8 @@ package body Flock.Scenarios is
       do
          List.Append
            (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
-              (Look_Ahead    => 10.0,
-               Clearance     => 5.0,
+              (Look_Ahead    => (if Planet then 20.0 else 10.0),
+               Clearance     => (if Planet then 15.0 else 5.0),
                Reaction_Time => Character.Reaction_Time),
             Weight   => 2.0,
             Priority => 1);
@@ -280,6 +314,15 @@ package body Flock.Scenarios is
                Steady_Time   => 3.0),
             Weight   => 1.0,
             Priority => 5);
+         if Planet then
+            List.Append
+              (Flock.Behaviours.Gravity_Compensation
+                 .Gravity_Compensation_Behaviour'(null record),
+               Weight   => 1.0,
+               Priority => 5);
+            --  At the same priority as attacking, so that a ship can still
+            --  dive at a target
+         end if;
       end return;
    end Fighter_Behaviours;
 
@@ -516,15 +559,7 @@ package body Flock.Scenarios is
       return World : Flock.Worlds.World_Type :=
         Flock.Worlds.Create (Gravity)
       do
-         World.Add_Obstacle
-           ((Id         => 1,
-             Radius     => Planet_Radius,
-             Mu         => Planet_Mu,
-             Atmosphere =>
-               (Surface_Density => 1.2,
-                Scale_Height    => 15.0,
-                Height          => 60.0),
-             others     => <>));
+         World.Add_Obstacle (Miniature_Planet);
 
          for I in 1 .. Rock_Count loop
             declare
@@ -681,6 +716,23 @@ package body Flock.Scenarios is
         function (Team : Team_Id) return Flock.Boids.Flight_Model;
       Same_Ships : Boolean := False)
    is
+      function Usual_Ship (Team : Team_Id) return Flock.Ships.Ship_Type
+      is (Flock.Ships.Team_Ship (if Same_Ships then 1 else Team));
+   begin
+      Set_All_Ships (World, Flight, Usual_Ship'Access);
+   end Set_All_Ships;
+
+   -------------------
+   -- Set_All_Ships --
+   -------------------
+
+   procedure Set_All_Ships
+     (World  : in out Flock.Worlds.World_Type;
+      Flight : not null access
+        function (Team : Team_Id) return Flock.Boids.Flight_Model;
+      Ship   : not null access
+        function (Team : Team_Id) return Flock.Ships.Ship_Type)
+   is
       use type Flock.Boids.Flight_Model;
       Last          : Team_Id := 1;
       Any_Ships     : Boolean := False;
@@ -691,9 +743,7 @@ package body Flock.Scenarios is
       end loop;
       for Team in 1 .. Last loop
          if Flight (Team) in Flock.Boids.Ship_Flight then
-            World.Set_Ship
-              (Team, Flock.Ships.Team_Ship (if Same_Ships then 1 else Team),
-               Flight (Team));
+            World.Set_Ship (Team, Ship (Team), Flight (Team));
             Any_Ships := True;
             Any_Newtonian := @ or else Flight (Team) = Flock.Boids.Newtonian;
          end if;
@@ -705,19 +755,21 @@ package body Flock.Scenarios is
    end Set_All_Ships;
 
    --------------------
-   -- Team_Character --
+   -- Ship_Character --
    --------------------
 
-   function Team_Character (Team : Team_Id) return Character_Type
-   is (case Team mod 4 is
-          when 1      =>
+   function Ship_Character
+     (Kind : Flock.Ships.Ship_Kind)
+      return Character_Type
+   is (case Kind is
+          when Flock.Ships.Kind_Cobra        =>
             (Real_Size => True, others => <>),
-          when 2      =>
+          when Flock.Ships.Kind_Fer_De_Lance =>
             (Real_Size => True, Gap => 16.0, others => <>),
-          when 3      =>
+          when Flock.Ships.Kind_Viper        =>
             (Real_Size => True, Gap => 6.0, Alignment => 2.0,
              Speed => 10.0, others => <>),
-          when others =>
+          when Flock.Ships.Kind_Thargoid     =>
             (Real_Size => True, Gap => 6.0, Alignment => 0.5,
              Cohesion => 2.0, Speed => 12.0, others => <>));
 

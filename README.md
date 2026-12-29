@@ -15,6 +15,7 @@ All quantities are in SI units.
     bin/flock-driver --scenario=battle --teams=4
     bin/flock-driver --scenario=battle --same-ships --flight=classic,newtonian
     bin/flock-driver --scenario=battle --same-ships --tactics=spread,flock
+    bin/flock-driver --scenario=battle --ships=viper,thargoid --boids=20,5 --planet
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=planet --flight=newtonian
     bin/flock-driver --scenario=orbit
@@ -35,7 +36,8 @@ what is planned.
   again.
 - `hunt`: Thargoids wait at the centre of the route of `tour`, and hunt the
   Cobras that fly along it. `--boids` is the number of prey, in up to 3 teams.
-- `battle`: two or more teams of armed ships fight each other among a few rocks.
+- `battle`: two or more teams of armed ships fight each other among a few rocks,
+  or around the planet of `planet` with `--planet`.
 - `planet`: a flock flies through moving rocks, straight at a miniature planet
   with an atmosphere. Add `--no-avoidance` to see what happens when boids do
   not steer around obstacles.
@@ -152,7 +154,17 @@ Choose how teams fight with `--tactics`, one for all or a list with one for each
 - `focus`: the same, but prefer targets that teammates attack
 - `alone`: do not align or group with teammates
 
+`--ships` chooses the ship of each team: `cobra`, `fer-de-lance`, `viper` or
+`thargoid`. Each ship is flown in its own way, whatever team it is in.
 `--same-ships` puts all teams in the ship of team 1, for a fair comparison.
+`--boids=20,5` gives each team its own number of ships, and one number is divided
+evenly. There are as many teams as the longest of these lists, unless `--teams`
+says otherwise. If `--ships` lists fewer ships, the last one is used again.
+
+With `--planet`, a planet with gravity and an atmosphere takes the place of the
+rocks. The teams start on different sides of it and head for a point above one of
+its poles. It blocks sight and lasers. Ships fly with Newtonian flight, because
+classic flight ignores gravity.
 
 ## Senses
 
@@ -219,7 +231,9 @@ starts on the maximum z side, looking at everything; drag to turn it and scroll
 to zoom. Choose a boid in the panel to follow it.
 
 Team 1 flies the Cobra Mark III, team 2 the Fer-de-Lance, team 3 the Viper and
-team 4 the Thargoid. Further teams start again with the Cobra. Ships are drawn
+team 4 the Thargoid, unless the file says otherwise. Further teams start again
+with the Cobra. Each ship has its own team colour, unless two teams fly the same
+one. Ships are drawn
 at their real size, except that distant ones are enlarged so that you can see
 them. Each ship's edges are lit in its team's colour, which
 turns to red when it is alarmed. In a battle, laser beams have the colour of the

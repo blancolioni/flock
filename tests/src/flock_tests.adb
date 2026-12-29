@@ -91,6 +91,8 @@ procedure Flock_Tests is
    procedure Test_Battle;
    procedure Test_Battle_Of_Models;
    procedure Test_Battle_Of_Tactics;
+   procedure Test_Battle_Around_Planet;
+   procedure Test_Hiding;
    procedure Test_Teams_That_Differ;
    procedure Test_Ship_Sizes;
    procedure Test_Ship_Characters;
@@ -770,6 +772,79 @@ procedure Flock_Tests is
              Left (1) + Left (2) in 1 .. 80);
    end Test_Battle;
 
+   -------------------------------
+   -- Test_Battle_Around_Planet --
+   -------------------------------
+
+   procedure Test_Battle_Around_Planet is
+      Kinds : constant array (Team_Id range 1 .. 2)
+                of Flock.Ships.Ship_Kind :=
+                  [Flock.Ships.Kind_Viper, Flock.Ships.Kind_Thargoid];
+
+      function Ship (Team : Team_Id) return Flock.Ships.Ship_Type
+      is (Flock.Ships.Ship (Kinds (Team)));
+
+      function Flight
+        (Unused_Team : Team_Id)
+         return Flock.Boids.Flight_Model
+      is (Flock.Boids.Newtonian);
+
+      Teams  : Flock.Behaviours.Team_Behaviours;
+      Lost   : Natural := 0;
+      Left   : Survivors := [others => 0];
+      Lowest : Real := Real'Last;
+   begin
+      for Team in Kinds'Range loop
+         Teams.Set_Team
+           (Team,
+            Flock.Scenarios.Fighter_Behaviours
+              ((Flock.Scenarios.Ship_Character (Kinds (Team))
+                with delta Reaction_Time => Flock.Scenarios.Time_To_Turn),
+               Planet => True));
+      end loop;
+
+      for Seed in 1 .. 4 loop
+         declare
+            World : Flock.Worlds.World_Type :=
+                      Flock.Scenarios.Battle ([20, 5], Seed, Planet => True);
+         begin
+            for Team in Kinds'Range loop
+               World.Set_Fighters
+                 (Team, (Hidden_By_Obstacles => True, others => <>));
+            end loop;
+            Flock.Scenarios.Set_All_Ships (World, Flight'Access, Ship'Access);
+            if Seed = 1 then
+               Check ("battle around planet: teams have the sizes asked for",
+                      (for all I in 1 .. 25 =>
+                         World.Boid (I).Team = (if I <= 20 then 1 else 2)));
+               Check ("battle around planet: teams have the ships asked for",
+                      (for all Boid of World.Boids =>
+                         Flock.Ships."="
+                           (Boid.Ship.Kind, Kinds (Boid.Team))));
+            end if;
+            for Step in 1 .. 1_800 loop
+               Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+               for Boid of World.Boids loop
+                  Lowest :=
+                    Real'Min (@, Norm (Boid.Position)
+                                 - Flock.Scenarios.Planet_Radius);
+               end loop;
+            end loop;
+            Lost := @ + World.Lost_Count;
+            for Boid of World.Boids loop
+               Left (Boid.Team) := @ + 1;
+            end loop;
+         end;
+      end loop;
+      Ada.Text_IO.Put_Line
+        ("battle around planet: " & Left (1)'Image & " to" & Left (2)'Image
+         & " left," & Lost'Image & " lost, lowest" & Integer (Lowest)'Image
+         & " m");
+      Check ("battle around planet: nobody hits the planet", Lost = 0);
+      Check ("battle around planet: 20 Vipers beat 5 Thargoids",
+             Left (1) > 60 and then Left (2) = 0);
+   end Test_Battle_Around_Planet;
+
    ---------------------------
    -- Test_Battle_Of_Models --
    ---------------------------
@@ -1371,6 +1446,60 @@ procedure Flock_Tests is
    --  Without alarm, between 32 and 36 of 60 prey are caught in each run
 
    Most_Caught : constant := 30 * Hunt_Runs;
+
+   -----------------
+   -- Test_Hiding --
+   -----------------
+
+   procedure Test_Hiding is
+
+      function Fires
+        (Rock_At : Vector_3;
+         Hidden  : Boolean)
+         return Boolean;
+      --  Whether a Thargoid, whose laser needs no aiming, fires at a ship
+      --  100 m along +X, with a rock of radius 10 in the world
+
+      -----------
+      -- Fires --
+      -----------
+
+      function Fires
+        (Rock_At : Vector_3;
+         Hidden  : Boolean)
+         return Boolean
+      is
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Add_Obstacle
+           ((Id => 1, Position => Rock_At, Radius => 10.0, others => <>));
+         World.Add_Boid (New_Boid (1, Zero, Zero, 1));
+         World.Add_Boid (New_Boid (2, (100.0, 0.0, 0.0), Zero, 2));
+         for Team in Team_Id range 1 .. 2 loop
+            World.Set_Fighters
+              (Team, (Hidden_By_Obstacles => Hidden, others => <>));
+            World.Set_Ship (Team, Flock.Ships.Thargoid);
+         end loop;
+         for Step in 1 .. 2 loop
+            World.Step ([Zero, Zero], 0.1);
+         end loop;
+         return World.Boid (1).Last_Shot >= 0.0;
+      end Fires;
+
+   begin
+      Check ("hiding: a fighter does not shoot through an obstacle",
+             not Fires ((50.0, 0.0, 0.0), Hidden => True));
+      Check ("hiding: or past its edge",
+             not Fires ((50.0, 9.0, 0.0), Hidden => True));
+      Check ("hiding: an obstacle to one side hides nothing",
+             Fires ((50.0, 11.0, 0.0), Hidden => True));
+      Check ("hiding: nor does one behind the enemy",
+             Fires ((130.0, 0.0, 0.0), Hidden => True));
+      Check ("hiding: nor does one behind the fighter",
+             Fires ((-30.0, 0.0, 0.0), Hidden => True));
+      Check ("hiding: a fighter that does not check wastes its shots",
+             Fires ((50.0, 0.0, 0.0), Hidden => False));
+   end Test_Hiding;
 
    procedure Test_Hunt is
       Total : constant Natural := Caught_In_Hunts (Alarm => True);
@@ -2683,6 +2812,12 @@ begin
    end if;
    if Chosen ("battle_of_tactics") then
       Test_Battle_Of_Tactics;
+   end if;
+   if Chosen ("battle_around_planet") then
+      Test_Battle_Around_Planet;
+   end if;
+   if Chosen ("hiding") then
+      Test_Hiding;
    end if;
    if Chosen ("teams_that_differ") then
       Test_Teams_That_Differ;

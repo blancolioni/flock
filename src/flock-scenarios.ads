@@ -2,6 +2,7 @@ with Ada.Numerics;
 
 with Flock.Behaviours;
 with Flock.Boids;
+with Flock.Ships;
 with Flock.Worlds;
 
 package Flock.Scenarios is
@@ -33,6 +34,14 @@ package Flock.Scenarios is
    --  The same, with a flight model for each team. Teams with Free flight do
    --  not get ships. If Same_Ships is True, all teams get the ship of team 1.
 
+   procedure Set_All_Ships
+     (World  : in out Flock.Worlds.World_Type;
+      Flight : not null access
+        function (Team : Team_Id) return Flock.Boids.Flight_Model;
+      Ship   : not null access
+        function (Team : Team_Id) return Flock.Ships.Ship_Type);
+   --  The same, with a choice of ship for each team
+
    type Character_Type is
       record
          Gap           : Positive_Real     := 10.0;
@@ -58,12 +67,19 @@ package Flock.Scenarios is
    --  A good Reaction_Time for ships with Newtonian flight, which may have
    --  to turn around first
 
-   function Team_Character (Team : Team_Id) return Character_Type;
-   --  A character that suits the ship that Team flies:
-   --  1. Cobras fly in a loose, unhurried convoy.
-   --  2. Fers-de-Lance keep their distance.
-   --  3. Vipers fly fast in close formation.
-   --  4. Thargoids are the fastest, in a crowded swarm.
+   function Ship_Character
+     (Kind : Flock.Ships.Ship_Kind)
+      return Character_Type;
+   --  A character that suits a kind of ship:
+   --  - Cobras fly in a loose, unhurried convoy.
+   --  - Fers-de-Lance keep their distance.
+   --  - Vipers fly fast in close formation.
+   --  - Thargoids are the fastest, in a crowded swarm.
+
+   function Team_Character (Team : Team_Id) return Character_Type
+   is (Ship_Character (Flock.Ships.Team_Ship (Team).Kind));
+   --  A character that suits the ship that Team flies unless it is given
+   --  another
 
    function Circular_Orbit return Flock.Worlds.World_Type;
    --  A single boid in a circular orbit around an asteroid at the origin.
@@ -145,14 +161,28 @@ package Flock.Scenarios is
    --  among a few rocks. Boids have Natural_Senses. To make the teams fight,
    --  put them in ships and call World.Set_Fighters for each.
 
+   type Team_Sizes is array (Team_Id range <>) of Natural;
+
+   function Battle
+     (Sizes  : Team_Sizes;
+      Seed   : Integer;
+      Planet : Boolean := False)
+      return Flock.Worlds.World_Type
+   with Pre => Sizes'First = 1 and then Sizes'Last >= 2;
+   --  The same, with a number of boids for each team. If Planet is True, the
+   --  planet of Planet_Encounter takes the place of the rocks. The teams
+   --  start around it, and head for a point high above one of its poles.
+
    function Fighter_Behaviours
      (Character : Character_Type := (Plain with delta Real_Size => True);
-      Flocking  : Boolean        := True)
+      Flocking  : Boolean        := True;
+      Planet    : Boolean        := False)
       return Flock.Behaviours.Behaviour_List;
    --  Attacking, evading and retreating, while avoiding obstacles and other
    --  boids. Fighters without a target fly to their goal. If Flocking is
    --  False, each fights on its own: it does not align or group with its
-   --  teammates.
+   --  teammates. If Planet is True, they compensate for gravity, and look
+   --  further ahead for obstacles.
 
    Rock_Radius : constant := 40.0;
 

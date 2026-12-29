@@ -23,6 +23,13 @@ package body Flock.Worlds.Combat is
    --  A pilot knows where a ship that hit it is, seen or not, for this many
    --  seconds
 
+   function Is_Hidden
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type;
+      Other : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether an obstacle hides Other from Boid, a fighter
+
    type Real_Array is array (Positive range <>) of Non_Negative_Real;
 
    function Is_Enemy
@@ -70,7 +77,9 @@ package body Flock.Worlds.Combat is
                    and then not Boid.Ship.Laser.Turret
                  then World.Find (Boid.Target) else 0);
    begin
-      if Index = 0 then
+      if Index = 0
+        or else Is_Hidden (World, Boid, World.Boids (Index))
+      then
          return Zero;
       end if;
 
@@ -155,6 +164,7 @@ package body Flock.Worlds.Combat is
                         or else (Neighbour.Id = Boid.Hit_By
                                  and then World.Time - Boid.Last_Hit
                                           < Memory))
+              and then not Is_Hidden (World, Boid, Neighbour)
             then
                if Neighbour.Id = Boid.Target then
                   Cost := @ * Keep_Target;
@@ -269,6 +279,36 @@ package body Flock.Worlds.Combat is
       end loop;
       Choose_Targets (World);
    end Fight;
+
+   ---------------
+   -- Is_Hidden --
+   ---------------
+
+   function Is_Hidden
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type;
+      Other : Flock.Boids.Boid_Type)
+      return Boolean
+   is
+      Line : constant Vector_3 := Other.Position - Boid.Position;
+
+      function Nearest_Point (Position : Vector_3) return Vector_3
+      is (Boid.Position
+          + Line * Real'Max
+              (0.0,
+               Real'Min
+                 (1.0,
+                  Dot (Position - Boid.Position, Line) / Dot (Line, Line))));
+      --  The point between the two that is nearest to Position
+
+   begin
+      return World.Fighters (Boid.Team).Hidden_By_Obstacles
+        and then Line /= Zero
+        and then (for some Obstacle of World.Obstacles =>
+                    Norm (Nearest_Point (Obstacle.Position)
+                          - Obstacle.Position)
+                    < Obstacle.Radius);
+   end Is_Hidden;
 
    -----------
    -- Shoot --

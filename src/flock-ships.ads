@@ -91,8 +91,10 @@ package Flock.Ships is
    Viper          : constant Ship_Type;
    Thargoid       : constant Ship_Type;
 
+   function Ship (Kind : Ship_Kind) return Ship_Type;
+
    function Team_Ship (Team : Team_Id) return Ship_Type;
-   --  The ship that the viewer shows for Team
+   --  The ship that Team flies unless it is given another
 
    function Right
      (Attitude : Attitude_Type)
@@ -204,6 +206,13 @@ private
                       From_Oolite
                         (Kind_Thargoid, 86.15, 500.0, 50.0, 2.0, 1.0,
                          600.0, 4.0, Thargoid_Laser);
+
+   function Ship (Kind : Ship_Kind) return Ship_Type
+   is (case Kind is
+          when Kind_Cobra        => Cobra_Mark_III,
+          when Kind_Fer_De_Lance => Fer_De_Lance,
+          when Kind_Viper        => Viper,
+          when Kind_Thargoid     => Thargoid);
 
    function Team_Ship (Team : Team_Id) return Ship_Type
    is (case Team mod 4 is

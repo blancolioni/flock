@@ -1,12 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { teamColours } from './colours.js';
 import { frameAt } from './recording.js';
 import { FlockScene } from './scene.js';
 import { shipName } from './ships.js';
 
-const PALETTE = [
-  '#4cc9f0', '#f9844a', '#90be6d', '#f15bb5',
-  '#f9c74f', '#9b7bff', '#ff5d5d', '#2ec4b6',
-];
 const SPEEDS = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 
 // Start at a speed that plays the whole file in two minutes or less.
@@ -23,9 +20,7 @@ export default function Player({ recording, name }) {
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(() => defaultSpeed(times));
   const [attached, setAttached] = useState(null);
-  const [colours, setColours] = useState(() =>
-    Object.fromEntries(teams.map((t) => [t, PALETTE[(t - 1) % PALETTE.length]])),
-  );
+  const [colours, setColours] = useState(() => teamColours(teams, recording.ships));
 
   useEffect(() => {
     scene.current = new FlockScene(

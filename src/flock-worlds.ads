@@ -73,6 +73,9 @@ package Flock.Worlds is
          Return_At  : Non_Negative_Real := 0.6;
          --  A ship with less than the first share of its energy retreats,
          --  until it has the second
+         Hidden_By_Obstacles : Boolean := False;
+         --  Whether it cannot see or shoot an enemy behind an obstacle. If
+         --  not, it may waste shots on the obstacle.
       end record;
 
    procedure Set_Fighters
