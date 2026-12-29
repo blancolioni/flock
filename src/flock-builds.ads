@@ -21,6 +21,9 @@ package Flock.Builds is
          --  Where a beam goes through the ship, from the back, bottom and
          --  left at zero to the front, top and right at one. Pilots aim at
          --  the whole ship, and the rest is chance.
+         Width     : Positive_Real     := 1.0;
+         --  How much of the length of the ship a blast covers, around Place,
+         --  as a share
       end record;
 
    type Hit_Array is array (Positive range <>) of Hit_Type;

@@ -6,6 +6,8 @@ package body Flock.Behaviours.Attacking is
    Longest_Lead : constant := 3.0;
    --  Seconds. A target seldom flies straight for longer than this.
 
+   Half_Circle : constant := Flock.Boids.Full_Circle / 2.0;
+
    Slowest : constant := 0.6;
    --  A ship with classic flight still closes in at this share of its speed
 
@@ -29,7 +31,8 @@ package body Flock.Behaviours.Attacking is
 
       Index : constant Natural := World.Find (Boid.Target);
    begin
-      if Boid.Retreating then
+      if Boid.Retreating or else Stays_With (Boid, Behaviour.Escorts, World)
+      then
          return Zero;
       elsif Index = 0 then
          return Flock.Behaviours.Goals.Goal_Behaviour'
@@ -42,12 +45,29 @@ package body Flock.Behaviours.Attacking is
          Speed    : constant Real :=
                       Behaviour.Share * Flock.Boids.Top_Speed (Boid);
          Target   : constant Flock.Boids.Boid_Type := World.Boid (Index);
-         Offset   : constant Vector_3 := Target.Position - Boid.Position;
+         Offset   : constant Vector_3 := Flock.Boids.Offset (Boid, Target);
          Gap      : constant Real :=
-                      Norm (Offset) - Target.Radius - Boid.Radius;
+                      Norm (Offset) - Flock.Boids.Girth (Target)
+                      - Flock.Boids.Girth (Boid);
+         Large    : constant Boolean := Flock.Ships.Is_Large (Boid.Ship);
+         Match    : constant Vector_3 :=
+                      (if Flock.Ships.Gives_Way (Boid.Ship, Target.Ship)
+                       then Target.Velocity else Zero);
+         --  A large ship cannot keep up with a small one that darts about
+         Stop_At  : constant Real :=
+                      (if Large then Behaviour.Stand_Off else 0.0);
+         Slow_At  : constant Real :=
+                      Behaviour.Stand_Off
+                      + (if Large
+                         then Speed * Flock.Ships.Time_To_Turn
+                                        (Boid.Ship, Half_Circle)
+                         else 0.0);
+         --  A large ship takes long to turn around and brake, and does not
+         --  come closer than it has to
          Share    : constant Real :=
-                      (if Gap >= Behaviour.Stand_Off then 1.0
-                       else Real'Max (0.0, Gap) / Behaviour.Stand_Off);
+                      (if Gap >= Slow_At then 1.0
+                       elsif Gap <= Stop_At then 0.0
+                       else (Gap - Stop_At) / (Slow_At - Stop_At));
          In_Reach : constant Boolean := Gap <= Flock.Ships.Reach (Boid.Ship);
          Lead     : constant Vector_3 :=
                       (if In_Reach then Zero
@@ -58,7 +78,7 @@ package body Flock.Behaviours.Attacking is
          Towards  : constant Vector_3 := Normalise (Offset + Lead);
       begin
          if Boid.Flight = Flock.Boids.Newtonian then
-            return (Target.Velocity + Towards * (Speed * Share)
+            return (Match + Towards * (Speed * Share)
                     - Boid.Velocity)
               * (Boid.Mass
                  / (if In_Reach then Behaviour.Steady_Time

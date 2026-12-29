@@ -53,6 +53,10 @@ package Flock.Scenarios is
          --  Weights of these behaviours
          Speed      : Positive_Real     := 8.0;
          --  When flying to a goal
+         Look_Ahead : Positive_Real     := 4.0;
+         Clearance  : Positive_Real     := 2.0;
+         --  How long before it would hit another boid it steers around that,
+         --  in seconds, and with how much room to spare
          Real_Size  : Boolean           := False;
          --  Whether the size of boids matters, as it does for ships. If so,
          --  Gap is between their surfaces and not their centres, and they
@@ -73,6 +77,7 @@ package Flock.Scenarios is
    --  - Thargons fly like Thargoids.
    --  - Light fighters fly like Vipers, and scouts and traders like Cobras.
    --    Traders are slower.
+   --  - Capital ships are slower still, and keep far apart.
 
    function Team_Character (Team : Team_Id) return Character_Type
    is (Ship_Character (Flock.Builds.Elite.Team_Ship (Team).Performance.Kind));
@@ -216,13 +221,15 @@ package Flock.Scenarios is
    function Fighter_Behaviours
      (Character : Character_Type := (Plain with delta Real_Size => True);
       Flocking  : Boolean        := True;
-      Planet    : Boolean        := False)
+      Planet    : Boolean        := False;
+      Escorts   : Team_Id'Base   := 0)
       return Flock.Behaviours.Behaviour_List;
    --  Attacking, evading and retreating, while avoiding obstacles and other
    --  boids. Fighters without a target fly to their goal. If Flocking is
    --  False, each fights on its own: it does not align or group with its
    --  teammates. If Planet is True, they compensate for gravity, and look
-   --  further ahead for obstacles.
+   --  further ahead for obstacles. Large ships do not leave the team that
+   --  they escort, if there is one, to attack.
 
    Rock_Radius : constant := 40.0;
 

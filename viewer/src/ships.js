@@ -106,15 +106,19 @@ const TYPICAL_MISSILE_SIZE = 1.6; // so that distant ones look smaller than ship
 // pixels, and others keep their size relative to it.
 const MIN_BOID_PIXELS = 14;
 
+// The simulator counts smaller ships as spheres, and larger ones have a length and sides.
+export const isLarge = (boid) => boid.radius > 6;
+
 // How much larger than it is to draw a boid at this distance from the camera.
 export function enlargement(boid, distance, metresPerPixel) {
   const typical = boid.ship === 'missile' ? TYPICAL_MISSILE_SIZE
-    : boid.radius ? TYPICAL_SHIP_SIZE : FREE_SIZE;
+    : isLarge(boid) ? 2 * boid.radius
+      : boid.radius ? TYPICAL_SHIP_SIZE : FREE_SIZE;
   return Math.max(1, (MIN_BOID_PIXELS * metresPerPixel * distance) / typical);
 }
 
 // How many parts of a ship can look damaged: four for each attribute.
-export const MAX_PARTS = 16;
+export const MAX_PARTS = 24;
 
 export function createShip(team, id, designs) {
   if (designs.has(id)) return createModularShip(designs.get(id));
@@ -177,7 +181,7 @@ function createModularShip(parts) {
 // colour turns to red when a ship is alarmed, which needs the attribute `alarm`:
 // from 0 to 1, or -1 to turn off all lights of a dead ship. Without a texture,
 // the ship is made from parts, and the paint is in the geometry's colours. Its
-// attributes `conditions0` to `conditions3` have the condition of each part, from 0
+// attributes `conditions0` to `conditions5` have the condition of each part, from 0
 // to 1. Damaged parts get darker, and broken ones are black and smoulder.
 function paint({ texture, lights = [0, 0, 0] }, highlight) {
   let map = null;
@@ -196,7 +200,7 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
       .replace('#include <common>', '#include <common>\nattribute float alarm;\nvarying float vFar;\nvarying float vAlarm;'
         + (inParts ? `
         attribute float part;
-        attribute vec4 conditions0, conditions1, conditions2, conditions3;
+        attribute vec4 conditions0, conditions1, conditions2, conditions3, conditions4, conditions5;
         varying float vCondition;` : ''))
       .replace(
         '#include <fog_vertex>',
@@ -205,7 +209,8 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
         ${inParts ? `
         int index = int(part + 0.5);
         vec4 four = index < 4 ? conditions0 : index < 8 ? conditions1
-          : index < 12 ? conditions2 : conditions3;
+          : index < 12 ? conditions2 : index < 16 ? conditions3
+          : index < 20 ? conditions4 : conditions5;
         vCondition = index < ${MAX_PARTS} ? four[index % 4] : 1.0;` : ''}
         // The ship's size over its distance
         vFar = 1.0 - smoothstep(

@@ -1,4 +1,5 @@
 with Flock.Behaviours.Avoidance;
+with Flock.Ships;
 
 package body Flock.Behaviours.Passing is
 
@@ -34,13 +35,29 @@ package body Flock.Behaviours.Passing is
          Distance  : Non_Negative_Real)
       is
          pragma Unreferenced (Distance);
+         Both_Large : constant Boolean :=
+                        Flock.Ships.Is_Large (Boid.Ship)
+                        and then Flock.Ships.Is_Large (Neighbour.Ship);
+         --  These keep clear of each other's whole length. The nearest parts
+         --  of two ships that turn are forever somewhere else, and so is the
+         --  best way around.
       begin
+         if not Flock.Ships.Gives_Way (Boid.Ship, Neighbour.Ship) then
+            return;
+         end if;
          Acceleration := @
            + Flock.Behaviours.Avoidance.Steer_Clear
-               (Position      => -Offset,
+               (Position      =>
+                  (if Both_Large then -Offset
+                   else -Flock.Boids.Closest_Offset
+                          (Boid, Neighbour,
+                           Behaviour.Look_Ahead + Reaction)),
                 Velocity      => Boid.Velocity - Neighbour.Velocity,
                 Safe_Distance =>
-                  Boid.Radius + Neighbour.Radius + Behaviour.Clearance,
+                  (if Both_Large then Boid.Radius + Neighbour.Radius
+                   else Flock.Boids.Girth (Boid)
+                        + Flock.Boids.Girth (Neighbour))
+                  + Behaviour.Clearance,
                 Look_Ahead    => Behaviour.Look_Ahead,
                 Reaction_Time => Reaction);
       end Add;

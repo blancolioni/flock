@@ -27,7 +27,7 @@ package body Flock.Output.Json is
        & ", " & To_Json (Value.Y)
        & ", " & To_Json (Value.Z) & "]");
 
-   type Unit_Component is delta 0.000_01 digits 6;
+   type Unit_Component is delta 0.000_01 digits 12;
    --  Precise enough to draw a ship, and much shorter than a Real
 
    type Part_Condition is delta 0.01 digits 3;

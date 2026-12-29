@@ -120,11 +120,13 @@ package body Flock.Worlds.Combat is
       declare
          Target : Flock.Boids.Boid_Type renames
                     World.Boids.Constant_Reference (Index);
-         Offset : constant Vector_3 := Target.Position - Boid.Position;
+         Offset : constant Vector_3 :=
+                    Flock.Boids.Nearest_Point (Target, Boid.Position)
+                    - Boid.Position;
       begin
          if Shows_Best_Side (World, Boid)
            and then not Flock.Ships.Must_Aim (Boid.Ship)
-           and then Norm (Offset) - Target.Radius
+           and then Norm (Offset) - Flock.Boids.Girth (Target)
              <= 1.2 * Flock.Ships.Reach (Boid.Ship)
          then
             --  The front is best unless the back is tougher. Turrets on
@@ -143,7 +145,7 @@ package body Flock.Worlds.Combat is
          --  A ship with only turrets turns if none of them can point at its
          --  target
          return
-           (if Norm (Offset) - Target.Radius
+           (if Norm (Offset) - Flock.Boids.Girth (Target)
               > 1.2 * Flock.Ships.Reach (Boid.Ship)
               or else
                 (not Flock.Ships.Must_Aim (Boid.Ship)
@@ -257,7 +259,10 @@ package body Flock.Worlds.Combat is
             Offset    : Vector_3;
             Distance  : Non_Negative_Real)
          is
-            Cost : Real := Distance;
+            Cost : Real :=
+                     (if Flock.Ships.Is_Large (Neighbour.Ship)
+                      then Norm (Flock.Boids.Offset (Boid, Neighbour))
+                      else Distance);
          begin
             if Is_Enemy (World, Boid, Neighbour)
               and then (Flock.Boids.Can_See (Boid, Offset)
@@ -458,7 +463,8 @@ package body Flock.Worlds.Combat is
          Radius   : Non_Negative_Real)
          return Boolean
       is ((for all Other of World.Boids =>
-             Norm (Other.Position - Position) > Other.Radius + Radius)
+             Norm (Flock.Boids.Nearest_Point (Other, Position) - Position)
+             > Flock.Boids.Girth (Other) + Radius)
           and then
             (for all Obstacle of World.Obstacles =>
                Norm (Obstacle.Position - Position)
@@ -484,7 +490,8 @@ package body Flock.Worlds.Combat is
                            Senses    => Mother.Senses,
                            Position  =>
                              Mother.Position
-                             + Down * (Mother.Radius + Size + Room),
+                             + Down
+                               * (Flock.Boids.Girth (Mother) + Size + Room),
                            Velocity  => Mother.Velocity,
                            others    => <>);
             begin
@@ -507,6 +514,23 @@ package body Flock.Worlds.Combat is
       end loop;
    end Launch_Drones;
 
+   -----------------
+   -- Place_Along --
+   -----------------
+
+   function Place_Along
+     (Boid  : Flock.Boids.Boid_Type;
+      Point : Flock.Vectors.Vector_3)
+      return Real
+   is (if Flock.Ships.Is_Large (Boid.Ship)
+       then Real'Max
+         (0.0,
+          Real'Min
+            (1.0,
+             0.5 + Dot (Point - Boid.Position, Boid.Attitude.Forward)
+                   / (2.0 * (Boid.Ship.Keel + Boid.Ship.Girth))))
+       else 0.5);
+
    ----------
    -- Roll --
    ----------
@@ -524,7 +548,9 @@ package body Flock.Worlds.Combat is
         (if Index = 0 then 0.0
          else Flock.Ships.Roll_To_Fire
            (Boid.Ship, Boid.Attitude,
-            Normalise (World.Boids (Index).Position - Boid.Position)));
+            Normalise
+              (Flock.Boids.Nearest_Point (World.Boids (Index), Boid.Position)
+               - Boid.Position)));
    end Roll;
 
    -----------
@@ -546,8 +572,14 @@ package body Flock.Worlds.Combat is
       Threat : constant Natural :=
                  (if World.Missiles.Is_Empty then 0
                   else World.Incoming_Missile (Boid));
+      Muzzle : constant Vector_3 :=
+                 (if Flock.Ships.Is_Large (Boid.Ship)
+                  then Boid.Position
+                       + Flock.Ships.From_Ship
+                           (Boid.Attitude, Laser.Position)
+                  else Boid.Position);
       Beam   : Vector_3 := Zero;
-      --  The direction of the shot
+      --  Where the shot starts, and its direction
 
       function Can_Fire
         (Position : Vector_3;
@@ -556,6 +588,10 @@ package body Flock.Worlds.Combat is
       --  Point a turret at a sphere, and see whether the laser points at it
       --  with no teammates near the beam
 
+      function Can_Fire_At (Index : Positive) return Boolean
+      is (Can_Fire (Flock.Boids.Nearest_Point (World.Boids (Index), Muzzle),
+                    Flock.Boids.Girth (World.Boids (Index))));
+
       function Distance_To
         (Position : Vector_3;
          Radius   : Non_Negative_Real)
@@ -563,9 +599,13 @@ package body Flock.Worlds.Combat is
       --  How far the beam goes before it reaches this sphere, or Real'Last
       --  if it misses
 
+      function Distance_To (Other : Flock.Boids.Boid_Type) return Real;
+      --  The same for a boid, whatever its shape
+
       function Fires_At_Other return Boolean;
       --  A turret that cannot point at what the pilot attacks, because the
-      --  ship is in the way, fires at the nearest enemy that it can hit
+      --  ship is in the way, fires at the nearest enemy that it can hit. On
+      --  a large ship they all do, whatever the pilot attacks.
 
       --------------
       -- Can_Fire --
@@ -576,7 +616,7 @@ package body Flock.Worlds.Combat is
          Radius   : Non_Negative_Real)
          return Boolean
       is
-         Offset : constant Vector_3 := Position - Boid.Position;
+         Offset : constant Vector_3 := Position - Muzzle;
       begin
          Beam :=
            (if Laser.Turret then Normalise (Offset)
@@ -588,7 +628,7 @@ package body Flock.Worlds.Combat is
            and then Norm (Offset) - Radius <= Laser.Reach
            and then Miss_Distance (Offset, Beam) <= Near_Enough * Radius
            and then not Missile_Combat.Is_In_Way
-                          (World, Boid, Beam, Laser.Reach);
+                          (World, Boid, Muzzle, Beam, Laser.Reach);
       end Can_Fire;
 
       -----------------
@@ -600,7 +640,7 @@ package body Flock.Worlds.Combat is
          Radius   : Non_Negative_Real)
          return Real
       is
-         Offset : constant Vector_3 := Position - Boid.Position;
+         Offset : constant Vector_3 := Position - Muzzle;
          Along  : constant Real := Dot (Offset, Beam);
          Miss   : constant Real := Miss_Distance (Offset, Beam);
       begin
@@ -609,6 +649,50 @@ package body Flock.Worlds.Combat is
             else Real'Max
               (0.0,
                Along - Real_Functions.Sqrt (Radius ** 2 - Miss ** 2)));
+      end Distance_To;
+
+      -----------------
+      -- Distance_To --
+      -----------------
+
+      function Distance_To (Other : Flock.Boids.Boid_Type) return Real is
+      begin
+         if not Flock.Ships.Is_Large (Other.Ship) then
+            return Distance_To (Other.Position, Other.Radius);
+         end if;
+
+         --  Its shape is a cylinder with a sphere at each end
+         declare
+            Keel   : constant Segment_Type := Flock.Boids.Keel (Other);
+            Girth  : constant Real := Other.Ship.Girth;
+            Axis   : constant Vector_3 := Other.Attitude.Forward;
+            Offset : constant Vector_3 := Other.Position - Muzzle;
+            Across : constant Vector_3 := Beam - Axis * Dot (Beam, Axis);
+            Beside : constant Vector_3 := Offset - Axis * Dot (Offset, Axis);
+            --  The parts of both at right angles to the keel
+            A      : constant Real := Dot (Across, Across);
+            B      : constant Real := Dot (Across, Beside);
+            Root   : constant Real :=
+                       B ** 2 - A * (Dot (Beside, Beside) - Girth ** 2);
+            Near   : Real :=
+                       Real'Min (Distance_To (Keel.Start, Girth),
+                                 Distance_To (Keel.Finish, Girth));
+         begin
+            if A > 1.0E-12 and then Root >= 0.0 then
+               declare
+                  Along : constant Real :=
+                            (B - Real_Functions.Sqrt (Root)) / A;
+               begin
+                  if Along >= 0.0
+                    and then abs Dot (Beam * Along - Offset, Axis)
+                             <= Other.Ship.Keel
+                  then
+                     Near := Real'Min (@, Along);
+                  end if;
+               end;
+            end if;
+            return Near;
+         end;
       end Distance_To;
 
       --------------------
@@ -626,11 +710,13 @@ package body Flock.Worlds.Combat is
             declare
                Other    : Flock.Boids.Boid_Type renames World.Boids (I);
                Distance : constant Real :=
-                            Norm (Other.Position - Boid.Position);
+                            Norm
+                              (Flock.Boids.Nearest_Point (Other, Muzzle)
+                               - Muzzle);
             begin
                if Distance < Nearest
                  and then Is_Enemy (World, Boid, Other)
-                 and then Can_Fire (Other.Position, Other.Radius)
+                 and then Can_Fire_At (I)
                  and then not Missile_Combat.Is_Hidden
                                 (World, Boid, Other.Position)
                then
@@ -639,9 +725,7 @@ package body Flock.Worlds.Combat is
                end if;
             end;
          end loop;
-         return Best > 0
-           and then Can_Fire (World.Boids (Best).Position,
-                              World.Boids (Best).Radius);
+         return Best > 0 and then Can_Fire_At (Best);
       end Fires_At_Other;
 
       Wait  : Real := Real'Max (0.0, Reload - Time_Step);
@@ -651,12 +735,17 @@ package body Flock.Worlds.Combat is
       Down  : Natural := 0;
       --  The ship or missile at the end of the beam
    begin
+      if Wait > 1.0E-9 then
+         Reload := Wait;
+         return;
+      end if;
+
       if not (Threat > 0
               and then Can_Fire (World.Missiles (Threat).Position,
                                  Flock.Missiles.Radius))
-        and then not (Target > 0
-                      and then Can_Fire (World.Boids (Target).Position,
-                                         World.Boids (Target).Radius))
+        and then not (Flock.Ships.Is_Large (Boid.Ship)
+                      and then Fires_At_Other)
+        and then not (Target > 0 and then Can_Fire_At (Target))
         and then not Fires_At_Other
       then
          Reload := Wait;
@@ -680,13 +769,10 @@ package body Flock.Worlds.Combat is
       end loop;
       for I in 1 .. World.Boids.Last_Index loop
          if I /= Index
-           and then Distance_To
-                      (World.Boids (I).Position, World.Boids (I).Radius)
-                    < Reach
+           and then Distance_To (World.Boids (I)) < Reach
          then
             Hit := I;
-            Reach :=
-              Distance_To (World.Boids (I).Position, World.Boids (I).Radius);
+            Reach := Distance_To (World.Boids (I));
          end if;
       end loop;
 
@@ -709,7 +795,7 @@ package body Flock.Worlds.Combat is
       Boid.Shots (Number) :=
         (Time     => World.Time,
          Hit      => (if Hit > 0 then World.Boids (Hit).Id else 0),
-         Stop     => Boid.Position + Beam * Reach,
+         Stop     => Muzzle + Beam * Reach,
          From     => Laser.Position,
          Shielded => False);
       if Hit > 0 then
@@ -718,7 +804,8 @@ package body Flock.Worlds.Combat is
                declare
                   Seed : constant Hash :=
                            (Hash (World.Step_Count) * 2 ** 32
-                            + Hash (Boid.Id) * 8 + Hash (Number)) * 4;
+                            + Hash (Number / 8) * 2 ** 28
+                            + Hash (Boid.Id) * 8 + Hash (Number mod 8)) * 4;
                   Impact : constant Flock.Builds.Hit_Type :=
                              (Kind      => Flock.Builds.Beam,
                               Damage    => Real (Shots) * Laser.Damage,
@@ -726,8 +813,14 @@ package body Flock.Worlds.Combat is
                                 Flock.Ships.To_Ship
                                   (World.Boids (Hit).Attitude, Beam),
                               Place     =>
-                                (Chance (Seed + 1), Chance (Seed + 2),
-                                 Chance (Seed + 3)));
+                                ((if Flock.Ships.Is_Large
+                                       (World.Boids (Hit).Ship)
+                                  then Place_Along
+                                         (World.Boids (Hit),
+                                          Muzzle + Beam * Reach)
+                                  else Chance (Seed + 1)),
+                                 Chance (Seed + 2), Chance (Seed + 3)),
+                              Width     => 1.0);
                   Id     : constant Boid_Id := World.Boids (Hit).Id;
                begin
                   Damage (Hit).Append (Impact);

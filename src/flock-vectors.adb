@@ -71,4 +71,47 @@ package body Flock.Vectors is
       return (if Length = 0.0 then Zero else V / Length);
    end Normalise;
 
+   ----------------------
+   -- Shortest_Between --
+   ----------------------
+
+   function Shortest_Between
+     (Left, Right : Segment_Type)
+      return Segment_Type
+   is
+      function Within (Value : Real) return Real
+      is (Real'Max (0.0, Real'Min (1.0, Value)));
+
+      L     : constant Vector_3 := Left.Finish - Left.Start;
+      R     : constant Vector_3 := Right.Finish - Right.Start;
+      Apart : constant Vector_3 := Left.Start - Right.Start;
+      LL    : constant Real := Dot (L, L);
+      RR    : constant Real := Dot (R, R);
+      LR    : constant Real := Dot (L, R);
+      LA    : constant Real := Dot (L, Apart);
+      RA    : constant Real := Dot (R, Apart);
+      Cross : constant Real := LL * RR - LR ** 2;
+
+      On_Left, On_Right : Real := 0.0;
+      --  How far along each segment, from 0 to 1
+   begin
+      if LL = 0.0 then
+         On_Right := (if RR = 0.0 then 0.0 else Within (RA / RR));
+      elsif RR = 0.0 then
+         On_Left := Within (-LA / LL);
+      else
+         --  If they are parallel, any place is as good, so start at the
+         --  beginning
+         On_Left :=
+           (if Cross <= 1.0E-12 * LL * RR then 0.0
+            else Within ((LR * RA - LA * RR) / Cross));
+         On_Right := (LR * On_Left + RA) / RR;
+         if On_Right not in 0.0 .. 1.0 then
+            On_Right := Within (On_Right);
+            On_Left := Within ((LR * On_Right - LA) / LL);
+         end if;
+      end if;
+      return (Left.Start + L * On_Left, Right.Start + R * On_Right);
+   end Shortest_Between;
+
 end Flock.Vectors;

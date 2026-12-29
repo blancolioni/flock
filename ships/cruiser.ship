@@ -1,0 +1,225 @@
+# A capital ship, 40 metres long. Twelve turrets cover all sides, and each of
+# them chooses its own target.
+# See "Your own designs" in the README for what the properties mean.
+
+ship Cruiser
+flown-like capital-ship
+
+hull                        # the middle
+  mass       2500
+  position   0 0 0
+  size       24 5 7
+  strength   6000
+
+hull                        # the bow
+  mass       700
+  position   16 0 0
+  size       8 3.6 5
+  strength   1000
+
+hull                        # the stern
+  mass       900
+  position   -15 0 0
+  size       6 4.4 6
+  strength   1000
+
+armour                      # around the bow
+  mass       500
+  position   16.6 0 0
+  size       7.4 3.8 5.2
+  strength   800
+  protection 30%
+
+drive
+  mass       350
+  position   -18.6 0 1.6
+  size       2.4 2.6 2.6
+  strength   500
+  needs      150
+  thrust     5000
+
+drive
+  mass       350
+  position   -18.6 0 -1.6
+  size       2.4 2.6 2.6
+  strength   500
+  needs      150
+  thrust     5000
+
+thrusters
+  mass       300
+  position   -13.5 0 0
+  size       0.8 5 6.6
+  strength   300
+  needs      80
+  torque     360000
+
+power-plant
+  mass       400
+  position   -8 0 0
+  size       4 2.4 3
+  strength   400
+  output     300
+
+power-plant
+  mass       400
+  position   -3 0 0
+  size       4 2.4 3
+  strength   400
+  output     300
+
+fuel-tank
+  mass       50
+  position   3 -1 0
+  size       6 2 4
+  strength   200
+  capacity   400
+
+shield-generator
+  mass       100
+  position   8 0 0
+  size       2.4 2 3
+  strength   200
+  needs      40
+  shield     1200
+  recharge   20
+
+sensors
+  mass       10
+  position   4 3.4 0
+  size       2 1.8 2
+  strength   80
+  needs      5
+  sight      400
+
+weapon
+  mass       12
+  position   9 2.9 0
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     up
+
+weapon
+  mass       12
+  position   9 -2.9 0
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     down
+
+weapon
+  mass       12
+  position   9 0 -3.9
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     left
+
+weapon
+  mass       12
+  position   9 0 3.9
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     right
+
+weapon
+  mass       12
+  position   0 2.9 0
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     up
+
+weapon
+  mass       12
+  position   0 -2.9 0
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     down
+
+weapon
+  mass       12
+  position   0 0 -3.9
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     left
+
+weapon
+  mass       12
+  position   0 0 3.9
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     right
+
+weapon
+  mass       12
+  position   -9 2.9 0
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     up
+
+weapon
+  mass       12
+  position   -9 -2.9 0
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     down
+
+weapon
+  mass       12
+  position   -9 0 -3.9
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     left
+
+weapon
+  mass       12
+  position   -9 0 3.9
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     right

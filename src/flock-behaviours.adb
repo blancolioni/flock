@@ -1,7 +1,5 @@
 with Ada.Numerics.Generic_Elementary_Functions;
 
-with Flock.Ships;
-
 package body Flock.Behaviours is
 
    use type Flock.Vectors.Vector_3;

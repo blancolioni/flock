@@ -1,4 +1,5 @@
 with Flock.Ships;
+with Flock.Worlds.Combat;
 
 package body Flock.Worlds.Missile_Combat is
 
@@ -21,6 +22,10 @@ package body Flock.Worlds.Missile_Combat is
 
    Room_For_Teammates : constant := 5.0;
    --  A pilot does not launch if a teammate is this close to the target
+
+   Large_Salvo : constant := 6;
+   --  A team sends this many missiles after a large ship at the same time,
+   --  and one after any other
 
    ECM_Radius   : constant := 150.0;
    ECM_Interval : constant := 2.0;
@@ -78,11 +83,13 @@ package body Flock.Worlds.Missile_Combat is
       for I in Damage'Range loop
          declare
             Boid   : Flock.Boids.Boid_Type renames World.Boids (I);
-            Offset : constant Vector_3 := Boid.Position - Missile.Position;
+            Point  : constant Vector_3 :=
+                       Flock.Boids.Nearest_Point (Boid, Missile.Position);
+            Offset : constant Vector_3 := Point - Missile.Position;
             Away   : constant Vector_3 := Normalise (Offset);
             Force  : constant Non_Negative_Real :=
                        Flock.Missiles.Damage
-                         (Gap     => Norm (Offset) - Boid.Radius,
+                         (Gap     => Norm (Offset) - Flock.Boids.Girth (Boid),
                           Closing =>
                             Dot (Flock.Missiles.Velocity (Missile)
                                  - Boid.Velocity, Away));
@@ -93,7 +100,14 @@ package body Flock.Worlds.Missile_Combat is
                     (Kind      => Flock.Builds.Blast,
                      Damage    => Force,
                      Direction => Flock.Ships.To_Ship (Boid.Attitude, Away),
-                     others    => <>));
+                     Place     =>
+                       (Combat.Place_Along (Boid, Point), 0.5, 0.5),
+                     Width     =>
+                       (if Flock.Ships.Is_Large (Boid.Ship)
+                        then Real'Min
+                          (1.0, 2.0 * Flock.Missiles.Blast_Radius
+                                / Boid.Ship.Keel)
+                        else 1.0)));
             end if;
          end;
       end loop;
@@ -142,16 +156,23 @@ package body Flock.Worlds.Missile_Combat is
                      Start - (Boid.Position - Boid.Velocity * Time_Step);
             Path : constant Vector_3 := Missile.Position - Boid.Position
                      - From;
+            Beside : constant Vector_3 :=
+                       (if Flock.Ships.Is_Large (Boid.Ship)
+                        then Flock.Boids.Nearest_Point
+                               (Boid, Missile.Position) - Boid.Position
+                        else Zero);
+            --  The part of the ship that it flies past
             Time : constant Real :=
                      (if Path = Zero then 0.0
                       else Real'Max
                         (0.0,
                          Real'Min
-                           (1.0, -Dot (From, Path) / Dot (Path, Path))));
+                           (1.0,
+                            Dot (Beside - From, Path) / Dot (Path, Path))));
             --  When it is closest
          begin
-            if Norm (From + Path * Time)
-              <= Boid.Radius + Flock.Missiles.Radius + Near
+            if Norm (From + Path * Time - Beside)
+              <= Flock.Boids.Girth (Boid) + Flock.Missiles.Radius + Near
             then
                First := Real'Min (@, Time);
             end if;
@@ -168,7 +189,9 @@ package body Flock.Worlds.Missile_Combat is
          end if;
 
          Flock.Missiles.Fly
-           (Missile, World.Boids (Target).Position,
+           (Missile,
+            Flock.Boids.Nearest_Point
+              (World.Boids (Target), Missile.Position),
             World.Boids (Target).Velocity, Time_Step);
          World.Missiles (Index) := Missile;
 
@@ -236,16 +259,44 @@ package body Flock.Worlds.Missile_Combat is
    function Is_In_Way
      (World     : World_Type'Class;
       Boid      : Flock.Boids.Boid_Type;
+      From      : Flock.Vectors.Vector_3;
       Direction : Flock.Vectors.Vector_3;
       Reach     : Non_Negative_Real)
       return Boolean
-   is ((for some Other of World.Boids =>
-          World.Are_Friends (Other.Team, Boid.Team)
-          and then Other.Id /= Boid.Id
-          and then Dot (Other.Position - Boid.Position, Direction)
-                   in 0.0 .. Reach + Other.Radius
-          and then Miss_Distance (Other.Position - Boid.Position, Direction)
-                   <= Other.Radius + Safety_Margin));
+   is
+
+      function Is_Near (Other : Flock.Boids.Boid_Type) return Boolean;
+
+      -------------
+      -- Is_Near --
+      -------------
+
+      function Is_Near (Other : Flock.Boids.Boid_Type) return Boolean is
+      begin
+         if Flock.Ships.Is_Large (Other.Ship) then
+            declare
+               Line : constant Segment_Type :=
+                        Shortest_Between
+                          ((From, From + Direction * Reach),
+                           Flock.Boids.Keel (Other));
+            begin
+               return Norm (Line.Finish - Line.Start)
+                 <= Other.Ship.Girth + Safety_Margin;
+            end;
+         else
+            return Dot (Other.Position - From, Direction)
+                in 0.0 .. Reach + Other.Radius
+              and then Miss_Distance (Other.Position - From, Direction)
+                       <= Other.Radius + Safety_Margin;
+         end if;
+      end Is_Near;
+
+   begin
+      return (for some Other of World.Boids =>
+                World.Are_Friends (Other.Team, Boid.Team)
+                and then Other.Id /= Boid.Id
+                and then Is_Near (Other));
+   end Is_In_Way;
 
    ---------
    -- Jam --
@@ -302,9 +353,26 @@ package body Flock.Worlds.Missile_Combat is
         (Boid, Target : Flock.Boids.Boid_Type)
          return Boolean
       is
-         Offset : constant Vector_3 := Target.Position - Boid.Position;
+         Offset : constant Vector_3 :=
+                    Flock.Boids.Nearest_Point (Target, Boid.Position)
+                    - Boid.Position;
+
+         Salvo  : constant Positive :=
+                    (if Flock.Ships.Is_Large (Target.Ship)
+                     then Large_Salvo else 1);
+         Chasing : Natural := 0;
+         --  Missiles that already go for Target
       begin
-         return Norm (Offset) in Shortest_Shot .. Flock.Missiles.Reach
+         for Missile of World.Missiles loop
+            if World.Are_Friends (Missile.Team, Boid.Team)
+              and then Missile.Target = Target.Id
+            then
+               Chasing := @ + 1;
+            end if;
+         end loop;
+
+         return Chasing < Salvo
+           and then Norm (Offset) in Shortest_Shot .. Flock.Missiles.Reach
            and then not Flock.Ships.Is_Drone (Target.Ship)
            and then
              (case World.Fighters (Boid.Team).Missiles is
@@ -313,17 +381,15 @@ package body Flock.Worlds.Missile_Combat is
                    World.Time - Real'Max (Boid.Last_Shot, Boid.Target_At)
                    > Laser_Patience,
                  when Save_For_Fleeing  => Target.Retreating)
-           and then not (for some Missile of World.Missiles =>
-                           World.Are_Friends (Missile.Team, Boid.Team)
-                           and then Missile.Target = Target.Id)
            and then not Is_Hidden (World, Boid, Target.Position)
            and then not Is_In_Way
-                          (World, Boid, Normalise (Offset), Norm (Offset))
+                          (World, Boid, Boid.Position,
+                           Normalise (Offset), Norm (Offset))
            and then not
              (for some Other of World.Boids =>
                 World.Are_Friends (Other.Team, Boid.Team)
-                and then Norm (Other.Position - Target.Position)
-                         - Other.Radius < Room_For_Teammates);
+                and then Norm (Flock.Boids.Offset (Target, Other))
+                         - Flock.Boids.Girth (Other) < Room_For_Teammates);
       end Is_Worth_It;
 
    begin
@@ -344,7 +410,9 @@ package body Flock.Worlds.Missile_Combat is
                   Team      => Boid.Team,
                   Owner     => Boid.Id,
                   Target    => Boid.Target,
-                  Position  => Boid.Position - Boid.Attitude.Up * Boid.Radius,
+                  Position  =>
+                    Boid.Position
+                    - Boid.Attitude.Up * Flock.Boids.Girth (Boid),
                   Direction => Boid.Attitude.Forward,
                   Speed     =>
                     Real'Max (0.0, Dot (Boid.Velocity, Boid.Attitude.Forward))

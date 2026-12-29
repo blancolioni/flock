@@ -255,7 +255,8 @@ left to find out: when no trader is left, or when nobody can fight any more and 
 can still arrive. The driver reports how many have arrived.
 
 Traders keep to their course, and their turrets fire at whoever is in reach. Escorts stay
-near the traders, and attack enemies that come within 150 m of one.
+near the traders, and attack enemies that come within 150 m of one. A
+[capital ship](#capital-ships) leads the way instead.
 
 - `--boids=6,12,4` sets the numbers of traders, raiders and escorts. Leave out the last
   for no escort.
@@ -316,6 +317,30 @@ from which they could brake within 15 m.
 
 For ships that work in another way altogether, implement `Flock.Builds.Build_Interface`.
 
+## Capital ships
+
+`ships/cruiser.ship` is a capital ship: 40 m long, 7,100 t, with twelve turrets and shields. Try
+one against a swarm, against its own kind, or as the escort of a convoy:
+
+    bin/flock-driver --scenario=battle --ships=ships/cruiser.ship,light-fighter --boids=1,25
+    bin/flock-driver --scenario=battle --ships=ships/cruiser.ship --boids=2,2
+    bin/flock-driver --scenario=convoy --ships=trader,light-fighter,ships/cruiser.ship --boids=6,24,1
+
+Any ship that reaches further than 6 m from its centre counts as large, if it is longer than it is
+wide and high. Smaller ships count as spheres. Large ones differ in these ways:
+
+- They have a length and sides. Others can fly close along them, and a shot damages the part of
+  the ship that it hits. Pilots attack the part that is nearest to them.
+- Each turret fires at the nearest enemy that it can hit, whatever the pilot attacks. Its shots
+  start at the turret, and do not go through the ship.
+- They do not dodge shots or missiles. Small ships have to keep out of their way.
+- They stop 60 m from their target, and start to brake early, because they turn slowly.
+- As an escort, they fly 60 m in front of the traders and stay with them. Raiders attack what they
+  meet first, and the turrets do the rest.
+- Up to six missiles of a team can chase one at the same time, instead of one.
+
+A blast covers only a part of a large ship.
+
 ## Your own designs
 
 A design is a text file whose name ends in `.ship`. Use it wherever `--ships` takes the name
@@ -325,8 +350,8 @@ of a ship:
     bin/flock-driver --scenario=battle --ships=ships/gunboat.ship,scout --boids=10,10
 
 `--describe` says what each ship can do, and does not run anything. The folder `ships` has
-our three designs, to copy and change, and a gunboat with thick front armour, two turrets and
-shields.
+our three designs, to copy and change, a gunboat with thick front armour, two turrets and
+shields, and a [cruiser](#capital-ships).
 
 A file starts with the name of the ship, followed by its parts. Each property of a part has
 a line of its own, and `#` starts a comment. Order and indentation do not matter within a
@@ -353,7 +378,8 @@ part. This is how a design might start, but it still needs a drive, thrusters an
 
 The name can have letters, digits, spaces and hyphens. Different ships in one run need
 different names, and those of the ships from Elite are taken. `flown-like` is `light-fighter`,
-`scout` or `trader`, and says how its pilots fly. Without it they fly like those of a scout.
+`scout`, `trader` or `capital-ship`, and says how its pilots fly. Without it they fly like those of
+a scout.
 
 All parts have these properties:
 
@@ -381,7 +407,7 @@ Some have more, which cannot be left out unless the table says so:
 | `sensors` | `sight` | How far the pilot sees, in metres |
 | `shield-generator` | `shield`, `recharge` | Damage that the shield at each end can take, and what it gains per second |
 
-A ship can have any number of most parts, but at most four weapons and one shield generator.
+A ship can have any number of most parts, but at most 16 weapons and one shield generator.
 A ship with a generator always has shields, also with `--shields=off`. `--shields=on` does not
 add a generator to a design from a file, but reports that it is missing.
 
@@ -491,7 +517,7 @@ one. Ships are drawn
 at their real size, except that distant ones are enlarged so that you can see
 them. Each ship's edges are lit in its team's colour, which
 turns to red when it is alarmed. In a battle, lasers fire bolts in the colour of the
-team. A shield that stops one lights up as a blue bubble, and a hit on the ship itself is an
+team. A shield that stops one lights up as a blue bubble, or around the hit on a large ship, and a hit on the ship itself is an
 orange spark. A recording has at most one shot of each weapon per
 frame; record with `--frame-every=1` to see them all. The panel shows the energy of each ship, or
 the hull of those made from parts. Energy comes back, and a hull does not. Thargons go dark

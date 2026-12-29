@@ -1,3 +1,5 @@
+with Flock.Ships;
+
 package body Flock.Behaviours.Escorting is
 
    -----------
@@ -18,7 +20,10 @@ package body Flock.Behaviours.Escorting is
       Centre   : Vector_3 := Zero;
       Velocity : Vector_3 := Zero;
    begin
-      if Boid.Retreating or else World.Find (Boid.Target) > 0 then
+      if Boid.Retreating
+        or else (World.Find (Boid.Target) > 0
+                 and then not Stays_With (Boid, Behaviour.Team, World))
+      then
          return Zero;
       end if;
 
@@ -34,9 +39,16 @@ package body Flock.Behaviours.Escorting is
       end if;
 
       declare
-         Offset : constant Vector_3 := Centre / Real (Count) - Boid.Position;
+         Leads  : constant Boolean := Flock.Ships.Is_Large (Boid.Ship);
+         Offset : constant Vector_3 :=
+                    Centre / Real (Count)
+                    + (if Leads then Normalise (Velocity) * Behaviour.Lead
+                       else Zero)
+                    - Boid.Position;
          Far    : constant Real :=
-                    Real'Max (0.0, Norm (Offset) / Behaviour.Distance - 1.0);
+                    (if Leads then Norm (Offset) / Behaviour.Distance
+                     else Real'Max
+                       (0.0, Norm (Offset) / Behaviour.Distance - 1.0));
          Wanted : constant Vector_3 :=
                     Velocity / Real (Count)
                     + Normalise (Offset)

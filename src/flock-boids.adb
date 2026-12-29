@@ -69,6 +69,50 @@ package body Flock.Boids is
                 >= View_Cosine (Boid.Senses) * Norm (Offset) * Norm (Facing);
    end Can_See;
 
+   --------------------
+   -- Closest_Offset --
+   --------------------
+
+   function Closest_Offset
+     (From, To   : Boid_Type;
+      Look_Ahead : Non_Negative_Real)
+      return Flock.Vectors.Vector_3
+   is
+      use Flock.Vectors;
+
+      Moments : constant := 8;
+      Best    : Vector_3 := Offset (From, To);
+   begin
+      if Flock.Ships.Is_Large (From.Ship)
+        or else Flock.Ships.Is_Large (To.Ship)
+      then
+         declare
+            Closing : constant Vector_3 := To.Velocity - From.Velocity;
+            Least   : Real := Norm (Best);
+         begin
+            for I in 1 .. Moments loop
+               declare
+                  Moved : constant Vector_3 :=
+                            Closing
+                            * (Look_Ahead * Real (I) / Real (Moments));
+                  Other : constant Segment_Type := Keel (To);
+                  Line  : constant Segment_Type :=
+                            Shortest_Between
+                              (Keel (From),
+                               (Other.Start + Moved, Other.Finish + Moved));
+                  Way   : constant Vector_3 := Line.Finish - Line.Start;
+               begin
+                  if Norm (Way) < Least then
+                     Least := Norm (Way);
+                     Best := Way - Moved;
+                  end if;
+               end;
+            end loop;
+         end;
+      end if;
+      return Best;
+   end Closest_Offset;
+
    ---------
    -- Fly --
    ---------
@@ -132,6 +176,56 @@ package body Flock.Boids is
          Gravity   => Gravity,
          Time_Step => Time_Step);
    end Fly_Newtonian;
+
+   ----------
+   -- Keel --
+   ----------
+
+   function Keel (Boid : Boid_Type) return Flock.Vectors.Segment_Type is
+      use Flock.Vectors;
+      Half : constant Vector_3 := Boid.Attitude.Forward * Boid.Ship.Keel;
+   begin
+      return
+        (if Flock.Ships.Is_Large (Boid.Ship)
+         then (Boid.Position - Half, Boid.Position + Half)
+         else (Boid.Position, Boid.Position));
+   end Keel;
+
+   -------------------
+   -- Nearest_Point --
+   -------------------
+
+   function Nearest_Point
+     (Boid : Boid_Type;
+      To   : Flock.Vectors.Vector_3)
+      return Flock.Vectors.Vector_3
+   is (if Flock.Ships.Is_Large (Boid.Ship)
+       then Flock.Vectors.Shortest_Between (Keel (Boid), (To, To)).Start
+       else Boid.Position);
+
+   ------------
+   -- Offset --
+   ------------
+
+   function Offset
+     (From, To : Boid_Type)
+      return Flock.Vectors.Vector_3
+   is
+      use Flock.Vectors;
+   begin
+      if Flock.Ships.Is_Large (From.Ship)
+        or else Flock.Ships.Is_Large (To.Ship)
+      then
+         declare
+            Line : constant Segment_Type :=
+                     Shortest_Between (Keel (From), Keel (To));
+         begin
+            return Line.Finish - Line.Start;
+         end;
+      else
+         return To.Position - From.Position;
+      end if;
+   end Offset;
 
    -------------------
    -- Reaction_Time --

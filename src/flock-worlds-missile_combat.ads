@@ -24,10 +24,11 @@ private package Flock.Worlds.Missile_Combat is
    function Is_In_Way
      (World     : World_Type'Class;
       Boid      : Flock.Boids.Boid_Type;
+      From      : Flock.Vectors.Vector_3;
       Direction : Flock.Vectors.Vector_3;
       Reach     : Non_Negative_Real)
       return Boolean;
-   --  Whether a teammate is near the line from Boid in Direction
+   --  Whether a teammate of Boid is near the line From there in Direction
 
    procedure Fly
      (World     : in out World_Type'Class;

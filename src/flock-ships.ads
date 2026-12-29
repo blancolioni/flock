@@ -20,7 +20,8 @@ package Flock.Ships is
    type Ship_Kind is
      (Kind_Cobra, Kind_Fer_De_Lance, Kind_Viper, Kind_Thargoid,
       Kind_Thargon,
-      Kind_Light_Fighter, Kind_Scout, Kind_Trader);
+      Kind_Light_Fighter, Kind_Scout, Kind_Trader,
+      Kind_Capital_Ship);
 
    type Laser_Type is
       record
@@ -35,13 +36,17 @@ package Flock.Ships is
          --  Which way a turret sticks out of the ship, as a unit vector with
          --  forward as X, up as Y and right as Z. The ship is in the way of
          --  shots to the other side. If this is Zero, it never is.
+         Overlap  : Real              := 0.17;
+         --  The sine of how far such a turret can point past the middle of
+         --  the ship. This is about 10 degrees.
          Position : Flock.Vectors.Vector_3;
          --  Where it is, in the same directions, from the centre of the
-         --  ship. This is only for show: ships are so small compared with
-         --  the reach of a laser that aim is taken from the centre.
+         --  ship. On small ships this is only for show: they are so small
+         --  compared with the reach of a laser that aim is taken from the
+         --  centre.
       end record;
 
-   Max_Weapons : constant := 4;
+   Max_Weapons : constant := 16;
 
    type Weapon_Index is range 1 .. Max_Weapons;
 
@@ -52,6 +57,11 @@ package Flock.Ships is
          Kind               : Ship_Kind := Kind_Cobra;
          Radius             : Positive_Real := 1.0;
          --  Of the sphere that just holds the whole ship
+         Keel               : Non_Negative_Real := 0.0;
+         Girth              : Non_Negative_Real := 0.0;
+         --  Only for large ships, which are too long to count as a sphere.
+         --  Such a ship is all that is within Girth of a line that goes
+         --  from its centre as far as Keel forwards and backwards.
          Min_Speed          : Non_Negative_Real := 0.0;
          Max_Speed          : Non_Negative_Real := 0.0;
          Acceleration       : Non_Negative_Real := 0.0;
@@ -104,6 +114,14 @@ package Flock.Ships is
       end record;
    --  What the pilot aims for in the next time step
 
+   function Is_Large (Ship : Performance_Type) return Boolean
+   is (Ship.Keel > 0.0);
+   --  Large ships have a shape, and gunners that each choose a target. They
+   --  do not dodge, and leave it to small ships to keep out of their way.
+
+   function Gives_Way (Ship, To : Performance_Type) return Boolean
+   is (not Is_Large (Ship) or else Is_Large (To));
+
    Launch_Interval : constant := 1.5;
    --  Seconds between launches from one ship
 
@@ -142,6 +160,17 @@ package Flock.Ships is
        Flock.Vectors.Dot (V, Right (Attitude)));
    --  V in the directions of the ship, with forward as X, up as Y and right
    --  as Z
+
+   function From_Ship
+     (Attitude : Attitude_Type;
+      V        : Flock.Vectors.Vector_3)
+      return Flock.Vectors.Vector_3
+   is (Flock.Vectors."+"
+         (Flock.Vectors."+"
+            (Flock.Vectors."*" (Attitude.Forward, V.X),
+             Flock.Vectors."*" (Attitude.Up, V.Y)),
+          Flock.Vectors."*" (Right (Attitude), V.Z)));
+   --  The other way round
 
    function Turret_Covers
      (Laser     : Laser_Type;

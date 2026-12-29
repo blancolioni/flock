@@ -94,7 +94,9 @@ package Flock.Builds.Modular is
    with Pre => (for some Part of Parts => Part.Kind = Hull)
      and then (for all Part of Parts => Part.Mass > 0.0)
      and then Count (Parts, Weapon) <= Flock.Ships.Max_Weapons;
-   --  A ship as good as new. Kind only says which ship pilots fly it like.
+   --  A ship as good as new. One that is longer than about 12 metres is a
+   --  large ship, built around a keel. Kind only says which ship pilots fly
+   --  it like.
 
    subtype Modular_Kind is Flock.Ships.Ship_Kind
      range Flock.Ships.Kind_Light_Fighter .. Flock.Ships.Kind_Trader;

@@ -589,6 +589,9 @@ procedure Flock.Driver is
                Put_Build (Flock.Builds.Modular.Modular_Build (Build));
             end if;
             Put ("Radius", Image (Ship.Radius) & " m");
+            if Flock.Ships.Is_Large (Ship) then
+               Put ("Large ship", "each gunner chooses a target");
+            end if;
             Put ("Acceleration", Image (Ship.Acceleration) & " m/s^2");
             Put ("Turn rates",
                  "pitch " & Image (Ship.Max_Pitch_Rate)

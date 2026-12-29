@@ -332,15 +332,9 @@ package body Flock.Ships is
       Attitude  : Attitude_Type;
       Direction : Flock.Vectors.Vector_3)
       return Boolean
-   is
-      Overlap : constant := 0.17;
-      --  The sine of how far a turret can point past the middle of the
-      --  ship. That is about 10 degrees.
-   begin
-      return Laser.Turret
-        and then (Laser.Mount = Zero
-                  or else Dot (To_Ship (Attitude, Direction), Laser.Mount)
-                          >= -Overlap);
-   end Turret_Covers;
+   is (Laser.Turret
+       and then (Laser.Mount = Zero
+                 or else Dot (To_Ship (Attitude, Direction), Laser.Mount)
+                         >= -Laser.Overlap));
 
 end Flock.Ships;

@@ -1,3 +1,5 @@
+with Flock.Ships;
+
 package body Flock.Behaviours.Separation is
 
    -----------
@@ -32,17 +34,28 @@ package body Flock.Behaviours.Separation is
       is
          --  Boids in exactly the same place have no direction between them,
          --  so choose opposite directions for the two using their ids.
+         Between : constant Vector_3 := Flock.Boids.Offset (Boid, Neighbour);
+         Large   : constant Boolean :=
+                     Behaviour.Between_Hulls
+                     and then (Flock.Ships.Is_Large (Boid.Ship)
+                               or else Flock.Ships.Is_Large (Neighbour.Ship));
          Away : constant Vector_3 :=
-                  (if Distance > 0.0 then -Normalise (Offset)
+                  (if Large and then Norm (Between) > 0.0
+                   then -Normalise (Between)
+                   elsif Distance > 0.0 then -Normalise (Offset)
                    elsif Boid.Id < Neighbour.Id then (1.0, 0.0, 0.0)
                    else (-1.0, 0.0, 0.0));
          Gap  : constant Non_Negative_Real :=
                   (if Behaviour.Between_Hulls
                    then Real'Max
-                          (0.0, Distance - Boid.Radius - Neighbour.Radius)
+                          (0.0,
+                           (if Large then Norm (Between) else Distance)
+                           - Flock.Boids.Girth (Boid)
+                           - Flock.Boids.Girth (Neighbour))
                    else Distance);
       begin
-         if Gap <= Behaviour.Radius
+         if Flock.Ships.Gives_Way (Boid.Ship, Neighbour.Ship)
+           and then Gap <= Behaviour.Radius
            and then (not Behaviour.Teammates_Only
                      or else Neighbour.Team = Boid.Team)
          then

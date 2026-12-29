@@ -112,6 +112,36 @@ package Flock.Boids is
    --  The direction that Boid faces, of any length. Zero for a free boid
    --  that is not moving.
 
+   function Girth (Boid : Boid_Type) return Non_Negative_Real
+   is (if Flock.Ships.Is_Large (Boid.Ship) then Boid.Ship.Girth
+       else Boid.Radius);
+   --  How far its hull is from its keel
+
+   function Keel (Boid : Boid_Type) return Flock.Vectors.Segment_Type;
+   --  The line that a large ship is built around. For all other boids this
+   --  is only their position.
+
+   function Nearest_Point
+     (Boid : Boid_Type;
+      To   : Flock.Vectors.Vector_3)
+      return Flock.Vectors.Vector_3;
+   --  The point on the keel of Boid that is nearest To this position. This is
+   --  where to aim.
+
+   function Offset
+     (From, To : Boid_Type)
+      return Flock.Vectors.Vector_3;
+   --  The shortest way from one keel to the other. The gap between the hulls
+   --  is this long, less the Girth of both.
+
+   function Closest_Offset
+     (From, To   : Boid_Type;
+      Look_Ahead : Non_Negative_Real)
+      return Flock.Vectors.Vector_3;
+   --  The way, now, between the points of both keels that will come closest
+   --  to each other within Look_Ahead seconds, if neither boid turns or
+   --  changes its velocity
+
    function Top_Speed (Boid : Boid_Type) return Non_Negative_Real
    with Pre => Boid.Flight in Ship_Flight;
    --  How fast a pilot would take its ship. For Classic flight that is the

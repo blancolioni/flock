@@ -1,3 +1,5 @@
+with Flock.Ships;
+
 package body Flock.Behaviours.Dodging is
 
    -----------
@@ -17,7 +19,9 @@ package body Flock.Behaviours.Dodging is
       Index : constant Natural := World.Incoming_Missile (Boid);
    begin
       return
-        (if Index = 0 or else World.Can_Shoot_Down (Boid, Index) then Zero
+        (if Index = 0
+           or else Flock.Ships.Is_Large (Boid.Ship)
+           or else World.Can_Shoot_Down (Boid, Index) then Zero
          else Normalise (Boid.Position - World.Missile (Index).Position)
               * (Acceleration (Boid, Behaviour.Share) * Boid.Mass));
    end Force;

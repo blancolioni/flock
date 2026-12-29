@@ -401,9 +401,11 @@ package body Flock.Builds.Modular.Files is
                end if;
                Name := To_Unbounded_String (Value);
             else
-               if Value not in "light-fighter" | "scout" | "trader" then
-                  Fail ("flown-like must be light-fighter, scout or trader",
-                        Line);
+               if Value not in "light-fighter" | "scout" | "trader"
+                 | "capital-ship"
+               then
+                  Fail ("flown-like must be light-fighter, scout, trader or"
+                        & " capital-ship", Line);
                end if;
                Flown_Like := To_Unbounded_String (Value);
             end if;
@@ -487,6 +489,8 @@ package body Flock.Builds.Modular.Files is
            (if Flown_Like = "light-fighter"
             then Flock.Ships.Kind_Light_Fighter
             elsif Flown_Like = "trader" then Flock.Ships.Kind_Trader
+            elsif Flown_Like = "capital-ship"
+            then Flock.Ships.Kind_Capital_Ship
             else Flock.Ships.Kind_Scout);
          Build.Name := Name;
          Build.Parts := Parts;
@@ -503,7 +507,7 @@ package body Flock.Builds.Modular.Files is
             Fail ("there already is a " & To_String (Name)
                   & ", so choose another name", 0);
          elsif Fitted (Weapon) > Flock.Ships.Max_Weapons then
-            Fail ("a ship can have at most four weapons", 0);
+            Fail ("a ship can have at most 16 weapons", 0);
          elsif Fitted (Shield_Generator) > 1 then
             Fail ("a ship can have only one shield generator", 0);
          end if;

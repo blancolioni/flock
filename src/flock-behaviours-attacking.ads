@@ -15,6 +15,9 @@ package Flock.Behaviours.Attacking is
          --  The response time of a ship with Newtonian flight in reach of
          --  its target. This is longer, because it cannot aim while it turns
          --  to use its engine.
+         Escorts       : Team_Id'Base := 0;
+         --  A large ship does not leave this team, if there is one, to fly to
+         --  a target. Its turrets can fire at what comes near.
       end record;
    --  Fly to where the boid's laser can hit its target. A ship with classic
    --  flight has to fly straight at the target to aim, and slows down to do

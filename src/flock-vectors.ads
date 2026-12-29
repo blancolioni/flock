@@ -52,6 +52,15 @@ package Flock.Vectors is
       return Non_Negative_Real;
    --  Shortest distance from the origin to the line from Start to Finish
 
+   type Segment_Type is
+      record
+         Start, Finish : Vector_3;
+      end record;
+
+   function Shortest_Between (Left, Right : Segment_Type) return Segment_Type;
+   --  The shortest line from Left to Right. It starts on Left and finishes
+   --  on Right. Either can be a single point.
+
    function Clamp
      (V       : Vector_3;
       Maximum : Non_Negative_Real)

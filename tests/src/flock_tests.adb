@@ -26,6 +26,7 @@ with Flock.Gravity;
 with Flock.Metrics;
 with Flock.Missiles;
 with Flock.Output;
+with Flock.Output.Json;
 with Flock.Obstacles;
 with Flock.Routes;
 with Flock.Scenarios;
@@ -75,6 +76,8 @@ procedure Flock_Tests is
 
    procedure Test_Vectors;
    procedure Test_Designs;
+   procedure Test_Large_Ships;
+   procedure Test_Large_Battle;
    procedure Test_Gravity;
    procedure Test_Update;
    procedure Test_Circular_Orbit;
@@ -1457,7 +1460,8 @@ procedure Flock_Tests is
                      Stand_Off     => 50.0,
                      Break_Off     => 40.0,
                      Response_Time => 1.0,
-                     Steady_Time   => 2.0);
+                     Steady_Time   => 2.0,
+                     others        => <>);
       Evading   : constant Flock.Behaviours.Evading.Evading_Behaviour :=
                     (Share => 0.75, Duration => 1.0, Change_Time => 2.0);
 
@@ -1709,7 +1713,8 @@ procedure Flock_Tests is
       declare
          Follow : constant Flock.Behaviours.Escorting.Escorting_Behaviour :=
                     (Team => 2, Distance => 30.0,
-                     Pace => (0.5, 6.0), Response_Time => 1.0);
+                     Pace => (0.5, 6.0), Response_Time => 1.0,
+                     others        => <>);
          Force  : constant Vector_3 :=
                     Follow.Force (World.Boid (1), Zero, World);
       begin
@@ -1911,7 +1916,8 @@ procedure Flock_Tests is
         ("two names", Start & Start & Hull, "boat:2: ship is given twice");
       Check_Message
         ("an unknown ship to fly like", Start & "flown-like brick" & LF & Hull,
-         "boat:2: flown-like must be light-fighter, scout or trader");
+         "boat:2: flown-like must be light-fighter, scout, trader or"
+         & " capital-ship");
       Check_Message
         ("an unknown part", Start & "hulk" & LF,
          "boat:2: ""hulk"" is not a kind of part");
@@ -1970,8 +1976,10 @@ procedure Flock_Tests is
          Check ("a design can have four weapons",
                 Message (Start & Hull & Gun & Gun & Gun & Gun) = "");
          Check_Message
-           ("five weapons", Start & Hull & Gun & Gun & Gun & Gun & Gun,
-            "boat: a ship can have at most four weapons");
+           ("17 weapons",
+            Start & Hull & Gun & Gun & Gun & Gun & Gun & Gun & Gun & Gun & Gun
+            & Gun & Gun & Gun & Gun & Gun & Gun & Gun & Gun,
+            "boat: a ship can have at most 16 weapons");
       end;
 
       begin
@@ -2437,6 +2445,307 @@ procedure Flock_Tests is
                            World.Part_Conditions (Boid.Id) =>
                              Condition < 1.0)));
    end Test_Modular_Battle;
+
+   -----------------------
+   -- Test_Large_Battle --
+   -----------------------
+
+   procedure Test_Large_Battle is
+      use Flock.Builds.Modular;
+
+      Folder : constant String :=
+                 (if Ada.Directories.Exists ("ships") then "ships/"
+                  else "../ships/");
+
+      function Flight
+        (Unused_Team : Team_Id)
+         return Flock.Boids.Flight_Model
+      is (Flock.Boids.Newtonian);
+
+      function Ship
+        (Team : Team_Id)
+         return Flock.Builds.Build_Interface'Class
+      is (if Team = 1
+          then Flock.Builds.Modular.Files.Read (Folder & "cruiser.ship")
+          else Design (Flock.Ships.Kind_Light_Fighter));
+
+      Wins, Contacts, Most : Natural := 0;
+   begin
+      for Seed in 1 .. 3 loop
+         declare
+            Teams : Flock.Behaviours.Team_Behaviours;
+            World : Flock.Worlds.World_Type :=
+                      Flock.Scenarios.Battle ([1, 12], Seed);
+         begin
+            for Team in Team_Id range 1 .. 2 loop
+               Teams.Set_Team
+                 (Team,
+                  Flock.Scenarios.Fighter_Behaviours
+                    (Flock.Scenarios.Ship_Character
+                         (Ship (Team).Performance.Kind)));
+               World.Set_Fighters (Team, (Shows_Best_Side => True,
+                                          others          => <>));
+            end loop;
+            Flock.Scenarios.Set_All_Ships (World, Flight'Access, Ship'Access);
+            for Step in 1 .. 900 loop
+               Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+               exit when not World.Has_Enemies;
+               declare
+                  Cruiser : constant Natural := World.Find (1);
+                  Hits    : Flock.Worlds.Boid_Id_Vectors.Vector;
+               begin
+                  if Cruiser > 0 then
+                     for Shot of World.Boid (Cruiser).Shots loop
+                        if Shot.Hit > 0
+                          and then Shot.Time > World.Time - 0.15
+                          and then not Hits.Contains (Shot.Hit)
+                        then
+                           Hits.Append (Shot.Hit);
+                        end if;
+                     end loop;
+                     Most := Natural'Max (@, Hits.Last_Index);
+                  end if;
+               end;
+            end loop;
+            if World.Contains (1) and then not World.Has_Enemies then
+               Wins := @ + 1;
+            end if;
+            Contacts := @ + World.Contact_Count;
+         end;
+      end loop;
+      Check ("large battle: a cruiser beats a dozen light fighters", Wins = 3);
+      Check ("large battle: it fires at several of them at once", Most >= 3);
+      Check ("large battle: they hardly touch it", Contacts <= 3);
+   end Test_Large_Battle;
+
+   ----------------------
+   -- Test_Large_Ships --
+   ----------------------
+
+   procedure Test_Large_Ships is
+      use Flock.Boids;
+      use Flock.Builds.Modular;
+      use Flock.Ships;
+
+      Ahead : constant Vector_3 := (1.0, 0.0, 0.0);
+      Up    : constant Vector_3 := (0.0, 1.0, 0.0);
+      Side  : constant Vector_3 := (0.0, 0.0, 1.0);
+
+      function Turret (X : Real) return Part_Type
+      is (Kind => Weapon, Mass => 1.0, Position => (X, 2.2, 0.0),
+          Extent => (0.2, 0.2, 0.2), Strength => 1.0,
+          Laser => (Reach => 60.0, Damage => 1.0, Interval => 0.1,
+                    Turret => True, Mount => Up, others => <>),
+          others => <>);
+
+      Hulls : constant Part_Array :=
+                [(Kind => Hull, Mass => 1_000.0, Extent => (20.0, 2.0, 2.0),
+                  Strength => 1.0E6, others => <>),
+                 (Kind => Power_Plant, Mass => 1.0, Output => 1.0,
+                  Extent => (0.1, 0.1, 0.1), Strength => 1.0E6,
+                  others => <>),
+                 (Kind => Sensors, Mass => 1.0, Sight => 200.0,
+                  Extent => (0.1, 0.1, 0.1), Strength => 1.0E6,
+                  others => <>),
+                 (Kind => Cargo, Mass => 1.0, Position => (15.0, 0.0, 0.0),
+                  Extent => (1.0, 1.0, 1.0), Strength => 1.0E6,
+                  others => <>)];
+      Bow   : constant := 4;
+      --  The cargo
+
+      Fighter : constant Modular_Build := Design (Kind_Light_Fighter);
+
+      function New_World
+        (Guns : Part_Array)
+         return Flock.Worlds.World_Type;
+      --  A ship 40 m long at the origin, pointing along +X
+
+      function After_One_Step
+        (World : Flock.Worlds.World_Type)
+         return Flock.Worlds.World_Type;
+
+      --------------------
+      -- After_One_Step --
+      --------------------
+
+      function After_One_Step
+        (World : Flock.Worlds.World_Type)
+         return Flock.Worlds.World_Type is
+      begin
+         return Result : Flock.Worlds.World_Type := World do
+            Result.Step ([1 .. World.Boid_Count => Zero], 0.1);
+         end return;
+      end After_One_Step;
+
+      ---------------
+      -- New_World --
+      ---------------
+
+      function New_World
+        (Guns : Part_Array)
+         return Flock.Worlds.World_Type is
+      begin
+         return World : Flock.Worlds.World_Type := Empty_World do
+            World.Add_Boid (New_Boid (1, Zero));
+            World.Set_Ship
+              (1, Create (Kind_Capital_Ship, Hulls & Guns),
+               Flock.Boids.Newtonian);
+         end return;
+      end New_World;
+
+      World : Flock.Worlds.World_Type := New_World ([]);
+      Ship  : constant Boid_Type := World.Boid (1);
+      Line  : Segment_Type;
+   begin
+      Line := Shortest_Between ((-Ahead, Ahead), (Up - Side, Up + Side));
+      Check ("segments: two that cross are nearest where they do",
+             Close (Line.Start, Zero) and then Close (Line.Finish, Up));
+      Line := Shortest_Between ((-Ahead, Ahead), (Ahead * 3.0, Ahead * 9.0));
+      Check ("segments: two in line are nearest at their ends",
+             Close (Line.Start, Ahead)
+             and then Close (Line.Finish, Ahead * 3.0));
+      Line := Shortest_Between ((-Ahead, Ahead), (Up - Ahead, Up + Ahead));
+      Check ("segments: parallel ones are the same distance everywhere",
+             Close (Norm (Line.Finish - Line.Start), 1.0));
+      Line := Shortest_Between ((Up, Up), (-Ahead, Ahead));
+      Check ("segments: one can be a point",
+             Close (Line.Start, Up) and then Close (Line.Finish, Zero));
+
+      Check ("large ships: a long ship has a keel and sides",
+             Is_Large (Ship.Ship)
+             and then Close (Ship.Ship.Keel, 18.0)
+             and then Close (Girth (Ship), 2.0));
+      Check ("large ships: a trader is not one",
+             not Is_Large (Design (Kind_Trader).Performance));
+      Check ("large ships: pilots aim at the nearest part of the keel",
+             Close (Nearest_Point (Ship, (10.0, 50.0, 0.0)), Ahead * 10.0)
+             and then Close (Nearest_Point (Ship, (30.0, 50.0, 0.0)),
+                             Ahead * 18.0));
+      declare
+         Other : Boid_Type := New_Boid (2, (-10.0, 5.0, 30.0));
+      begin
+         Check ("large ships: distance is from the nearest part",
+                Close (Offset (Ship, Other), (0.0, 5.0, 30.0)));
+         Other.Velocity := (5.0, 0.0, -10.0);
+         Check ("large ships: pilots look at where they will be closest",
+                Close (Closest_Offset (Ship, Other, 4.0).X, -15.0,
+                       Tolerance => 3.0));
+      end;
+
+      World.Add_Boid (New_Boid (2, (0.0, 0.0, 6.0), Team => 2));
+      World.Set_Ship (2, Fighter, Flock.Boids.Newtonian);
+      Check ("large ships: there is room beside one",
+             After_One_Step (World).Contact_Count = 0);
+      World := New_World ([]);
+      World.Add_Boid (New_Boid (2, (17.0, 0.0, 2.5), Team => 2));
+      World.Set_Ship (2, Fighter, Flock.Boids.Newtonian);
+      Check ("large ships: but not at its bow",
+             After_One_Step (World).Contact_Count = 1);
+
+      World := New_World ([]);
+      World.Add_Obstacle
+        ((Id => 1, Position => (0.0, 0.0, 9.0), Radius => 5.0, others => <>));
+      Check ("large ships: a rock beside one does no harm",
+             After_One_Step (World).Lost_Count = 0);
+      World.Add_Obstacle
+        ((Id => 2, Position => (24.0, 0.0, 0.0), Radius => 5.0,
+          others => <>));
+      Check ("large ships: one can hit a rock with its bow",
+             After_One_Step (World).Lost_Count = 1);
+
+      declare
+         Escort : constant Flock.Behaviours.Escorting.Escorting_Behaviour :=
+                    (Team => 3, Distance => 30.0,
+                     Pace => (Share => 0.5, Free => 6.0),
+                     Response_Time => 1.0, Lead => 60.0);
+      begin
+         World := New_World
+           ([Turret (0.0),
+             (Kind => Drive, Mass => 1.0, Thrust => 1_000.0,
+              Extent => (0.1, 0.1, 0.1), Strength => 1.0E6,
+              others => <>),
+             (Kind => Fuel_Tank, Mass => 1.0, Capacity => 100.0,
+              Fuel => 100.0, Extent => (0.1, 0.1, 0.1),
+              Strength => 1.0E6, others => <>)]);
+         --  Without a gun it would flee, and without fuel it cannot lead
+         World.Add_Boid (New_Boid (2, (0.0, 90.0, 0.0), Team => 2));
+         World.Set_Ship (2, Fighter, Flock.Boids.Newtonian);
+         World.Add_Boid
+           ((New_Boid (3, Side * 50.0, Team => 3)
+             with delta Velocity => Up));
+         World.Set_Fighters (1);
+         World.Set_Fighters (2);
+         World := After_One_Step (World);
+         Check ("large ships: it has a target",
+                World.Boid (1).Target = 2);
+         Check ("large ships: as an escort it flies ahead of the others",
+                Escort.Force (World.Boid (1), Zero, World).Y > 0.0
+                and then Escort.Force (World.Boid (1), Zero, World).Z > 0.0);
+         Check ("large ships: and does not leave them to attack",
+                Flock.Behaviours.Stays_With (World.Boid (1), 3, World)
+                and then not Flock.Behaviours.Stays_With
+                               (World.Boid (2), 3, World)
+                and then not Flock.Behaviours.Stays_With
+                               (World.Boid (1), 4, World));
+      end;
+
+      --  Two enemies above the ship, each near one end
+      World := New_World ([Turret (-15.0), Turret (15.0)]);
+      World.Add_Boid (New_Boid (2, (-15.0, 30.0, 0.0), Team => 2));
+      World.Add_Boid (New_Boid (3, (15.0, 31.0, 0.0), Team => 2));
+      World.Set_Ship (2, Fighter, Flock.Boids.Newtonian);
+      World.Set_Fighters (1);
+      World.Set_Fighters (2);
+      World := After_One_Step (After_One_Step (World));
+      Check ("large ships: each turret chooses its own target",
+             World.Boid (1).Shots (1).Hit = 2
+             and then World.Boid (1).Shots (2).Hit = 3);
+
+      --  An enemy above the bow that can only fire down
+      World := New_World ([]);
+      World.Add_Boid (New_Boid (2, (15.0, 40.0, 0.0), Team => 2));
+      World.Set_Ship
+        (2,
+         Create
+           (Kind_Scout,
+            [(Kind => Hull, Mass => 1.0, Extent => (1.0, 1.0, 1.0),
+              Strength => 100.0, others => <>),
+             (Kind => Power_Plant, Mass => 1.0, Output => 1.0,
+              Strength => 100.0, others => <>),
+             (Kind => Sensors, Mass => 1.0, Sight => 200.0,
+              Strength => 100.0, others => <>),
+             (Kind => Weapon, Mass => 1.0, Strength => 100.0,
+              Laser  => (Reach => 60.0, Damage => 10.0, Interval => 0.1,
+                         Turret => True, others => <>),
+              others => <>)]),
+         Flock.Boids.Newtonian);
+      World.Set_Fighters (1);
+      World.Set_Fighters (2);
+      for Step in 1 .. 10 loop
+         World := After_One_Step (World);
+      end loop;
+      declare
+         Shot : constant Shot_Type := World.Boid (2).Shots (1);
+      begin
+         Check ("large ships: shots stop at the hull",
+                Shot.Hit = 1 and then Close (Shot.Stop.Y, 2.0, 1.0E-6));
+         Check ("large ships: a shot at the bow damages what is there",
+                World.Part_Conditions (1) (Bow) < 1.0);
+      end;
+
+      declare
+         Writer : Flock.Output.Json.Json_Writer;
+         Path   : constant String := "large_ship_test.json";
+      begin
+         Writer.Create (Path);
+         Writer.Start_Run (World, 0.1);
+         Writer.Write_Frame (World);
+         Writer.Finish_Run;
+         Check ("large ships: parts can be far from the centre in a file",
+                Natural (Ada.Directories.Size (Path)) > 0);
+         Ada.Directories.Delete_File (Path);
+      end;
+   end Test_Large_Ships;
 
    ------------------------
    -- Test_Modular_Ships --
@@ -3157,7 +3466,7 @@ procedure Flock_Tests is
       is
          Build : Modular_Build := Design (Kind);
       begin
-         Build.Take_Damage ([(Beam, 10.0, Direction, (0.5, 0.5, 0.4))]);
+         Build.Take_Damage ([(Beam, 10.0, Direction, (0.5, 0.5, 0.4), 1.0)]);
          for Part of Build.Parts loop
             if Part.Kind = Armour then
                return Part.Worn;
@@ -3244,7 +3553,7 @@ procedure Flock_Tests is
           and then Close (Build.Shield_Conditions (2), Aft));
 
       function Hit (Damage : Real; Direction : Vector_3) return Hit_Array
-      is ([(Beam, Damage, Direction, (0.5, 0.5, 0.5))]);
+      is ([(Beam, Damage, Direction, (0.5, 0.5, 0.5), 1.0)]);
 
       procedure Break_Generator (Build : in out Modular_Build);
       --  Wear out one part of a ship, as a hit would
@@ -3321,7 +3630,7 @@ procedure Flock_Tests is
       Target.Recover (1_000.0);
       Check ("shields: up to the maximum", Has (Target, 1.0, 1.0));
       Target.Take_Damage
-        ([(Blast, 100.0, Behind, (0.5, 0.5, 0.5))]);
+        ([(Blast, 100.0, Behind, (0.5, 0.5, 0.5), 1.0)]);
       Check ("shields: they take blasts too",
              Has (Target, 1.0, 0.0)
              and then not (for all Part of Target.Part_Conditions =>
@@ -3453,7 +3762,7 @@ procedure Flock_Tests is
       is
       begin
          return Build : Modular_Build := Create (Kind_Scout, Parts) do
-            Build.Take_Damage ([(Kind, Damage, Direction, Place)]);
+            Build.Take_Damage ([(Kind, Damage, Direction, Place, 1.0)]);
          end return;
       end Shot;
 
@@ -4823,6 +5132,12 @@ begin
    end if;
    if Chosen ("designs") then
       Test_Designs;
+   end if;
+   if Chosen ("large_ships") then
+      Test_Large_Ships;
+   end if;
+   if Chosen ("large_battle") then
+      Test_Large_Battle;
    end if;
    if Chosen ("part_damage") then
       Test_Part_Damage;

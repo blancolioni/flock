@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { findBolts, findExplosions, sampleTrack } from './recording.js';
-import { enlargement } from './ships.js';
+import { enlargement, isLarge } from './ships.js';
 
 const BOLT_LENGTH = 9; // metres
 const BOLT_RADIUS = 0.15;
@@ -11,6 +11,7 @@ const FLASH_COLOUR = new THREE.Color('#ff9a2e');
 const MIN_FLASH_PIXELS = 16;
 const SHIELD_TIME = 0.4; // seconds that a shield lights up after a hit
 const SHIELD_SIZE = 1.15; // compared with the ship
+const LOCAL_SHIELD_SIZE = 5; // metres around a hit on a large ship
 const SHIELD_COLOUR = new THREE.Color('#6fb7ff');
 const WHITE = new THREE.Color('#ffffff');
 const CORE = new THREE.Color(0.25, 0.25, 0.25); // added to the colour of the team
@@ -165,6 +166,15 @@ export class Fight {
       : null;
   }
 
+  // Where a bolt hits a large ship, which moves on while the bolt flies. The end of the
+  // bolt is where that was when it was fired. Null if the ship is gone.
+  hitPoint(bolt, time) {
+    const before = this.locate(bolt.hit, bolt.fired);
+    const now = this.locate(bolt.hit, time);
+    return before && now
+      ? new THREE.Vector3(...bolt.end).add(now).sub(before) : null;
+  }
+
   // Where a weapon is on a ship at `centre`, which locate has just found. `from` is
   // [forward, up, right] from the centre of the ship, as in the file.
   mount(id, centre, [ahead, above, beside], camera, metresPerPixel) {
@@ -213,13 +223,14 @@ export class Fight {
 
       if (landed) {
         // On the side of the hull that the bolt came from, and moving with the ship
-        const target = this.locate(bolt.hit, time);
+        const large = isLarge(this.boids.get(bolt.hit));
+        const target = large ? this.hitPoint(bolt, time) : this.locate(bolt.hit, time);
         if (target && bolt.shielded) {
           const boid = this.boids.get(bolt.hit);
           const left = 1 - (time - bolt.arrives) / SHIELD_TIME;
           object.position.copy(target);
           object.lookAt(start);
-          object.scale.setScalar(SHIELD_SIZE * (boid.radius ?? 1)
+          object.scale.setScalar((large ? LOCAL_SHIELD_SIZE : SHIELD_SIZE * (boid.radius ?? 1))
             * enlargement(boid, target.distanceTo(camera.position), metresPerPixel));
           object.updateMatrix();
           this.shields.setMatrixAt(shields, object.matrix);
@@ -228,7 +239,7 @@ export class Fight {
         }
         const place = target ?? new THREE.Vector3(...bolt.end);
         const distance = place.distanceTo(camera.position);
-        if (target) {
+        if (target && !large) {
           const boid = this.boids.get(bolt.hit);
           place.addScaledVector(
             start.clone().sub(target).normalize(),
@@ -247,7 +258,8 @@ export class Fight {
         continue;
       }
 
-      const end = this.locate(bolt.hit, bolt.arrives) ?? new THREE.Vector3(...bolt.end);
+      const end = (this.boids.has(bolt.hit) && isLarge(this.boids.get(bolt.hit))
+        ? this.hitPoint(bolt, bolt.arrives) : this.locate(bolt.hit, bolt.arrives)) ?? new THREE.Vector3(...bolt.end);
       const length = Math.max(start.distanceTo(end), 1e-3);
       const ahead = length * (time - bolt.fired) / (bolt.arrives - bolt.fired);
       const course = end.clone().sub(start).divideScalar(length);

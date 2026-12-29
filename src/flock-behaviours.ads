@@ -1,4 +1,5 @@
 with Flock.Boids;
+with Flock.Ships;
 with Flock.Vectors;
 with Flock.Worlds;
 
@@ -42,6 +43,19 @@ package Flock.Behaviours is
       return Non_Negative_Real
    is (Share * Boid.Max_Thrust / Boid.Mass);
    --  A share of the most that Boid can do
+
+   function Stays_With
+     (Boid  : Flock.Boids.Boid_Type;
+      Team  : Team_Id'Base;
+      World : Flock.Worlds.World_Type'Class)
+      return Boolean
+   is (Team > 0
+       and then Boid.Flight in Flock.Boids.Ship_Flight
+       and then Flock.Ships.Is_Large (Boid.Ship)
+       and then (for some I in 1 .. World.Boid_Count =>
+                   World.Boid (I).Team = Team));
+   --  Whether Boid is a large ship that escorts Team, and some of that team
+   --  is left. It does not leave them to chase an enemy.
 
    type Behaviour_List is tagged private;
    --  Behaviours and their weights. A default-initialised list is empty.

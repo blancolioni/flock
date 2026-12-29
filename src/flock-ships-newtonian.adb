@@ -17,6 +17,11 @@ package body Flock.Ships.Newtonian is
    --  lower limit it is forever turning away to make small corrections, and
    --  hardly ever fires.
 
+   Off_Aim_Share : constant := 0.4;
+   --  For a large ship, the limit is this share of what its engine can do.
+   --  Few of them can reach Off_Aim_Limit, and then they would never stop
+   --  aiming, not even to avoid a rock.
+
    Firing_Angle : constant := 1.0;
    --  The engine stays off while the ship points further than this from
    --  where it wants to go, in radians. Firing would mostly push it aside.
@@ -59,7 +64,9 @@ package body Flock.Ships.Newtonian is
                    and then Norm (Acceleration
                                   - Aim * Real'Max
                                       (0.0, Dot (Acceleration, Aim)))
-                            < Off_Aim_Limit;
+                            < (if Is_Large (Ship)
+                               then Off_Aim_Share * Ship.Acceleration
+                               else Off_Aim_Limit);
 
       Target : constant Vector_3 := (if Aiming then Aim else Acceleration);
 

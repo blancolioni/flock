@@ -411,14 +411,15 @@ package body Flock.Scenarios is
    is
    begin
       return List : Flock.Behaviours.Behaviour_List :=
-        Fighter_Behaviours (Character, Flocking)
+        Fighter_Behaviours (Character, Flocking, Escorts => Convoy_Team)
       do
          List.Append
            (Flock.Behaviours.Escorting.Escorting_Behaviour'
               (Team          => Convoy_Team,
                Distance      => 30.0,
                Pace          => (Share => 0.5, Free => 6.0),
-               Response_Time => 3.0),
+               Response_Time => 3.0,
+               Lead          => 60.0),
             Weight   => 1.0,
             Priority => 5);
       end return;
@@ -431,7 +432,8 @@ package body Flock.Scenarios is
    function Fighter_Behaviours
      (Character : Character_Type := (Plain with delta Real_Size => True);
       Flocking  : Boolean        := True;
-      Planet    : Boolean        := False)
+      Planet    : Boolean        := False;
+      Escorts   : Team_Id'Base   := 0)
       return Flock.Behaviours.Behaviour_List
    is
    begin
@@ -467,7 +469,8 @@ package body Flock.Scenarios is
                Stand_Off     => 60.0,
                Break_Off     => 40.0,
                Response_Time => 1.0,
-               Steady_Time   => 3.0),
+               Steady_Time   => 3.0,
+               Escorts       => Escorts),
             Weight   => 1.0,
             Priority => 5);
          if Planet then
@@ -509,8 +512,8 @@ package body Flock.Scenarios is
          if Character.Real_Size then
             List.Append
               (Flock.Behaviours.Passing.Passing_Behaviour'
-                 (Look_Ahead => 4.0,
-                  Clearance  => 2.0,
+                 (Look_Ahead => Character.Look_Ahead,
+                  Clearance  => Character.Clearance,
                   Max_Range  => 100.0),
                Weight   => 1.0,
                Priority => 2);
@@ -930,7 +933,10 @@ package body Flock.Scenarios is
           when Flock.Ships.Kind_Scout         =>
             (Real_Size => True, Gap => 12.0, others => <>),
           when Flock.Ships.Kind_Trader        =>
-            (Real_Size => True, Gap => 12.0, Speed => 6.0, others => <>));
+            (Real_Size => True, Gap => 12.0, Speed => 6.0, others => <>),
+          when Flock.Ships.Kind_Capital_Ship  =>
+            (Real_Size => True, Gap => 25.0, Speed => 5.0,
+             Look_Ahead => 15.0, Clearance => 5.0, others => <>));
 
    ---------------------
    -- Tour_Behaviours --

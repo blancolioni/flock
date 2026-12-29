@@ -98,7 +98,7 @@ export class FlockScene {
       alarm.setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('alarm', alarm);
       // The condition of the parts of ships that are made from them
-      const conditions = partCount ? [0, 1, 2, 3].map((i) => {
+      const conditions = partCount ? [0, 1, 2, 3, 4, 5].map((i) => {
         const four = new THREE.InstancedBufferAttribute(
           new Float32Array(4 * boids.length).fill(1), 4,
         );

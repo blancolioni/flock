@@ -20,6 +20,13 @@ private package Flock.Worlds.Combat is
    --  How far Boid should roll to bring more of its turrets to bear on its
    --  target, if it is the pilot's habit to do so
 
+   function Place_Along
+     (Boid  : Flock.Boids.Boid_Type;
+      Point : Flock.Vectors.Vector_3)
+      return Real;
+   --  Where Point is along the length of a large ship, from zero at the back
+   --  to one at the front. Halfway for any other ship.
+
    procedure Fight
      (World     : in out World_Type'Class;
       Time_Step : Positive_Real);

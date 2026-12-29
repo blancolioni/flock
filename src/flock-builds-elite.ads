@@ -157,6 +157,8 @@ private
       is (Performance   =>
             (Kind               => Kind,
              Radius             => Reach / Flock.Ships.Scale,
+             Keel               => 0.0,
+             Girth              => 0.0,
              Min_Speed          => 0.0,
              Max_Speed          => Speed / Flock.Ships.Scale,
              Acceleration       => 5.0 * Thrust / Flock.Ships.Scale,

@@ -55,6 +55,7 @@ that measure whether the flock does what it should.
 - Milestone 16, pilots who know their best side (`--best-side`)
 - Milestone 17, shields (`--shields`)
 - Milestone 18, designs in a file (`--ships=ships/gunboat.ship`, `--describe`)
+- Milestone 19, capital ships (`--ships=ships/cruiser.ship`), but not carriers yet
 
 ## Milestones
 
@@ -428,17 +429,46 @@ with Newtonian flight:
 - Nothing limits a design yet, so the best one is simply the one with the largest numbers. A
   price or a maximum mass would make designs comparable.
 
-### 19. Capital ships and carriers
+### 19. Capital ships and carriers (capital ships done)
 
 Ships that are much larger than those we have. A capital ship is slow and tough, and has
 many turrets that each choose their own target. A carrier launches fighters, as a Thargoid
-does with thargons, but with pilots who can come back to land, refuel and rearm. They need
-some groundwork:
+does with thargons, but with pilots who can come back to land, refuel and rearm.
 
-- A ship counts as a sphere that just holds it. That is too rough for a long ship, both for
-  collisions and for shots.
-- A ship has at most four weapons, and only Thargoids can launch others.
-- Fighters have to attack a part of a large ship, and not its centre.
+Capital ships are done, with a cruiser as the first design. A ship used to count as a sphere
+that just holds it, and small ones still do. A large ship is built around a line from bow to
+stern, for collisions as well as for shots, and pilots attack the part that is nearest. A ship can
+have up to 16 weapons instead of four. What we found, from 24 battles of each kind with
+Newtonian flight, and 32 convoys:
+
+- One cruiser destroys 20 light fighters every time, and 25 in 19 of 24 battles. Against 30 it
+  still destroys them 9 times and is destroyed twice, and 13 battles are not decided in time: one to
+  three fighters are left by then, far away, and more than half of those are fleeing. 35 are too many: it is destroyed 10 times and wins 5.
+- It beats 25 Vipers every time, and 12 traders and 15 scouts 21 times each. 5 Thargoids never beat
+  it, but in 16 battles some of their ships are left at the end.
+- An escort has to be in front. Raiders attack what they meet first, so a cruiser that flies 60 m
+  ahead of the traders takes all the fire, and can. In the middle of the convoy it hardly helped
+  against many raiders:
+
+  | Traders that arrive, of 6 | 12 raiders | 24 raiders |
+  |---|---|---|
+  | Scouts as escort, 4 or 8 | 3.1 | 0.6 |
+  | A cruiser among the traders | 4.3 | 1.6 |
+  | A cruiser in front | 6.0 | 5.9 |
+
+- It makes no difference that each turret chooses its own target. If they all prefer the target of the
+  pilot, battles against light fighters end the same, because turrets that cannot reach it already
+  chose another.
+- Missiles do not get through. Of the 23 that 25 Vipers launch at a cruiser, its turrets shoot down 21,
+  and it makes no difference whether they come one by one or six at a time.
+- A large ship has to think ahead. At first cruisers kept closing in until they touched their target,
+  bumped into each other, and hit rocks because the pilot would not stop aiming. Now they stop at a
+  distance, look 15 seconds ahead, and turn away in time. They still hit a rock if they have lost their
+  thrusters.
+- It does not pay to chase small ships. A cruiser that tried to match the speed of each fighter was
+  busy turning: against 25 Vipers it won 14 of 24 battles and lost 2, instead of winning all.
+
+Carriers are next. Only Thargoids can launch others so far.
 
 ### 20. Ships of the wall
 
@@ -461,8 +491,8 @@ waves, to swamp the defences.
 What we want to see is whether a line of battle forms by itself, whether crossing in front
 of an enemy pays off, and when a pilot should roll away. It needs some groundwork:
 
-- The long hulls, and weapons that choose their own targets, from milestone 19. A ship also
-  needs many more than four weapons.
+- Many more weapons than the 16 that a ship can have now. Long hulls, and weapons that choose
+  their own targets, are there since milestone 19.
 - Protection for six sides, and not only the front and back.
 - Weapons that cover one side of the ship.
 - Missiles from many launchers at once, and defences against them.

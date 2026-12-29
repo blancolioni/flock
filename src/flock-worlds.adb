@@ -220,7 +220,9 @@ package body Flock.Worlds is
                declare
                   B : Flock.Boids.Boid_Type renames World.Boids (J);
                begin
-                  if Norm (B.Position - A.Position) < A.Radius + B.Radius then
+                  if Norm (Flock.Boids.Offset (A, B))
+                    < Flock.Boids.Girth (A) + Flock.Boids.Girth (B)
+                  then
                      Touching.Insert ((A.Id, B.Id));
                   end if;
                end;
@@ -429,8 +431,18 @@ package body Flock.Worlds is
                declare
                   A      : Flock.Boids.Boid_Type renames World.Boids (I);
                   B      : Flock.Boids.Boid_Type renames World.Boids (J);
-                  Offset : constant Vector_3 := B.Position - A.Position;
-                  Wanted : constant Real := A.Radius + B.Radius + Gap;
+                  Large  : constant Boolean :=
+                             Flock.Ships.Is_Large (A.Ship)
+                             and then Flock.Ships.Is_Large (B.Ship);
+                  --  Two of these also need room to turn
+                  Offset : constant Vector_3 :=
+                             (if Large then B.Position - A.Position
+                              else Flock.Boids.Offset (A, B));
+                  Wanted : constant Real :=
+                             (if Large then A.Radius + B.Radius
+                              else Flock.Boids.Girth (A)
+                                   + Flock.Boids.Girth (B))
+                             + Gap;
                   Push   : constant Vector_3 :=
                              (if Offset = Zero then (1.0, 0.0, 0.0)
                               else Normalise (Offset))
@@ -483,9 +495,15 @@ package body Flock.Worlds is
             (Start  =>
                Start - (Obstacle.Position - Obstacle.Velocity * Time_Step),
              Finish => Boid.Position - Obstacle.Position)
-          < Boid.Radius + Obstacle.Radius);
+          < Flock.Boids.Girth (Boid) + Obstacle.Radius
+          or else
+            (Flock.Ships.Is_Large (Boid.Ship)
+             and then Norm (Flock.Boids.Nearest_Point
+                              (Boid, Obstacle.Position) - Obstacle.Position)
+                      < Boid.Ship.Girth + Obstacle.Radius));
       --  Checking the whole path, and not only where it ends, stops fast
-      --  boids from jumping over small obstacles.
+      --  boids from jumping over small obstacles. Large ones are not that
+      --  fast.
 
    begin
       for I in reverse Starts'Range loop

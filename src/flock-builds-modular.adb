@@ -100,8 +100,15 @@ package body Flock.Builds.Modular is
         (Shield_Generator, 8.0, (-0.8, 0.1, 0.0), (0.25, 0.25, 0.35), 6.0,
          40.0, 0.0, Shield => Flock.Builds.Shields.Full (130.0, 4.0))];
 
+   Small : constant := 6.0;
+   --  A ship that fits in a sphere of this radius counts as one
+
    Fastest_Turn : constant := 4.0;
    --  What a crew can take, in rad/s
+
+   Along_Hull : constant := 0.03;
+   --  The Overlap of turrets on large ships. Pointing any further down, they
+   --  would hit their own hull.
 
    function Weight (Part : Part_Type) return Non_Negative_Real
    is (Part.Mass + (if Part.Kind = Fuel_Tank then Part.Fuel else 0.0));
@@ -465,6 +472,9 @@ package body Flock.Builds.Modular is
       Thrust   : Non_Negative_Real := 0.0;
       Torque   : Non_Negative_Real := 0.0;
       Reach    : Non_Negative_Real := 0.0;
+      Length   : Non_Negative_Real := 0.0;
+      Girth    : Non_Negative_Real := 0.0;
+      --  From the centre to the end of the ship, and to its sides
 
       function Turning (Moment : Real) return Non_Negative_Real
       is (if Torque = 0.0 then 0.0 else Torque / Moment);
@@ -480,6 +490,13 @@ package body Flock.Builds.Modular is
                  Norm ((abs Part.Position.X + Part.Extent.X,
                         abs Part.Position.Y + Part.Extent.Y,
                         abs Part.Position.Z + Part.Extent.Z)));
+            Length := Real'Max (@, abs Part.Position.X + Part.Extent.X);
+            if Part.Kind in Hull | Armour then
+               Girth :=
+                 Real'Max
+                   (@, Real'Max (abs Part.Position.Y + Part.Extent.Y,
+                                 abs Part.Position.Z + Part.Extent.Z));
+            end if;
             case Part.Kind is
                when Drive     =>
                   if Has_Fuel then
@@ -505,6 +522,13 @@ package body Flock.Builds.Modular is
          end loop;
 
          Result.Radius := Reach;
+         if Reach > Small and then Length > Girth then
+            Result.Keel := Length - Girth;
+            Result.Girth := Girth;
+            for Laser of Result.Weapons loop
+               Laser.Overlap := Along_Hull;
+            end loop;
+         end if;
          Result.Acceleration := Thrust / Build.Mass;
          Result.Max_Speed :=
            Flock.Ships.Braking_Speed (Result.Acceleration);
@@ -591,11 +615,17 @@ package body Flock.Builds.Modular is
       function Fraction (Value : Real) return Real
       is (Value - Real'Floor (Value));
 
-      function Spread (Ray : Positive) return Vector_3
-      is ((Fraction (Real (Ray) * 0.819_172_513_4),
+      function Along (Hit : Hit_Type; Share : Real) return Real
+      is (if Hit.Width >= 1.0 then Share
+          else Real'Max
+            (0.0,
+             Real'Min (1.0, Hit.Place.X + (Share - 0.5) * Hit.Width)));
+
+      function Spread (Hit : Hit_Type; Ray : Positive) return Vector_3
+      is ((Along (Hit, Fraction (Real (Ray) * 0.819_172_513_4)),
            Fraction (Real (Ray) * 0.671_043_606_7),
            Fraction (Real (Ray) * 0.549_700_477_9)));
-      --  Places that are spread evenly over the ship
+      --  Places that are spread evenly over what the blast covers
    begin
       for Original of Hits loop
          declare
@@ -616,7 +646,7 @@ package body Flock.Builds.Modular is
                      for Ray in 1 .. Rays loop
                         Pass_Through
                           (Build, Blast, Hit.Damage / Real (Rays),
-                           Hit.Direction, Spread (Ray));
+                           Hit.Direction, Spread (Hit, Ray));
                      end loop;
                end case;
             end if;
