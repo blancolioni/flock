@@ -1,6 +1,8 @@
 // Reads the JSON written by flock-driver into compact arrays, and works out
 // where everything is at any time. Does not depend on React or three.js.
 
+import { nameShips } from './names.js';
+
 const FORMAT = 'flock-2';
 const STRIDE = 6; // position x, y, z, velocity x, y, z
 
@@ -49,14 +51,20 @@ export function parseRecording(text) {
     atmosphere: properties.get(track.id).atmosphere,
   }));
 
+  // Which ship each team flies, if the file says so
+  const ships = new Map((data.teams ?? []).map((t) => [t.team, t.ship]));
+  const names = nameShips(
+    boids.map(({ id }) => shipOf.get(id) ?? ships.get(teamOf.get(id))),
+  );
+
   const recording = {
     times,
     steps: frames.map((frame, i) => frame.step ?? i), // of the simulator
     // Files written before goals were added do not have this field
     goals: frames.map((frame) => frame.goals ?? []),
-    boids: boids.map((track) => ({
+    boids: boids.map((track, index) => ({
       ...track,
-      name: `${shipOf.get(track.id) === 'thargon' ? 'Thargon' : 'Boid'} ${track.id}`,
+      name: names[index],
       ship: shipOf.get(track.id), // only if it differs from its team's
       team: teamOf.get(track.id),
       radius: radiusOf.get(track.id), // only ships have one
@@ -89,8 +97,7 @@ export function parseRecording(text) {
     })),
     // Missiles that exploded, those destroyed without hurting anyone, and ECM
     blasts: frames.flatMap((frame) => frame.blasts ?? []),
-    // Which ship each team flies, if the file says so
-    ships: new Map((data.teams ?? []).map((t) => [t.team, t.ship])),
+    ships,
     // The parts of each kind of ship that is made from them
     designs: new Map((data.designs ?? []).map((d) => [d.ship, d.parts])),
   };

@@ -172,6 +172,7 @@ const BoidList = memo(function BoidList({ recording, boids, frame, caught, destr
         <button
           key={boid.id}
           className="choice"
+          title={`Id ${boid.id} in the file`}
           aria-pressed={attached === index}
           onClick={() => onAttach(index)}
         >

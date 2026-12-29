@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModularShip, designName } from '../src/modular.js';
+import { buildModularShip } from '../src/modular.js';
 
 const parts = [
   { kind: 'hull', position: [0, 0, 0], extent: [2, 0.5, 1] },
@@ -24,9 +24,4 @@ test('finds its furthest corner and its nozzles', () => {
   assert.ok(Math.abs(reach - Math.hypot(2.5, 0.2, 0.7)) < 1e-9);
   assert.deepEqual(exhausts.map((e) => e.part), [1]);
   assert.deepEqual(exhausts.map((e) => e.position), [[-0.5, 0, -2.5]]); // right is -x
-});
-
-test('makes a readable name of any design', () => {
-  assert.equal(designName('gunboat'), 'Gunboat');
-  assert.equal(designName('type_7_patrol_boat'), 'Type 7 patrol boat');
 });

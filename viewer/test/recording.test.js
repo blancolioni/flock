@@ -27,6 +27,21 @@ test('names boids and collects teams', () => {
   assert.deepEqual(r.teams, [1, 2]);
 });
 
+test('names ships after what their team flies', () => {
+  const still = (id, team) => boid(id, [0, 0, 0], [0, 0, 0], team);
+  const r = parseRecording(JSON.stringify({
+    ...JSON.parse(file([
+      { boids: [still(1, 1), still(2, 1), still(3, 2)] },
+      { boids: [still(1, 1), still(3, 2), { ...still(4, 2), ship: 'thargon' }] },
+    ])),
+    teams: [{ team: 1, ship: 'light_fighter' }, { team: 2, ship: 'thargoid' }],
+  }));
+  assert.deepEqual(
+    r.boids.map((b) => b.name),
+    ['Light fighter 1', 'Light fighter 2', 'Thargoid 1', 'Thargon 1'],
+  );
+});
+
 test('bounds cover all frames and whole obstacles', () => {
   const r = parseRecording(file(
     [
@@ -258,7 +273,7 @@ test('reads thargons that are launched and go dead', () => {
     r.boids.map(({ name, ship, first, deadFrom }) => ({ name, ship, first, deadFrom })),
     [
       { name: 'Boid 1', ship: undefined, first: 0, deadFrom: undefined },
-      { name: 'Thargon 9', ship: 'thargon', first: 1, deadFrom: 2 },
+      { name: 'Thargon 1', ship: 'thargon', first: 1, deadFrom: 2 },
     ],
   );
   assert.equal(sample(r, 1, 0).present, false);

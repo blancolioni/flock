@@ -507,7 +507,9 @@ A web page that animates the JSON output. It needs Node.js 18 or later.
 
 Open the address it prints, and drag a JSON file onto the page. The camera
 starts on the maximum z side, looking at everything; drag to turn it and scroll
-to zoom. Choose a boid in the panel to follow it. Next to the time is the step of the
+to zoom. Choose a ship in the panel to follow it. Ships are named after their class, such as
+Trader 1 and Light fighter 1, and boids without a ship are Boid 1 and so on. Hold the mouse over a
+name to see its id in the file. Next to the time is the step of the
 simulator, to point at an exact moment.
 
 Team 1 flies the Cobra Mark III, team 2 the Fer-de-Lance, team 3 the Viper and

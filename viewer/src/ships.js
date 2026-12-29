@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildModularShip, designName } from './modular.js';
+import { buildModularShip } from './modular.js';
+import { designName } from './names.js';
 import { parseOoliteModel } from './oolite.js';
 import cobraModel from './assets/oolite/oolite_cobra3.dat?raw';
 import cobraHull from './assets/oolite/oolite_cobra3_diffuse.png';

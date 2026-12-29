@@ -74,6 +74,3 @@ export function buildModularShip(parts) {
     ),
   };
 }
-
-// The file calls a design light_fighter, and people call it Light fighter.
-export const designName = (id) => (id[0].toUpperCase() + id.slice(1)).replaceAll('_', ' ');
