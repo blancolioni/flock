@@ -544,10 +544,12 @@ of four against four, for up to five minutes. Each comparison is 64 battles, 32 
   6 of 32 are.
 - Defences stop about 70% of the missiles. A wave is eight, and five turrets on that side can
   each stop one or two. Most of the others explode on a band or wall, and about 40% reach a hull.
-- One ship of the wall beats a cruiser in 13 of 16 battles, and always beats 15 scouts. It never
-  beats two cruisers, and three of them, which together weigh about as much, usually destroy it.
-  They attack from several sides, and it can only hide from some of them. Against 25 light fighters
-  it is about even.
+- One ship of the wall beats a cruiser in 29 of 32 battles, and 15 scouts in 31. Two cruisers usually
+  destroy it, in 26 of 32, and three of them, which together weigh about as much, always do. They
+  attack from several sides. Against 25 light fighters it wins 16 and loses 8.
+- A lone ship can play for time behind a band. With `--roll-away=on` it is still there after five
+  minutes in 19 of 32 battles against two cruisers, instead of 6. It wins no more of them, 3 instead
+  of 4.
 
 The bands of one ship do not protect the ships behind it. A ship that flees shows its stern, where it
 has no wall. The line knows where all enemies are, however far away.
@@ -606,7 +608,8 @@ the viewer hid this by drawing the explosion further out.
 - Point defence does about as well as before, and still stops about 70%. The numbers of
   [milestone 20](#20-ships-of-the-wall-done) are measured again. The main change is that rolling
   behind a band now costs more battles than it wins. That may be because a nearly empty wall is
-  worth more than it was. It is still what pilots do, unless `--roll-away=off` says otherwise.
+  worth more than it was. So pilots only do it with `--roll-away=on`,
+  which still helps a lone ship to survive.
 
 ### 25. Fuel and missiles in the cockpit
 

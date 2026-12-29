@@ -2225,6 +2225,8 @@ procedure Flock_Tests is
                  others => <>);
       Free  : constant Flock.Worlds.Fighter_Type :=
                 (Shows_Best_Side => True, others => <>);
+      Shy   : constant Flock.Worlds.Fighter_Type :=
+                (Free with delta Rolls_Away => True);
    begin
       Check ("bands: a direction belongs to one of six faces",
              Face_Toward (Ahead) = Bow
@@ -2332,12 +2334,12 @@ procedure Flock_Tests is
          Check ("bands: slowly, because its thrusters are damaged",
                 World.Boid (2).Ship.Yaw_Acceleration
                 < 0.8 * World.Boid (1).Ship.Yaw_Acceleration);
-         World := Duel (To_Right, 700, Free);
+         World := Duel (To_Right, 700, Shy);
          Check ("bands: with weak walls they hide behind a band",
                 (for some Boid of World.Boids =>
                    Boid.Hiding and then abs Boid.Attitude.Up.X > 0.7));
-         World := Duel (To_Right, 700, (Free with delta Rolls_Away => False));
-         Check ("bands: unless their pilots do not roll away",
+         World := Duel (To_Right, 700, Free);
+         Check ("bands: but only if their pilots roll away",
                 (for all Boid of World.Boids => not Boid.Hiding));
       end;
 

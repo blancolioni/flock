@@ -391,9 +391,10 @@ defence against missiles. They fire at the nearest one that they can hit, whiche
 chases, and the other weapons ignore missiles.
 
 Pilots turn their side to an enemy in reach, and their other side when that wall is nearly empty.
-When both are, they roll to put a band between themselves and the enemy, until a wall is back
-to 20%. They cannot fire then. `--roll-away=off` stops that, and `--roll-away=on,off` leaves it to
-team 1. `--best-side=off` stops turning the side to the enemy too.
+With `--roll-away=on`, when both are, they roll to put a band between themselves and the enemy,
+until a wall is back to 20%. They cannot fire then. A team loses more battles than it wins that way,
+but a lone ship survives longer against several large ones.
+`--roll-away=on,off` leaves it to team 1. `--best-side=off` stops turning the side to the enemy too.
 
 These ships do not form a line of battle by themselves. With `--tactics=line` they do: they
 approach side by side, square to the enemy, and then all turn the same way.

@@ -127,9 +127,11 @@ package Flock.Worlds is
          Keeps_Line          : Boolean := False;
          --  Whether ships with bands form a line of battle, and all turn the
          --  same way when they show the enemy a side
-         Rolls_Away          : Boolean := True;
+         Rolls_Away          : Boolean := False;
          --  Whether pilots of ships with bands who show their best side hide
-         --  behind a band when their walls are weak, until those are better
+         --  behind a band when their walls are weak, until those are better.
+         --  They cannot fire then. It helps a lone ship to survive, but not
+         --  a team to win.
       end record;
 
    procedure Set_Fighters

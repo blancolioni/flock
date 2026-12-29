@@ -330,7 +330,7 @@ procedure Flock.Driver is
        ECM => ECM,
        Shows_Best_Side => Is_On ("--best-side", Best_Side.all, Team, True),
        Keeps_Line => Chosen_Tactics (Team) = Line,
-       Rolls_Away => Is_On ("--roll-away", Roll_Away.all, Team, True),
+       Rolls_Away => Is_On ("--roll-away", Roll_Away.all, Team, False),
        Mothership_Cost =>
          (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
        others => <>);
@@ -860,7 +860,7 @@ procedure Flock.Driver is
         (Config, Roll_Away'Access,
          Long_Switch => "--roll-away=",
          Help        =>
-           "on (default) or off: whether ships with bands hide behind one"
+           "on or off (default): whether ships with bands hide behind one"
            & " when their walls are weak, for battle and convoy. A,B gives"
            & " each team its own.",
          Argument    => "AWAY");
