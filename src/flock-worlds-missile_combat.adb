@@ -240,7 +240,7 @@ package body Flock.Worlds.Missile_Combat is
       Reach     : Non_Negative_Real)
       return Boolean
    is ((for some Other of World.Boids =>
-          Other.Team = Boid.Team
+          World.Are_Friends (Other.Team, Boid.Team)
           and then Other.Id /= Boid.Id
           and then Dot (Other.Position - Boid.Position, Direction)
                    in 0.0 .. Reach + Other.Radius
@@ -314,14 +314,14 @@ package body Flock.Worlds.Missile_Combat is
                    > Laser_Patience,
                  when Save_For_Fleeing  => Target.Retreating)
            and then not (for some Missile of World.Missiles =>
-                           Missile.Team = Boid.Team
+                           World.Are_Friends (Missile.Team, Boid.Team)
                            and then Missile.Target = Target.Id)
            and then not Is_Hidden (World, Boid, Target.Position)
            and then not Is_In_Way
                           (World, Boid, Normalise (Offset), Norm (Offset))
            and then not
              (for some Other of World.Boids =>
-                Other.Team = Boid.Team
+                World.Are_Friends (Other.Team, Boid.Team)
                 and then Norm (Other.Position - Target.Position)
                          - Other.Radius < Room_For_Teammates);
       end Is_Worth_It;

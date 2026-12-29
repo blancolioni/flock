@@ -51,6 +51,7 @@ that measure whether the flock does what it should.
 - Milestone 12, behaviours that know their ship (no options)
 - Milestone 13, ships made from parts (`--ships=light-fighter,scout,trader`)
 - Milestone 14, damage to parts (no options)
+- Milestone 15, convoys (`convoy`, `--fuel`, `--tactics=fight`)
 
 ## Milestones
 
@@ -303,14 +304,35 @@ flight unless noted:
 - Around a planet, light fighters now crash: about one in each battle of 20 against 5
   Thargoids. None did before.
 
-### 15. Convoys
+### 15. Convoys (done)
 
 A scenario with a purpose: traders have to reach a destination, and fighters try to stop
 them. Every battle so far is a fight to the death, which gives a slow trader no reason to
 run. The result is how many traders arrive, and the question is whether it helps them to
-flock, or to have an escort. The scenario also says how much fuel there is. With little of
-it, boids have to save fuel: coast more, use gravity, slow down in an atmosphere, and turn
-back in time.
+flock, or to have an escort.
+
+Teams can now be on the same side, protect another team, and have a place where they are
+safe. Traders fly on and leave the shooting to their turrets, unless they are told to fight.
+The scenario also says how much fuel there is. What we found, from 32 convoys of each kind,
+with 6 traders against 12 light fighters:
+
+- An escort helps most. Without one, flocking is the worst that traders can do:
+
+  | Traders that arrive, of 6 | No escort | 4 scouts |
+  |---|---|---|
+  | Fly as a flock | 0.4 | 3.1 |
+  | Fly alone | 2.1 | 3.5 |
+  | Turn to fight | 0.8 | 3.7 |
+
+  The averages are accurate to about 0.3 without an escort and 0.15 with one, so with an
+  escort the difference between flying alone and fighting may be chance.
+- Traders in a flock are close together, so a raider that has finished with one has the next
+  in front of it. Raiders in reach fire 59% of the time at a flock and 39% at traders that
+  fly alone.
+- 6 light fighters are about as good an escort as 4 scouts: 2.7 of 6 traders arrive.
+- Fuel hardly matters unless there is very little, because the trip takes less than 1% of a
+  trader's tank. With 1% in every tank, 0.8 of 6 traders that fly alone arrive instead
+  of 2.1.
 
 ### 16. Pilots who know about blind spots and armour
 
@@ -348,3 +370,9 @@ some groundwork:
 
 Every boid looks at every other boid, which limits runs to a few hundred boids. The results
 have to stay exactly the same.
+
+### 21. Saving fuel
+
+The second half of milestone 15. Pilots do not know yet that their fuel can run out. With
+little of it they should coast more, use gravity, slow down in an atmosphere, and turn back
+in time.

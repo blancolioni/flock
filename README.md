@@ -19,6 +19,8 @@ All quantities are in SI units.
     bin/flock-driver --scenario=battle --ships=viper,thargoid --boids=20,5 --planet --tactics=motherships
     bin/flock-driver --scenario=battle --ships=viper,fer-de-lance --missiles=early,save --ecm
     bin/flock-driver --scenario=battle --ships=trader,light-fighter --boids=6,12
+    bin/flock-driver --scenario=convoy
+    bin/flock-driver --scenario=convoy --boids=6,12 --tactics=alone,flock
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=planet --flight=newtonian
     bin/flock-driver --scenario=orbit
@@ -41,6 +43,8 @@ what is planned.
   Cobras that fly along it. `--boids` is the number of prey, in up to 3 teams.
 - `battle`: two or more teams of armed ships fight each other among a few rocks,
   or around the planet of `planet` with `--planet`.
+- `convoy`: traders fly to a safe place 1.5 km away, past fighters that lie in wait
+  for them. See [Convoys](#convoys).
 - `planet`: a flock flies through moving rocks, straight at a miniature planet
   with an atmosphere. Add `--no-avoidance` to see what happens when boids do
   not steer around obstacles.
@@ -70,12 +74,13 @@ forces up as equals. To add a behaviour, implement
 - Fleeing: fly away from the hunter or enemy that the boid is alarmed about
 - Attacking: fly to where the ship's laser can hit its target. Classic ships
   that have passed their target fly on for a while before they turn back.
+- Escorting: stay near the centre of the team to protect, and keep up with it
 - Evading: move sideways after a hit, unless the ship can fire back
 - Dodging: run from a missile until it gives up, unless the ship can shoot it down
 
 ## Flight
 
-In `flock`, `tour`, `rock`, `hunt` and `battle`, boids fly ships as in classic Elite. A ship always
+In `flock`, `tour`, `rock`, `hunt`, `battle` and `convoy`, boids fly ships as in classic Elite. A ship always
 moves the way it points, and controls only its speed, roll and pitch. The total
 force from the behaviours is what the pilot aims for: it rolls until the way it
 wants to go is straight above or below, pitches towards it, and slows down if it
@@ -215,6 +220,28 @@ rocks. The teams start on different sides of it and head for a point above one o
 its poles. It blocks sight and lasers. Ships fly with Newtonian flight, because
 classic flight ignores gravity.
 
+## Convoys
+
+In `convoy`, team 1 has 6 traders, team 2 has 12 light fighters halfway along the
+traders' way, and team 3 has 4 scouts that escort the traders. A trader that reaches its
+destination is safe and leaves the simulation. The run ends 50 steps after there is nothing
+left to find out: when no trader is left, or when nobody can fight any more and no trader
+can still arrive. The driver reports how many have arrived.
+
+Traders keep to their course, and their turrets fire at whoever is in reach. Escorts stay
+near the traders, and attack enemies that come within 150 m of one.
+
+- `--boids=6,12,4` sets the numbers of traders, raiders and escorts. Leave out the last
+  for no escort.
+- `--ships=trader,light-fighter,scout` sets their ships.
+- `--tactics` works as in a battle. Traders also have `fight`: they turn to fight when
+  enemies are near, instead of flying on. `--tactics=alone,flock` lets each trader fly for
+  itself.
+- `--fuel=5` fills the tanks of all ships made from parts to 5%. It works for battles too.
+  The trip takes less than 1% of a trader's tank, so it needs very little to matter.
+
+Ships fly with Newtonian flight unless `--flight` says otherwise.
+
 ## Ships made from parts
 
 Next to the ships from Elite there are three of our own, inspired by Traveller. They are
@@ -287,7 +314,7 @@ One JSON document, with one frame per line:
                     "atmosphere": {"surface_density", "scale_height",
                                    "height"} or null}],
      "frames": [
-       {"step", "time", "lost", "caught", "destroyed",
+       {"step", "time", "lost", "caught", "destroyed", "arrived",
         "missiles": [{"id", "team", "position", "velocity"}],
         "blasts": [{"kind", "time", "position", "radius"}],
         "contacts",
@@ -311,7 +338,9 @@ the sphere that just holds it. Boids that do not fly a ship do not have them.
 `caught` lists the ids of the prey caught so far, if there are hunters. `alarm`
 is from 0 to 1, and is left out for calm boids.
 
-Only a battle has `teams`, with the ship of each team, `destroyed`, with the ids
+`arrived` lists those of the traders that have arrived, in a convoy.
+
+Only a battle or convoy has `teams`, with the ship of each team, `destroyed`, with the ids
 of the ships destroyed so far, and these fields of a boid: `energy`, as a share
 of its maximum, `target`, the id of the ship that it attacks, and `shot`, if it
 has fired since the previous frame. `end` is where that shot ended, and `hit` the

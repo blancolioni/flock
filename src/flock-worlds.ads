@@ -106,6 +106,17 @@ package Flock.Worlds is
          --  Whether ships that have ECM use it against missiles that chase
          --  them. It destroys all missiles near the ship, of any team, and
          --  costs energy. A pilot tries to shoot a missile down first.
+         Side                : Natural := 0;
+         --  Teams on the same side do not fight each other. Zero is a side
+         --  of its own for each team.
+         Keeps_Course        : Boolean := False;
+         --  Whether pilots only fire at what comes in their way: they do
+         --  not turn their ship to aim
+         Protects            : Team_Id'Base := 0;
+         Guard_Range         : Positive_Real := 150.0;
+         --  Fighters that protect a team only attack enemies within this
+         --  distance of one of its ships, and prefer those that are closest
+         --  to one. When that team is gone, they attack anyone.
       end record;
 
    procedure Set_Fighters
@@ -122,6 +133,12 @@ package Flock.Worlds is
       return Boolean;
 
    function Has_Fighters (World : World_Type) return Boolean;
+
+   function Are_Friends
+     (World       : World_Type;
+      Left, Right : Team_Id)
+      return Boolean;
+   --  Whether these are the same team, or fighters on the same side
 
    function Has_Enemies (World : World_Type) return Boolean;
    --  Whether ships of different teams are left to fight each other. Dead
@@ -163,6 +180,21 @@ package Flock.Worlds is
    with Pre'Class => First <= Route.Waypoints.Last_Index;
    --  Send Team along Route, starting with waypoint number First. The team
    --  moves on to the next waypoint when its centre reaches the present one.
+
+   procedure Set_Haven
+     (World : in out World_Type;
+      Team  : Team_Id)
+   with Pre'Class => World.Has_Goal (Team);
+   --  Make the goal of Team a safe place: each of its boids that gets there
+   --  has arrived, and leaves the world
+
+   function Has_Haven (World : World_Type) return Boolean;
+   --  Whether any team has a safe place to go to
+
+   function Is_Undecided (World : World_Type) return Boolean;
+   --  Whether fighters still have something to fight for. If a team has a
+   --  haven, that is as long as it has boids that can get there or that are
+   --  in danger. Otherwise, it is as long as there are enemies.
 
    function Has_Goal
      (World : World_Type;
@@ -258,6 +290,10 @@ package Flock.Worlds is
    --  The ships that fighters have destroyed so far, in order. These are
    --  removed as well, and not counted as lost.
 
+   function Arrived (World : World_Type) return Boid_Id_Vectors.Vector;
+   --  The boids that have reached their haven so far, in order. These are
+   --  removed as well, and not counted as lost.
+
    function Launched_Count (World : World_Type) return Natural;
    --  Number of thargons that have joined the world. They get new ids, higher
    --  than any before.
@@ -337,7 +373,8 @@ package Flock.Worlds is
    with Pre'Class => Forces'First = 1
      and then Forces'Last = World.Boid_Count;
    --  Advance the world: move the boids, then the obstacles, then look for
-   --  collisions and catches, then let fighters fire, then see which teams
+   --  collisions and catches, then see which boids have arrived at their
+   --  haven, then let fighters fire, then see which teams
    --  have reached their goals and which boids are alarmed. Obstacles move
    --  at constant velocity. Forces has the thrust wanted by each boid, in the
    --  same order as Boids. Gravity and air do not affect boids with Classic
@@ -384,6 +421,8 @@ private
        (Boid_Id, Flock.Builds.Build_Interface'Class,
         "=" => Flock.Builds."=");
 
+   package Team_Sets is new Ada.Containers.Ordered_Sets (Team_Id);
+
    type World_Type is tagged
       record
          Gravity    : Gravity_Holders.Holder;
@@ -394,7 +433,12 @@ private
          Journeys   : Journey_Maps.Map;
          Hunters    : Hunter_Maps.Map;
          Fighters   : Fighter_Maps.Map;
+         Has_Sides  : Boolean := False;
+         --  Whether any of them has a Side other than zero
          Destroyed  : Boid_Id_Vectors.Vector;
+         Havens     : Team_Sets.Set;
+         --  Teams whose goal is one
+         Arrived    : Boid_Id_Vectors.Vector;
          Missiles   : Flock.Missiles.Missile_Vectors.Vector;
          Blasts     : Blast_Vectors.Vector;
          Missile_Counts : Missile_Counts_Type;
@@ -482,12 +526,44 @@ private
       return Boolean
    is (World.Hunters.Contains (Team));
 
+   function Are_Friends
+     (World       : World_Type;
+      Left, Right : Team_Id)
+      return Boolean
+   is (Left = Right
+       or else (World.Has_Sides
+                and then World.Fighters.Contains (Left)
+                and then World.Fighters.Contains (Right)
+                and then World.Fighters (Left).Side > 0
+                and then World.Fighters (Left).Side
+                         = World.Fighters (Right).Side));
+
+   function Arrived (World : World_Type) return Boid_Id_Vectors.Vector
+   is (World.Arrived);
+
+   function Has_Haven (World : World_Type) return Boolean
+   is (not World.Havens.Is_Empty);
+
+   function Can_Arrive
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether Boid, which has a haven, still has a working engine or drifts
+   --  there by itself
+
+   function Is_Undecided (World : World_Type) return Boolean
+   is (if World.Has_Haven
+       then (for some Boid of World.Boids =>
+               World.Havens.Contains (Boid.Team)
+               and then (World.Has_Enemies or else Can_Arrive (World, Boid)))
+       else World.Has_Enemies);
+
    function Has_Enemies (World : World_Type) return Boolean
    is (for some Boid of World.Boids =>
          World.Is_Fighter (Boid.Team)
          and then not Boid.Inert
          and then (for some Other of World.Boids =>
-                     Other.Team /= Boid.Team
+                     not World.Are_Friends (Other.Team, Boid.Team)
                      and then World.Is_Fighter (Other.Team)
                      and then not Other.Inert));
 

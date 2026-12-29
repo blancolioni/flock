@@ -38,6 +38,7 @@ procedure Flock.Driver is
    Hunters     : aliased GNAT.Strings.String_Access;
    Tactics     : aliased GNAT.Strings.String_Access;
    Ships       : aliased GNAT.Strings.String_Access;
+   Fuel        : aliased GNAT.Strings.String_Access;
    No_Alarm    : aliased Boolean := False;
    No_Avoid    : aliased Boolean := False;
    No_Priority : aliased Boolean := False;
@@ -99,12 +100,24 @@ procedure Flock.Driver is
    function Item_Count (List : String) return Positive
    is (1 + [for C of List => (if C = ',' then 1 else 0)]'Reduce ("+", 0));
 
+   function Is_Convoy return Boolean
+   is (Scenario.all = "convoy");
+
+   function Ship_List return String
+   is (if Ships.all = "" and then Is_Convoy
+       then "trader,light-fighter,scout" else Ships.all);
+
    function Chosen_Sizes return Flock.Scenarios.Team_Sizes;
-   --  The number of boids in each team, for a battle
+   --  The number of boids in each team, for a battle or convoy
 
    function Chosen_Ship
      (Team : Team_Id)
       return Flock.Builds.Build_Interface'Class;
+
+   function Chosen_Design
+     (Kind : Flock.Builds.Modular.Modular_Kind)
+      return Flock.Builds.Build_Interface'Class;
+   --  A ship made from parts, with the chosen amount of fuel
 
    function Flies_Modular_Ship (Team : Team_Id) return Boolean
    is (Chosen_Ship (Team).Performance.Kind
@@ -155,7 +168,8 @@ procedure Flock.Driver is
        then Flock.Scenarios.Hunter_Behaviours
        else Flock.Scenarios.Prey_Behaviours (Chosen_Character (Team)));
 
-   type Tactics_Type is (Alone, Flock_Together, Focus, Motherships, Spread);
+   type Tactics_Type is
+     (Alone, Fight, Flock_Together, Focus, Motherships, Spread);
 
    function Chosen_Tactics (Team : Team_Id) return Tactics_Type;
 
@@ -170,6 +184,20 @@ procedure Flock.Driver is
          (Character => Chosen_Character (Team),
           Flocking  => Chosen_Tactics (Team) /= Alone,
           Planet    => Planet));
+
+   function Voyage_Behaviours
+     (Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List
+   is (if Team = Flock.Scenarios.Convoy_Team
+       then Flock.Scenarios.Convoy_Behaviours
+         (Chosen_Character (Team), Chosen_Tactics (Team) /= Alone,
+          Fights => Chosen_Tactics (Team) = Fight)
+       elsif Team = Flock.Scenarios.Escort_Team
+       then Flock.Scenarios.Escort_Behaviours
+         (Chosen_Character (Team), Chosen_Tactics (Team) /= Alone)
+       else Battle_Behaviours (Team));
+
+   function Chosen_Habits (Team : Team_Id) return Flock.Worlds.Fighter_Type;
 
    function Thargon_Behaviours
      (Unused_Team : Team_Id)
@@ -186,6 +214,41 @@ procedure Flock.Driver is
 
    Ship_Frame_Every : constant := 5;
    --  A ship can roll a long way in ten steps
+
+   -------------------
+   -- Chosen_Design --
+   -------------------
+
+   function Chosen_Design
+     (Kind : Flock.Builds.Modular.Modular_Kind)
+      return Flock.Builds.Build_Interface'Class
+   is
+      Percentage : constant Positive_Real :=
+                     To_Positive_Real ("--fuel", Fuel.all, Default => 100.0);
+   begin
+      if Percentage > 100.0 then
+         raise Usage_Error with "--fuel must be at most 100";
+      end if;
+      return Flock.Builds.Modular.Design (Kind).With_Fuel
+        (Percentage / 100.0);
+   end Chosen_Design;
+
+   -------------------
+   -- Chosen_Habits --
+   -------------------
+
+   function Chosen_Habits (Team : Team_Id) return Flock.Worlds.Fighter_Type
+   is (Share  => (case Chosen_Tactics (Team) is
+                     when Focus  => 0.5,
+                     when Spread => 1.3,
+                     when others => 1.0),
+       Hidden_By_Obstacles => Planet,
+       Launches => not No_Thargons,
+       Missiles => Chosen_Missiles (Team),
+       ECM => ECM,
+       Mothership_Cost =>
+         (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
+       others => <>);
 
    -------------------
    -- Chosen_Senses --
@@ -224,7 +287,8 @@ procedure Flock.Driver is
       Choice      : constant String := Item (Flight.all, Positive (Team));
    begin
       if Choice = "" then
-         return (if Planet or else Flies_Modular_Ship (Team)
+         return (if Planet or else Is_Convoy
+                   or else Flies_Modular_Ship (Team)
                  then Flock.Boids.Newtonian
                  elsif Has_Gravity then Flock.Boids.Free
                  else Flock.Boids.Classic);
@@ -272,9 +336,9 @@ procedure Flock.Driver is
      (Team : Team_Id)
       return Flock.Builds.Build_Interface'Class is
       Number : constant Team_Id := (if Same_Ships then 1 else Team);
-      Choice : constant String := Item (Ships.all, Positive (Number));
+      Choice : constant String := Item (Ship_List, Positive (Number));
    begin
-      if Ships.all = "" then
+      if Ship_List = "" then
          return Flock.Builds.Elite.Team_Ship (Number);
       elsif Choice = "cobra" then
          return Flock.Builds.Elite.Cobra_Mark_III;
@@ -285,11 +349,11 @@ procedure Flock.Driver is
       elsif Choice = "thargoid" then
          return Flock.Builds.Elite.Thargoid;
       elsif Choice = "light-fighter" then
-         return Flock.Builds.Modular.Design (Flock.Ships.Kind_Light_Fighter);
+         return Chosen_Design (Flock.Ships.Kind_Light_Fighter);
       elsif Choice = "scout" then
-         return Flock.Builds.Modular.Design (Flock.Ships.Kind_Scout);
+         return Chosen_Design (Flock.Ships.Kind_Scout);
       elsif Choice = "trader" then
-         return Flock.Builds.Modular.Design (Flock.Ships.Kind_Trader);
+         return Chosen_Design (Flock.Ships.Kind_Trader);
       else
          raise Usage_Error with
            "--ships must be cobra, fer-de-lance, viper, thargoid,"
@@ -302,13 +366,21 @@ procedure Flock.Driver is
    ------------------
 
    function Chosen_Sizes return Flock.Scenarios.Team_Sizes is
-      Sizes : constant Positive := Item_Count (Boid_Count.all);
+      List  : constant String :=
+                (if Boid_Count.all = "" and then Is_Convoy
+                 then "6,12,4" else Boid_Count.all);
+      Sizes : constant Positive := Item_Count (List);
       Count : constant Positive :=
-                To_Integer
+                (if Is_Convoy then Sizes else To_Integer
                   ("--teams", Team_Count.all,
                    Integer'Max (2, Integer'Max
-                     (Sizes, Item_Count (Ships.all))), 2);
+                     (Sizes, Item_Count (Ships.all))), 2));
    begin
+      if Is_Convoy and then Sizes not in 2 .. 3 then
+         raise Usage_Error with
+           "--boids must have the numbers of traders, raiders and, if any,"
+           & " escorts";
+      end if;
       if Item_Count (Ships.all) > Count then
          raise Usage_Error with "--ships has more ships than there are teams";
       elsif Sizes = 1 then
@@ -323,7 +395,7 @@ procedure Flock.Driver is
          for Team in Result'Range loop
             Result (Team) :=
               To_Integer
-                ("--boids", Item (Boid_Count.all, Positive (Team)), 0, 1);
+                ("--boids", Item (List, Positive (Team)), 0, 1);
          end loop;
       end return;
    end Chosen_Sizes;
@@ -345,6 +417,12 @@ procedure Flock.Driver is
          return Spread;
       elsif Choice = "alone" then
          return Alone;
+      elsif Choice = "fight" then
+         if not Is_Convoy or else Team /= Flock.Scenarios.Convoy_Team then
+            raise Usage_Error with
+              "--tactics=fight is only for the traders of a convoy";
+         end if;
+         return Fight;
       else
          raise Usage_Error with
            "--tactics must be flock, spread, focus, alone or motherships";
@@ -391,7 +469,8 @@ procedure Flock.Driver is
         (Config, Scenario'Access,
          Long_Switch => "--scenario=",
          Help        =>
-           "flock (default), tour, rock, hunt, battle, planet or orbit",
+           "flock (default), tour, rock, hunt, battle, convoy, planet or"
+           & " orbit",
          Argument    => "NAME");
       Define_Switch
         (Config, Output_Path'Access,
@@ -419,7 +498,8 @@ procedure Flock.Driver is
          Long_Switch => "--boids=",
          Help        =>
            "Number of boids, not for orbit (default 100). For battle, A,B"
-           & " gives each team its own number.",
+           & " gives each team its own number. For convoy: traders,raiders"
+           & " or traders,raiders,escorts (default 6,12,4).",
          Argument    => "COUNT");
       Define_Switch
         (Config, Team_Count'Access,
@@ -462,7 +542,8 @@ procedure Flock.Driver is
         (Config, Tactics'Access,
          Long_Switch => "--tactics=",
          Help        =>
-           "flock (default), spread, focus, alone or motherships, for battle."
+           "flock (default), spread, focus, alone or motherships, for battle"
+           & " and convoy, and fight for the traders of a convoy."
            & " For this and --flight, A,B gives each team its own.",
          Argument    => "TACTICS");
       Define_Switch
@@ -470,8 +551,14 @@ procedure Flock.Driver is
          Long_Switch => "--ships=",
          Help        =>
            "cobra, fer-de-lance, viper, thargoid, light-fighter, scout or"
-           & " trader, for battle. A,B gives each team its own.",
+           & " trader, for battle and convoy. A,B gives each team its own.",
          Argument    => "SHIPS");
+      Define_Switch
+        (Config, Fuel'Access,
+         Long_Switch => "--fuel=",
+         Help        =>
+           "How full the tanks of ships made from parts are (default 100)",
+         Argument    => "PERCENT");
       Define_Switch
         (Config, Planet'Access,
          Long_Switch => "--planet",
@@ -561,6 +648,8 @@ procedure Flock.Driver is
             then World.Caught.Last_Index'Image & " caught," else "")
          & (if World.Has_Fighters
             then World.Destroyed.Last_Index'Image & " destroyed," else "")
+         & (if World.Has_Haven
+            then World.Arrived.Last_Index'Image & " arrived," else "")
          & (if World.Launched_Count > 0
             then World.Launched_Count'Image & " thargons launched," else "")
          & World.Contact_Count'Image & " contacts");
@@ -672,11 +761,13 @@ procedure Flock.Driver is
 begin
    Load_Options;
 
-   if Scenario.all /= "battle" then
-      if Planet then
-         raise Usage_Error with "--planet is only for battle";
-      elsif Ships.all /= "" then
-         raise Usage_Error with "--ships is only for battle";
+   if Planet and then Scenario.all /= "battle" then
+      raise Usage_Error with "--planet is only for battle";
+   elsif Scenario.all not in "battle" | "convoy" then
+      if Ships.all /= "" then
+         raise Usage_Error with "--ships is only for battle and convoy";
+      elsif Fuel.all /= "" then
+         raise Usage_Error with "--fuel is only for battle and convoy";
       end if;
    end if;
 
@@ -736,35 +827,33 @@ begin
               Default_Step_Count  => 3_000,
               Default_Frame_Every => 10);
       end;
-   elsif Scenario.all = "battle" then
+   elsif Scenario.all in "battle" | "convoy" then
       declare
          Sizes : constant Flock.Scenarios.Team_Sizes := Chosen_Sizes;
          World : Flock.Worlds.World_Type :=
-                   Flock.Scenarios.Battle (Sizes, Chosen_Seed, Planet);
+                   (if Is_Convoy
+                    then Flock.Scenarios.Convoy (Sizes, Chosen_Seed)
+                    else Flock.Scenarios.Battle (Sizes, Chosen_Seed, Planet));
       begin
          for Team in Sizes'Range loop
             if Chosen_Flight (Team) = Flock.Boids.Free then
                raise Usage_Error with
-                 "--flight=free has no ships, which a battle needs";
+                 "--flight=free has no ships, which this scenario needs";
             end if;
             World.Set_Fighters
               (Team,
-               (Share  => (case Chosen_Tactics (Team) is
-                              when Focus  => 0.5,
-                              when Spread => 1.3,
-                              when others => 1.0),
-                Hidden_By_Obstacles => Planet,
-                Launches => not No_Thargons,
-                Missiles => Chosen_Missiles (Team),
-                ECM => ECM,
-                Mothership_Cost =>
-                  (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
-                others => <>));
+               (if Is_Convoy
+                then Flock.Scenarios.Convoy_Habits
+                       (Team, Chosen_Habits (Team),
+                        Fights => Chosen_Tactics (Team) = Fight)
+                else Chosen_Habits (Team)));
          end loop;
          Run (World,
-              Battle_Behaviours'Access,
+              (if Is_Convoy then Voyage_Behaviours'Access
+               else Battle_Behaviours'Access),
               Default_Time_Step   => 0.1,
-              Default_Step_Count  => (if Planet then 3_000 else 1_800),
+              Default_Step_Count  => (if Planet or else Is_Convoy then 3_000
+                                      else 1_800),
               Default_Frame_Every => 10);
       end;
    elsif Scenario.all = "planet" then
@@ -790,7 +879,8 @@ begin
       end;
    else
       raise Usage_Error with
-        "--scenario must be flock, tour, rock, hunt, battle, planet or orbit";
+        "--scenario must be flock, tour, rock, hunt, battle, convoy, planet"
+        & " or orbit";
    end if;
 
 exception

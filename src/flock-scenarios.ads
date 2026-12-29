@@ -169,6 +169,50 @@ package Flock.Scenarios is
    --  planet of Planet_Encounter takes the place of the rocks. The teams
    --  start around it, and head for a point high above one of its poles.
 
+   Convoy_Team    : constant Team_Id := 1;
+   Raider_Team    : constant Team_Id := 2;
+   Escort_Team    : constant Team_Id := 3;
+
+   Convoy_Speed   : constant := 8.0;
+   Voyage         : constant := 1_500.0;
+   --  How far the convoy has to go
+
+   function Convoy
+     (Sizes : Team_Sizes;
+      Seed  : Integer)
+      return Flock.Worlds.World_Type
+   with Pre => Sizes'First = 1 and then Sizes'Last in 2 .. Escort_Team;
+   --  Traders that have to reach a safe place at the other end of a Voyage,
+   --  raiders that wait for them halfway among a few rocks, and possibly an
+   --  escort that starts with the traders. Boids have Natural_Senses. Put
+   --  the teams in ships, and call World.Set_Fighters for each with
+   --  Convoy_Habits.
+
+   function Convoy_Habits
+     (Team   : Team_Id;
+      Habits : Flock.Worlds.Fighter_Type := (others => <>);
+      Fights : Boolean := False)
+      return Flock.Worlds.Fighter_Type;
+   --  Habits, changed to suit the role of Team in a convoy. Traders keep
+   --  their course under attack, unless Fights is True. They never turn
+   --  back.
+
+   function Convoy_Behaviours
+     (Character : Character_Type := (Plain with delta Real_Size => True);
+      Flocking  : Boolean        := True;
+      Fights    : Boolean        := False)
+      return Flock.Behaviours.Behaviour_List;
+   --  For traders, which fly to their goal whatever happens. If Flocking is
+   --  False, each flies on its own. If Fights is True, they first attack
+   --  enemies that they see.
+
+   function Escort_Behaviours
+     (Character : Character_Type := (Plain with delta Real_Size => True);
+      Flocking  : Boolean        := True)
+      return Flock.Behaviours.Behaviour_List;
+   --  Fighter_Behaviours, for a team that stays near the traders when it has
+   --  no target
+
    function Fighter_Behaviours
      (Character : Character_Type := (Plain with delta Real_Size => True);
       Flocking  : Boolean        := True;

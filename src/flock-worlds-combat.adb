@@ -37,7 +37,7 @@ package body Flock.Worlds.Combat is
      (World       : World_Type'Class;
       Boid, Other : Flock.Boids.Boid_Type)
       return Boolean
-   is (Boid.Team /= Other.Team
+   is (not World.Are_Friends (Boid.Team, Other.Team)
        and then World.Is_Fighter (Other.Team)
        and then not Other.Inert
        and then Other.Flight in Flock.Boids.Ship_Flight);
@@ -85,7 +85,11 @@ package body Flock.Worlds.Combat is
                  (if World.Missiles.Is_Empty then 0
                   else World.Incoming_Missile (Boid));
    begin
-      if Threat > 0
+      if World.Is_Fighter (Boid.Team)
+        and then World.Fighters (Boid.Team).Keeps_Course
+      then
+         return Zero;
+      elsif Threat > 0
         and then Is_Armed (World, Boid)
         and then Flock.Ships.Must_Aim (Boid.Ship)
         and then World.Can_Shoot_Down (Boid, Threat)
@@ -164,10 +168,18 @@ package body Flock.Worlds.Combat is
          Best   : Boid_Id'Base := 0;
          Least  : Real := Real'Last;
 
+         Guards : constant Boolean :=
+                    Habits.Protects > 0
+                      and then (for some Other of World.Boids =>
+                                  Other.Team = Habits.Protects);
+
          procedure Ask
            (Neighbour : Flock.Boids.Boid_Type;
             Offset    : Vector_3;
             Distance  : Non_Negative_Real);
+
+         function Danger (Enemy : Flock.Boids.Boid_Type) return Real;
+         --  How far Enemy is from the nearest ship that Boid protects
 
          procedure Look
            (Neighbour : Flock.Boids.Boid_Type;
@@ -190,6 +202,22 @@ package body Flock.Worlds.Combat is
             end if;
          end Ask;
 
+         ------------
+         -- Danger --
+         ------------
+
+         function Danger (Enemy : Flock.Boids.Boid_Type) return Real is
+         begin
+            return Nearest : Real := Real'Last do
+               for Other of World.Boids loop
+                  if Other.Team = Habits.Protects then
+                     Nearest :=
+                       Real'Min (@, Norm (Other.Position - Enemy.Position));
+                  end if;
+               end loop;
+            end return;
+         end Danger;
+
          ----------
          -- Look --
          ----------
@@ -208,7 +236,12 @@ package body Flock.Worlds.Combat is
                                           < Memory))
               and then not Missile_Combat.Is_Hidden
                              (World, Boid, Neighbour.Position)
+              and then (not Guards
+                        or else Danger (Neighbour) <= Habits.Guard_Range)
             then
+               if Guards then
+                  Cost := @ + Danger (Neighbour);
+               end if;
                if Neighbour.Id = Boid.Target then
                   Cost := @ * Keep_Target;
                end if;

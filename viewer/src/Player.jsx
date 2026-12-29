@@ -30,6 +30,7 @@ export default function Player({ recording, name }) {
   const frame = frameAt(times, time);
   const caught = recording.caught[frame];
   const destroyed = recording.destroyed[frame];
+  const arrived = recording.arrived[frame];
   const present = boids.filter((b) => frame >= b.first && frame <= b.last);
   const left = (team, ship) =>
     present.filter((b) => b.team === team && b.ship === ship && !isDead(b, frame)).length;
@@ -49,6 +50,7 @@ export default function Player({ recording, name }) {
           <dt>Lost</dt><dd>{recording.lost[frame]}</dd>
           {caught && <><dt>Caught</dt><dd>{caught.length}</dd></>}
           {destroyed && <><dt>Destroyed</dt><dd>{destroyed.length}</dd></>}
+          {arrived && <><dt>Arrived</dt><dd>{arrived.length}</dd></>}
           <dt>Contacts</dt><dd>{recording.contacts[frame]}</dd>
           {['x', 'y', 'z'].map((axis, i) => (
             <Range key={axis} axis={axis} min={bounds.min[i]} max={bounds.max[i]} />
@@ -98,6 +100,7 @@ export default function Player({ recording, name }) {
           frame={frame}
           caught={recording.caught.at(-1)}
           destroyed={recording.destroyed.at(-1)}
+          arrived={recording.arrived.at(-1)}
           colours={colours}
           attached={attached}
           onAttach={setAttached}
@@ -155,7 +158,7 @@ function Strength({ name, value }) {
 }
 
 // Memoised, because the player renders again on every animation frame.
-const BoidList = memo(function BoidList({ recording, boids, frame, caught, destroyed, colours, attached, onAttach }) {
+const BoidList = memo(function BoidList({ recording, boids, frame, caught, destroyed, arrived, colours, attached, onAttach }) {
   return (
     <div className="boids">
       {boids.map((boid, index) => (
@@ -172,8 +175,9 @@ const BoidList = memo(function BoidList({ recording, boids, frame, caught, destr
           ) : frame <= boid.last && isDead(boid, frame) ? (
             <span className="lost">adrift</span>
           ) : frame > boid.last ? (
-            <span className="lost">
-              {caught?.includes(boid.id) ? 'caught'
+            <span className={arrived?.includes(boid.id) ? 'arrived' : 'lost'}>
+              {arrived?.includes(boid.id) ? 'arrived'
+                : caught?.includes(boid.id) ? 'caught'
                 : destroyed?.includes(boid.id) ? 'destroyed' : 'lost'}
             </span>
           ) : boid.energies && (

@@ -7,6 +7,7 @@ with Flock.Behaviours.Avoidance;
 with Flock.Behaviours.Cohesion;
 with Flock.Behaviours.Cruising;
 with Flock.Behaviours.Dodging;
+with Flock.Behaviours.Escorting;
 with Flock.Behaviours.Evading;
 with Flock.Behaviours.Fleeing;
 with Flock.Behaviours.Goals;
@@ -256,6 +257,129 @@ package body Flock.Scenarios is
    function Circular_Orbit_Period return Positive_Real
    is (2.0 * Ada.Numerics.Pi * Orbit_Radius / Orbit_Speed);
 
+   ------------
+   -- Convoy --
+   ------------
+
+   function Convoy
+     (Sizes : Team_Sizes;
+      Seed  : Integer)
+      return Flock.Worlds.World_Type
+   is
+      Start  : constant Flock.Vectors.Vector_3 := (-Voyage / 2.0, 0.0, 0.0);
+      Middle : constant Flock.Vectors.Vector_3 := (0.0, 0.0, 0.0);
+      Finish : constant Flock.Vectors.Vector_3 := (Voyage / 2.0, 0.0, 0.0);
+
+      Rocks  : constant Flock.Vectors.Vector_Array :=
+                 [(-60.0, 40.0, 10.0), (20.0, -50.0, -20.0),
+                  (70.0, 30.0, 40.0), (150.0, -40.0, 20.0)];
+
+      Generator : Ada.Numerics.Float_Random.Generator;
+      Next_Id   : Boid_Id := 1;
+
+      function To
+        (Position : Flock.Vectors.Vector_3)
+         return Flock.Routes.Route_Type;
+
+      --------
+      -- To --
+      --------
+
+      function To
+        (Position : Flock.Vectors.Vector_3)
+         return Flock.Routes.Route_Type
+      is
+      begin
+         return Route : Flock.Routes.Route_Type do
+            Route.Waypoints.Append
+              (Flock.Routes.Waypoint_Type'(Position, Radius => 40.0));
+         end return;
+      end To;
+
+   begin
+      Ada.Numerics.Float_Random.Reset (Generator, Seed);
+      return World : Flock.Worlds.World_Type :=
+        Flock.Worlds.Create (Flock.Gravity.Uniform_Gravity'(others => <>))
+      do
+         for I in Rocks'Range loop
+            World.Add_Obstacle
+              ((Id       => Obstacle_Id (I),
+                Position => Rocks (I),
+                Radius   => 12.0,
+                others   => <>));
+         end loop;
+         for Team in Sizes'Range loop
+            if Sizes (Team) > 0 then
+               Add_Random_Boids
+                 (World, Generator, Sizes (Team), 1,
+                  Centre     => (if Team = Raider_Team then Middle else Start),
+                  Velocity   =>
+                    (if Team = Raider_Team then Flock.Vectors.Zero
+                     else (Convoy_Speed / 2.0, 0.0, 0.0)),
+                  Max_Speed  => 2.0,
+                  First_Id   => Next_Id,
+                  First_Team => Team);
+               if Team /= Escort_Team then
+                  World.Set_Route
+                    (Team, To (if Team = Raider_Team then Middle else Finish));
+               end if;
+               Next_Id := Next_Id + Boid_Id'Base (Sizes (Team));
+            end if;
+         end loop;
+         World.Set_Haven (Convoy_Team);
+         World.Set_Senses (Natural_Senses);
+      end return;
+   end Convoy;
+
+   -----------------------
+   -- Convoy_Behaviours --
+   -----------------------
+
+   function Convoy_Behaviours
+     (Character : Character_Type := (Plain with delta Real_Size => True);
+      Flocking  : Boolean        := True;
+      Fights    : Boolean        := False)
+      return Flock.Behaviours.Behaviour_List
+   is
+      In_Hurry : constant Character_Type :=
+                   (Character with delta
+                      Speed     => Convoy_Speed,
+                      Alignment =>
+                        (if Flocking then Character.Alignment else 0.0),
+                      Cohesion  =>
+                        (if Flocking then Character.Cohesion else 0.0));
+   begin
+      if Fights then
+         return Fighter_Behaviours (In_Hurry);
+      end if;
+      return List : Flock.Behaviours.Behaviour_List :=
+        Tour_Behaviours (Character => In_Hurry)
+      do
+         List.Append
+           (Flock.Behaviours.Dodging.Dodging_Behaviour'(Share => 0.94),
+            Weight   => 1.0,
+            Priority => 3);
+      end return;
+   end Convoy_Behaviours;
+
+   -------------------
+   -- Convoy_Habits --
+   -------------------
+
+   function Convoy_Habits
+     (Team   : Team_Id;
+      Habits : Flock.Worlds.Fighter_Type := (others => <>);
+      Fights : Boolean := False)
+      return Flock.Worlds.Fighter_Type
+   is (case Team is
+          when Convoy_Team =>
+            (Habits with delta
+               Side => 1, Keeps_Course => not Fights, Retreat_At => 0.0),
+          when Escort_Team =>
+            (Habits with delta Side => 1, Protects => Convoy_Team),
+          when others      =>
+            (Habits with delta Side => 2));
+
    -------------------------
    -- Cruising_Behaviours --
    -------------------------
@@ -275,6 +399,30 @@ package body Flock.Scenarios is
             Weight => 1.0);
       end return;
    end Cruising_Behaviours;
+
+   -----------------------
+   -- Escort_Behaviours --
+   -----------------------
+
+   function Escort_Behaviours
+     (Character : Character_Type := (Plain with delta Real_Size => True);
+      Flocking  : Boolean        := True)
+      return Flock.Behaviours.Behaviour_List
+   is
+   begin
+      return List : Flock.Behaviours.Behaviour_List :=
+        Fighter_Behaviours (Character, Flocking)
+      do
+         List.Append
+           (Flock.Behaviours.Escorting.Escorting_Behaviour'
+              (Team          => Convoy_Team,
+               Distance      => 30.0,
+               Pace          => (Share => 0.5, Free => 6.0),
+               Response_Time => 3.0),
+            Weight   => 1.0,
+            Priority => 5);
+      end return;
+   end Escort_Behaviours;
 
    ------------------------
    -- Fighter_Behaviours --

@@ -22,6 +22,9 @@ package body Flock.Worlds is
       Time_Step : Positive_Real);
    --  Remove prey that a hunter can reach, and let hunters rest
 
+   procedure Welcome_Arrivals (World : in out World_Type'Class);
+   --  Remove boids that have reached their haven
+
    procedure Update_Alarm
      (World     : in out World_Type'Class;
       Time_Step : Positive_Real);
@@ -71,6 +74,26 @@ package body Flock.Worlds is
    begin
       World.Obstacles.Append (Obstacle);
    end Add_Obstacle;
+
+   ----------------
+   -- Can_Arrive --
+   ----------------
+
+   function Can_Arrive
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is
+      use Flock.Vectors;
+      Haven  : constant Flock.Routes.Waypoint_Type := World.Goal (Boid.Team);
+      Offset : constant Vector_3 := Haven.Position - Boid.Position;
+   begin
+      return Boid.Flight not in Flock.Boids.Ship_Flight
+        or else Boid.Ship.Acceleration > 0.0
+        or else (Dot (Offset, Boid.Velocity) > 0.0
+                 and then Miss_Distance (Offset, Normalise (Boid.Velocity))
+                          <= Haven.Radius);
+   end Can_Arrive;
 
    --------------------
    -- Can_Shoot_Down --
@@ -511,6 +534,7 @@ package body Flock.Worlds is
    is
    begin
       World.Fighters.Include (Team, Habits);
+      World.Has_Sides := @ or else Habits.Side > 0;
    end Set_Fighters;
 
    ---------------
@@ -541,6 +565,18 @@ package body Flock.Worlds is
          Boid.Senses := Senses;
       end loop;
    end Set_Senses;
+
+   ---------------
+   -- Set_Haven --
+   ---------------
+
+   procedure Set_Haven
+     (World : in out World_Type;
+      Team  : Team_Id)
+   is
+   begin
+      World.Havens.Include (Team);
+   end Set_Haven;
 
    -----------------
    -- Set_Hunters --
@@ -645,6 +681,7 @@ package body Flock.Worlds is
       Move_Obstacles (World, Time_Step);
       Remove_Lost_Boids (World, Starts, Time_Step);
       Catch_Prey (World, Time_Step);
+      Welcome_Arrivals (World);
       Combat.Fight (World, Time_Step);
       Count_Contacts (World);
       Update_Journeys (World);
@@ -811,5 +848,32 @@ package body Flock.Worlds is
          end;
       end loop;
    end Update_Journeys;
+
+   ----------------------
+   -- Welcome_Arrivals --
+   ----------------------
+
+   procedure Welcome_Arrivals (World : in out World_Type'Class) is
+      use Flock.Vectors;
+   begin
+      if World.Havens.Is_Empty then
+         return;
+      end if;
+      for I in reverse 1 .. World.Boids.Last_Index loop
+         if World.Havens.Contains (World.Boids (I).Team) then
+            declare
+               Haven : constant Flock.Routes.Waypoint_Type :=
+                         World.Goal (World.Boids (I).Team);
+            begin
+               if Norm (Haven.Position - World.Boids (I).Position)
+                 <= Haven.Radius
+               then
+                  World.Arrived.Append (World.Boids (I).Id);
+                  Remove_Boid (World, I);
+               end if;
+            end;
+         end if;
+      end loop;
+   end Welcome_Arrivals;
 
 end Flock.Worlds;

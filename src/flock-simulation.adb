@@ -24,14 +24,14 @@ package body Flock.Simulation is
       Step_Count  : Natural;
       Frame_Every : Positive := 1)
    is
-      Fighting : Boolean := World.Has_Enemies;
+      Fighting : Boolean := World.Is_Undecided;
       Last     : Natural := Step_Count;
    begin
       Writer.Start_Run (World, Time_Step);
       Writer.Write_Frame (World);
       for Index in 1 .. Step_Count loop
          Step (World, Behaviours, Time_Step);
-         if Fighting and then not World.Has_Enemies then
+         if Fighting and then not World.Is_Undecided then
             Fighting := False;
             Last := Natural'Min (Step_Count, Index + Steps_After_Battle);
          end if;

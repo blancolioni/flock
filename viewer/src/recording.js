@@ -73,6 +73,8 @@ export function parseRecording(text) {
     caught: frames.map((frame) => frame.caught ?? null),
     // The same for boids destroyed in a battle, or null if there is none
     destroyed: frames.map((frame) => frame.destroyed ?? null),
+    // And for those that have arrived at their goal, or null if that is not the aim
+    arrived: frames.map((frame) => frame.arrived ?? null),
     // The laser shots since the previous frame. `by` and `hit` are ids, and
     // `hit` is undefined for a miss.
     shots: frames.map((frame) =>

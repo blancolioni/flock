@@ -7,6 +7,7 @@ with Flock.Behaviours.Attacking;
 with Flock.Behaviours.Avoidance;
 with Flock.Behaviours.Cohesion;
 with Flock.Behaviours.Cruising;
+with Flock.Behaviours.Escorting;
 with Flock.Behaviours.Evading;
 with Flock.Behaviours.Fleeing;
 with Flock.Behaviours.Goals;
@@ -107,6 +108,8 @@ procedure Flock_Tests is
    procedure Test_Part_Damage;
    procedure Test_Turrets;
    procedure Test_Run_Length;
+   procedure Test_Convoy;
+   procedure Test_Convoy_Rules;
    procedure Test_Battle;
    procedure Test_Battle_Of_Models;
    procedure Test_Battle_Of_Tactics;
@@ -1513,6 +1516,227 @@ procedure Flock_Tests is
                ((Hit with delta Hit_By => 2, Hit_From => (50.0, 0.0, 0.0)),
                 Zero, Empty_World) = Zero);
    end Test_Fighter_Behaviours;
+
+   -----------------
+   -- Test_Convoy --
+   -----------------
+
+   procedure Test_Convoy is
+      use Flock.Builds.Modular;
+
+      function Flight
+        (Unused_Team : Team_Id)
+         return Flock.Boids.Flight_Model
+      is (Flock.Boids.Newtonian);
+
+      function Ship
+        (Team : Team_Id)
+         return Flock.Builds.Build_Interface'Class
+      is (Design (case Team is
+                     when 1      => Flock.Ships.Kind_Trader,
+                     when 2      => Flock.Ships.Kind_Light_Fighter,
+                     when others => Flock.Ships.Kind_Scout));
+
+      function Arrivals
+        (Sizes : Flock.Scenarios.Team_Sizes;
+         Seeds : Positive)
+         return Natural;
+      --  How many traders get through, in one run for each seed
+
+      Complete : Boolean := True;
+      --  Whether every boid is accounted for
+
+      --------------
+      -- Arrivals --
+      --------------
+
+      function Arrivals
+        (Sizes : Flock.Scenarios.Team_Sizes;
+         Seeds : Positive)
+         return Natural
+      is
+      begin
+         return Total : Natural := 0 do
+            for Seed in 1 .. Seeds loop
+               declare
+                  World : Flock.Worlds.World_Type :=
+                            Flock.Scenarios.Convoy (Sizes, Seed);
+                  Teams : Flock.Behaviours.Team_Behaviours;
+                  Count : constant Natural := World.Boid_Count;
+               begin
+                  for Team in Sizes'Range loop
+                     declare
+                        Style : constant Flock.Scenarios.Character_Type :=
+                                  Flock.Scenarios.Ship_Character
+                                    (Ship (Team).Performance.Kind);
+                     begin
+                        Teams.Set_Team
+                          (Team,
+                           (case Team is
+                               when 1      =>
+                                 Flock.Scenarios.Convoy_Behaviours (Style),
+                               when 2      =>
+                                 Flock.Scenarios.Fighter_Behaviours (Style),
+                               when others =>
+                                 Flock.Scenarios.Escort_Behaviours (Style)));
+                        World.Set_Fighters
+                          (Team, Flock.Scenarios.Convoy_Habits (Team));
+                     end;
+                  end loop;
+                  Flock.Scenarios.Set_All_Ships
+                    (World, Flight'Access, Ship'Access);
+                  for Step in 1 .. 2_600 loop
+                     exit when not World.Is_Undecided;
+                     Flock.Simulation.Step (World, Teams, 0.1);
+                  end loop;
+                  Total := @ + World.Arrived.Last_Index;
+                  Complete := @
+                    and then World.Boid_Count + World.Lost_Count
+                             + World.Arrived.Last_Index
+                             + World.Destroyed.Last_Index = Count;
+               end;
+            end loop;
+         end return;
+      end Arrivals;
+
+      Alone    : constant Natural := Arrivals ([6, 12], 6);
+      Escorted : constant Natural := Arrivals ([6, 12, 4], 6);
+   begin
+      Check ("convoy: everyone arrives if nobody is in the way",
+             Arrivals ([6, 0], 1) = 6);
+      Check ("convoy: an escort helps traders to get through",
+             Escorted > 2 * Alone and then Escorted >= 12);
+      Check ("convoy: every ship is accounted for", Complete);
+   end Test_Convoy;
+
+   -----------------------
+   -- Test_Convoy_Rules --
+   -----------------------
+
+   procedure Test_Convoy_Rules is
+      use Flock.Boids;
+
+      function New_World
+        (Side  : Natural;
+         Habit : Flock.Worlds.Fighter_Type := (others => <>))
+         return Flock.Worlds.World_Type;
+      --  A Viper at the origin with this Habit, one of another team 50 m
+      --  ahead of it that is on this Side, as the first is on side 1, and a
+      --  third of team 3 that is 100 m above it and an enemy of both
+
+      procedure Pass_Time
+        (World : in out Flock.Worlds.World_Type;
+         Steps : Positive);
+
+      ---------------
+      -- New_World --
+      ---------------
+
+      function New_World
+        (Side  : Natural;
+         Habit : Flock.Worlds.Fighter_Type := (others => <>))
+         return Flock.Worlds.World_Type
+      is
+      begin
+         return World : Flock.Worlds.World_Type := Empty_World do
+            World.Add_Boid (New_Boid (1, Zero, (0.1, 0.0, 0.0)));
+            World.Add_Boid
+              (New_Boid (2, (50.0, 0.0, 0.0), (0.1, 0.0, 0.0), 2));
+            World.Add_Boid
+              (New_Boid (3, (0.0, 100.0, 0.0), (0.0, 0.1, 0.0), 3));
+            for Team in Team_Id range 1 .. 3 loop
+               World.Set_Ship (Team, Elite.Viper, Newtonian);
+            end loop;
+            World.Set_Fighters (1, (Habit with delta Side => 1));
+            World.Set_Fighters (2, (Side => Side, others => <>));
+            World.Set_Fighters (3, (Side => 3, others => <>));
+         end return;
+      end New_World;
+
+      ---------------
+      -- Pass_Time --
+      ---------------
+
+      procedure Pass_Time
+        (World : in out Flock.Worlds.World_Type;
+         Steps : Positive)
+      is
+      begin
+         for Step in 1 .. Steps loop
+            World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+         end loop;
+      end Pass_Time;
+
+      World : Flock.Worlds.World_Type := New_World (Side => 2);
+      Route : Flock.Routes.Route_Type;
+   begin
+      Pass_Time (World, 2);
+      Check ("convoy: teams on different sides fight",
+             World.Boid (1).Target = 2
+             and then not World.Are_Friends (1, 2));
+      World := New_World (Side => 1);
+      Pass_Time (World, 2);
+      Check ("convoy: teams on the same side do not",
+             World.Boid (1).Target = 3 and then World.Boid (2).Target /= 1
+             and then World.Are_Friends (1, 2));
+
+      Pass_Time (World, 20);
+      Check ("convoy: a fighter turns to its target",
+             World.Boid (1).Attitude.Forward.Y > 0.5);
+      World := New_World (1, (Keeps_Course => True, others => <>));
+      Pass_Time (World, 20);
+      Check ("convoy: a pilot that keeps its course does not",
+             World.Boid (1).Attitude.Forward.X > 0.99);
+
+      World := New_World
+        (1, (Protects => 2, Guard_Range => 150.0, others => <>));
+      Pass_Time (World, 2);
+      Check ("convoy: a guard attacks who comes near its charge",
+             World.Boid (1).Target = 3);
+      World := New_World
+        (1, (Protects => 2, Guard_Range => 105.0, others => <>));
+      Pass_Time (World, 2);
+      Check ("convoy: and leaves others alone",
+             World.Boid (1).Target = 0);
+
+      declare
+         Follow : constant Flock.Behaviours.Escorting.Escorting_Behaviour :=
+                    (Team => 2, Distance => 30.0,
+                     Pace => (0.5, 6.0), Response_Time => 1.0);
+         Force  : constant Vector_3 :=
+                    Follow.Force (World.Boid (1), Zero, World);
+      begin
+         Check ("convoy: it flies after its charge instead",
+                Force.X > 1.0 and then abs Force.Y < 0.1);
+      end;
+
+      Route.Waypoints.Append
+        (Flock.Routes.Waypoint_Type'((20.0, 0.0, 0.0), 5.0));
+      World := Empty_World;
+      World.Add_Boid (New_Boid (1, Zero, (10.0, 0.0, 0.0)));
+      World.Add_Boid (New_Boid (2, Zero, (0.0, 10.0, 0.0)));
+      World.Set_Route (1, Route);
+      World.Set_Haven (1);
+      Pass_Time (World, 16);
+      Check ("convoy: a boid that reaches its haven leaves the world",
+             World.Boid_Count = 1 and then World.Arrived.Last_Index = 1
+             and then World.Arrived.First_Element = 1
+             and then World.Lost_Count = 0);
+
+      --  Two ships without an engine
+      World := Empty_World;
+      World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+      World.Set_Ship
+        (1, Flock.Builds.Modular.Design (Flock.Ships.Kind_Trader)
+              .With_Fuel (0.0), Newtonian);
+      World.Set_Route (1, Route);
+      World.Set_Haven (1);
+      Check ("convoy: a ship that drifts to its haven can still arrive",
+             World.Is_Undecided);
+      Pass_Time (World, 260);
+      Check ("convoy: one that has drifted past it cannot",
+             World.Arrived.Last_Index = 1 and then not World.Is_Undecided);
+   end Test_Convoy_Rules;
 
    -------------------
    -- Test_Cruising --
@@ -4108,6 +4332,12 @@ begin
    end if;
    if Chosen ("part_damage") then
       Test_Part_Damage;
+   end if;
+   if Chosen ("convoy") then
+      Test_Convoy;
+   end if;
+   if Chosen ("convoy_rules") then
+      Test_Convoy_Rules;
    end if;
    if Chosen ("run_length") then
       Test_Run_Length;

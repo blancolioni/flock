@@ -26,7 +26,7 @@ package Flock.Simulation is
       Frame_Every : Positive := 1);
    --  Run Step_Count steps, writing the initial state, every
    --  Frame_Every'th step, and the final state. A battle ends sooner:
-   --  Steps_After_Battle after only one team is left.
+   --  Steps_After_Battle after there is nothing left to fight for.
 
    Steps_After_Battle : constant := 50;
 

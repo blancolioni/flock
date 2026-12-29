@@ -210,6 +210,14 @@ test('reads several shots of one ship, and what ships are made of', () => {
   assert.deepEqual(r.designs.get('scout'), parts);
 });
 
+test('knows which boids have arrived, if that is the aim', () => {
+  const start = [boid(1, [0, 0, 0], [0, 0, 0])];
+  const r = parseRecording(file([{ arrived: [], boids: start }, { arrived: [1], boids: [] }]));
+  assert.deepEqual(r.arrived, [[], [1]]);
+  assert.deepEqual(findExplosions(r), []);
+  assert.deepEqual(parseRecording(file([{ boids: start }])).arrived, [null]);
+});
+
 test('counts the steps of the simulator, also between frames', () => {
   const r = { times: [0, 0.5, 1], steps: [0, 5, 10] };
   assert.deepEqual([0, 0.1, 0.49, 0.5, 0.75, 1].map((t) => stepAt(r, t)), [0, 1, 4, 5, 7, 10]);
