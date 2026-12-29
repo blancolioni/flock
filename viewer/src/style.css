@@ -79,7 +79,12 @@ button:hover, .button:hover { background: #283145; }
 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .lost { margin-left: auto; color: #ff9b8f; }
 .broken { margin: 6px 0; font-size: 12px; color: #ff9b8a; }
-.energy { margin-left: auto; width: 60px; height: 10px; }
+.strength { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 11px; color: #8fa3bf; }
+.strength meter { width: 60px; height: 10px; }
+.strength meter::-webkit-meter-optimum-value { background: var(--strength); }
+.strength meter::-moz-meter-bar { background: var(--strength); }
+.energy { --strength: #58a6ff; }
+.hull { --strength: #d9a441; }
 
 .controls {
   display: flex;

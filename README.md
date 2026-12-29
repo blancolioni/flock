@@ -350,7 +350,8 @@ one. Ships are drawn
 at their real size, except that distant ones are enlarged so that you can see
 them. Each ship's edges are lit in its team's colour, which
 turns to red when it is alarmed. In a battle, laser beams have the colour of the
-team that fires, and the panel shows the energy of each ship. Thargons go dark
+team that fires, and the panel shows the energy of each ship, or
+the hull of those made from parts. Energy comes back, and a hull does not. Thargons go dark
 when they go dead. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md). Ships made
 from parts are drawn from the parts in the file. Damaged parts get darker, and broken ones

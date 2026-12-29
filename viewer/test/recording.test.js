@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  brokenParts, findExplosions, frameAt, nearestFrame, parseRecording, sampleTrack, stepAt,
+  brokenParts, findExplosions, frameAt, nearestFrame, parseRecording, sampleTrack, stepAt, strengthName,
 } from '../src/recording.js';
 
 const boid = (id, position, velocity, team = 1) => ({ id, team, position, velocity });
@@ -223,6 +223,8 @@ test('says which parts a ship has lost, and when', () => {
     teams: [{ team: 1, ship: 'scout' }],
     designs: [{ ship: 'scout', parts: [part('hull'), part('fuel_tank'), part('drive')] }],
   }));
+  assert.equal(strengthName(r, r.boids[0]), 'Hull');
+  assert.equal(strengthName(r, { ...r.boids[0], ship: 'thargon' }), 'Energy');
   assert.deepEqual(brokenParts(r, r.boids[0], 0), []);
   assert.deepEqual(brokenParts(r, r.boids[0], 1), ['fuel tank']);
 });

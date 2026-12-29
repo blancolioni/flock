@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { teamColours } from './colours.js';
-import { brokenParts, frameAt, stepAt } from './recording.js';
+import { brokenParts, frameAt, stepAt, strengthName } from './recording.js';
 import { FlockScene } from './scene.js';
 import { shipName } from './ships.js';
 
@@ -93,6 +93,7 @@ export default function Player({ recording, name }) {
           <p className="broken">{followed.name} has lost: {broken.join(', ')}</p>
         )}
         <BoidList
+          recording={recording}
           boids={boids}
           frame={frame}
           caught={recording.caught.at(-1)}
@@ -144,8 +145,17 @@ function Range({ axis, min, max }) {
   );
 }
 
+function Strength({ name, value }) {
+  return (
+    <span className={`strength ${name.toLowerCase()}`}>
+      {name}
+      <meter aria-label={name} value={value} />
+    </span>
+  );
+}
+
 // Memoised, because the player renders again on every animation frame.
-const BoidList = memo(function BoidList({ boids, frame, caught, destroyed, colours, attached, onAttach }) {
+const BoidList = memo(function BoidList({ recording, boids, frame, caught, destroyed, colours, attached, onAttach }) {
   return (
     <div className="boids">
       {boids.map((boid, index) => (
@@ -167,7 +177,7 @@ const BoidList = memo(function BoidList({ boids, frame, caught, destroyed, colou
                 : destroyed?.includes(boid.id) ? 'destroyed' : 'lost'}
             </span>
           ) : boid.energies && (
-            <meter className="energy" aria-label="Energy" value={boid.energies[frame]} />
+            <Strength name={strengthName(recording, boid)} value={boid.energies[frame]} />
           )}
         </button>
       ))}

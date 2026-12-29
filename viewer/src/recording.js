@@ -257,6 +257,12 @@ function findBounds({ boids, obstacles, goals }) {
   return { min, max };
 }
 
+// What the energy of a boid in the file stands for. Ships made from parts have a hull,
+// which does not recover. The others have energy, which does.
+export function strengthName({ designs, ships }, boid) {
+  return designs.has(boid.ship ?? ships.get(boid.team)) ? 'Hull' : 'Energy';
+}
+
 // What kinds of parts a boid's ship has lost, such as ['fuel tank'].
 export function brokenParts({ designs, ships }, boid, frame) {
   const design = designs.get(boid.ship ?? ships.get(boid.team));
