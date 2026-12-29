@@ -2514,7 +2514,17 @@ procedure Flock_Tests is
                             & Hull, "boat").Cockpit;
       begin
          Check ("a design does not need a cockpit",
-                not Plain.Has_Position and then not Has_Layout (Plain));
+                not Plain.Has_Position and then not Has_Layout (Plain)
+                and then Plain.Frame = By_Size);
+         Check ("a cockpit can have a canopy, a bridge or no frame",
+                Parse (Seat & "frame canopy", "boat").Cockpit.Frame = Canopy
+                and then Parse (Seat & "frame bridge", "boat").Cockpit.Frame
+                         = Bridge
+                and then Parse (Seat & "frame none", "boat").Cockpit.Frame
+                         = None);
+         Check_Message
+           ("a cockpit with another frame", Seat & "frame by-size",
+            "boat:7: frame must be canopy, bridge or none");
          Check ("a cockpit can have only a position",
                 Moved.Has_Position and then not Has_Layout (Moved)
                 and then Moved.Position = (1.0, 2.0, -3.0));

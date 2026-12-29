@@ -412,6 +412,7 @@ launcher
 
 cockpit                     # a bridge on top. Its guns fire to the sides, so no crosshair
   position     2 9 0
+  frame        bridge
   centre       markers
   top          warnings
   top-left     damage

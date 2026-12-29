@@ -3,6 +3,9 @@
 
 import { nameShips } from './names.js';
 
+// The simulator counts smaller ships as spheres, and larger ones have a length and sides.
+export const isLarge = (boid) => boid.radius > 6;
+
 const FORMAT = 'flock-2';
 const STRIDE = 6; // position x, y, z, velocity x, y, z
 
@@ -105,8 +108,10 @@ export function parseRecording(text) {
     ships,
     // The parts of each kind of ship that is made from them
     designs: new Map((data.designs ?? []).map((d) => [d.ship, d.parts])),
-    // What their designs say about the cockpit: what goes where, and the eyes of the pilot
+    // What their designs say about the cockpit: what goes where, what
+    // holds the windows, and the eyes of the pilot
     cockpits: new Map((data.designs ?? []).filter((d) => d.cockpit).map((d) => [d.ship, d.cockpit])),
+    windows: new Map((data.designs ?? []).filter((d) => d.frame).map((d) => [d.ship, d.frame])),
     eyes: new Map((data.designs ?? []).filter((d) => d.eyes).map((d) => [d.ship, d.eyes])),
   };
   recording.teams = [...new Set(recording.boids.map((b) => b.team))].sort(

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { onShip, shotOnBand } from './band-hits.js';
-import { findBolts, findExplosions, sampleTrack } from './recording.js';
-import { enlargement, isLarge } from './ships.js';
+import { findBolts, findExplosions, isLarge, sampleTrack } from './recording.js';
+import { enlargement } from './ships.js';
 
 const BOLT_LENGTH = 9; // metres
 const BOLT_RADIUS = 0.15;

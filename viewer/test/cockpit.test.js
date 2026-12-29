@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DEFAULT_LAYOUT, layoutOf, project, readings } from '../src/cockpit.js';
+import { DEFAULT_LAYOUT, frameOf, layoutOf, project, readings } from '../src/cockpit.js';
 import { findEyes } from '../src/eyes.js';
 import { parseRecording } from '../src/recording.js';
 
@@ -42,6 +42,14 @@ test('uses the layout of the design, or the default', () => {
   assert.deepEqual(layoutOf(r, r.boids[0]), cockpit);
   assert.deepEqual(r.eyes.get('gunboat'), [1, 2, 3]);
   assert.equal(layoutOf(r, r.boids[1]), DEFAULT_LAYOUT);
+});
+
+test('has the frame of the design, or one that suits the size', () => {
+  const boids = [ship(1, 1, [0, 0, 0]), ship(2, 2, [0, 0, 9]), ship(3, 2, [9, 0, 0], { radius: 30 })];
+  const r = recording(boids, { design: { frame: 'bridge' } });
+  assert.deepEqual(r.boids.map((boid) => frameOf(r, boid)), ['bridge', 'canopy', 'bridge']);
+  const free = recording([ship(1, 2, [0, 0, 0], { radius: undefined })]);
+  assert.equal(frameOf(free, free.boids[0]), 'none');
 });
 
 test('reads the target, and the missiles that come for this ship only', () => {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildModularShip } from './modular.js';
 import { designName } from './names.js';
 import { parseOoliteModel } from './oolite.js';
+import { isLarge } from './recording.js';
 import cobraModel from './assets/oolite/oolite_cobra3.dat?raw';
 import cobraHull from './assets/oolite/oolite_cobra3_diffuse.png';
 import cobraGun from './assets/oolite/oolite_cobra3_subents.png';
@@ -106,9 +107,6 @@ const TYPICAL_MISSILE_SIZE = 1.6; // so that distant ones look smaller than ship
 // Distant boids are enlarged to stay visible. One of typical size gets this many
 // pixels, and others keep their size relative to it.
 const MIN_BOID_PIXELS = 14;
-
-// The simulator counts smaller ships as spheres, and larger ones have a length and sides.
-export const isLarge = (boid) => boid.radius > 6;
 
 // How much larger than it is to draw a boid at this distance from the camera.
 export function enlargement(boid, distance, metresPerPixel) {

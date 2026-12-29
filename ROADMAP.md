@@ -570,7 +570,8 @@ The viewer can look out of the cockpit of the ship that it follows: ahead, left,
 turns and rolls with the ship. Over the view is a display with a crosshair, a scanner and
 instruments. There is one layout for all ships, and a design in a file can have its own: a
 `cockpit` with the position of the pilot, and the names of the components in each of nine
-places. [The README](README.md#your-own-designs) lists them.
+places. [The README](README.md#your-own-designs) lists them. Small ships have a canopy around the
+view and large ones a bridge, unless the design says otherwise.
 
 - The ship itself is drawn too, so the default position is on top, high enough to see over it. To
   look back, the pilot sits further back. The viewer works this out from the shape, and

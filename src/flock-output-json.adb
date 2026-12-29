@@ -250,6 +250,8 @@ package body Flock.Output.Json is
       return (if Cockpit.Has_Position
               then ", ""eyes"": " & Direction_To_Json (Cockpit.Position)
               else "")
+        & (if Cockpit.Frame in Flock.Cockpits.Chosen_Frame
+           then ", ""frame"": " & Name (Cockpit.Frame'Image) else "")
         & (if Flock.Cockpits.Has_Layout (Cockpit)
            then ", ""cockpit"": {" & To_String (Layout) & "}" else "");
    end Cockpit_To_Json;

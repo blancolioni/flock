@@ -1,6 +1,7 @@
 import {
-  COCKPIT_FOV, distanceText, layoutOf, LOOKS, project, readings,
+  COCKPIT_FOV, distanceText, frameOf, layoutOf, LOOKS, project, readings,
 } from './cockpit.js';
+import { CockpitFrame } from './CockpitFrame.jsx';
 
 // The display of a cockpit, drawn over the view of the scene.
 export function Cockpit({ recording, boid, time, look, eyes, colours }) {
@@ -8,6 +9,7 @@ export function Cockpit({ recording, boid, time, look, eyes, colours }) {
   const layout = layoutOf(recording, boid);
   return (
     <div className="cockpit">
+      <CockpitFrame frame={frameOf(recording, boid)} look={look} />
       {Object.entries(layout).map(([place, names]) => {
         const shown = now.gone ? names.filter((name) => name === 'warnings') : names;
         return (

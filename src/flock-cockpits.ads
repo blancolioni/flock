@@ -30,12 +30,21 @@ package Flock.Cockpits is
 
    type Layout_Type is array (Place_Type) of Component_Vectors.Vector;
 
+   type Frame_Type is
+     (By_Size,
+      --  A bridge for large ships, and a canopy for the others
+      None, Canopy, Bridge);
+   --  What holds the windows
+
+   subtype Chosen_Frame is Frame_Type range None .. Bridge;
+
    type Cockpit_Type is
       record
          Has_Position : Boolean := False;
          Position     : Flock.Vectors.Vector_3;
          --  The eyes of the pilot, with forward as X, up as Y and right as Z.
          --  Without it, the viewer finds a place on top of the ship.
+         Frame        : Frame_Type := By_Size;
          Layout       : Layout_Type;
          --  If this is empty, the viewer has a default
       end record;

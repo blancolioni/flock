@@ -484,13 +484,16 @@ the ship flies, and it is not a part, so it has no mass:
 
     cockpit
       position      2 9 0         # the pilot's eyes
+      frame         bridge        # around the windows
       centre        crosshair markers
       top           warnings
       bottom-left   hull shields
       bottom        scanner
       bottom-right  target speed
 
-Everything is optional. Without a `position` the viewer finds a place on top of the ship. The places are
+Everything is optional. Without a `position` the viewer finds a place on top of the ship. `frame` is
+`canopy`, `bridge` or `none`. Without it, ships longer than about 12 metres have a bridge, and others a
+canopy. The places are
 `top-left`, `top`, `top-right`, `left`, `centre`, `right`, `bottom-left`, `bottom` and `bottom-right`.
 Each can have several components, from top to bottom. If you name any place, you only get
 what you list. Otherwise you get the default, which has all of these:
@@ -584,8 +587,8 @@ that have landed. They are not in `boids` until they go out again, with the same
 
 `designs` has the ships made from parts, if there are any. Each part is a box:
 `position` is its centre and `extent` how far it goes from there each way, in metres,
-both as `[forward, up, right]`. `cockpit` has the components in each place, and `eyes` the
-position of the pilot, if the design says so.
+both as `[forward, up, right]`. `cockpit` has the components in each place, `eyes` the
+position of the pilot, and `frame` what is around the windows, if the design says so.
 
 `missiles` has those in flight, with the id of their `target`, and `blasts` what happened since the previous
 frame: an `explosion` next to a ship, a `puff` for a missile that was destroyed or

@@ -69,8 +69,9 @@ package body Flock.Builds.Modular.Files is
    --  The properties that only this kind of part has
 
    Cockpit_Properties : constant String :=
-                          "position top-left top top-right left centre right"
-                          & " bottom-left bottom bottom-right";
+                          "position frame top-left top top-right left"
+                          & " centre right bottom-left bottom"
+                          & " bottom-right";
 
    function Contains_Word (List, Word : String) return Boolean
    is (Ada.Strings.Fixed.Index (" " & List & " ", " " & Word & " ") > 0);
@@ -309,6 +310,8 @@ package body Flock.Builds.Modular.Files is
             Place   : Place_Type;
             At_Line : Positive);
 
+         function Frame return Chosen_Frame;
+
          ---------
          -- Add --
          ---------
@@ -343,10 +346,28 @@ package body Flock.Builds.Modular.Files is
                   & " shields, walls, damage and warnings", At_Line);
          end Add;
 
+         -----------
+         -- Frame --
+         -----------
+
+         function Frame return Chosen_Frame is
+            Item : constant Property_Type := Properties ("frame");
+         begin
+            for Each in Chosen_Frame loop
+               if Item.Value = In_File (Each'Image) then
+                  return Each;
+               end if;
+            end loop;
+            Fail ("frame must be canopy, bridge or none", Item.Line);
+         end Frame;
+
       begin
          if Properties.Contains ("position") then
             Result.Has_Position := True;
             Result.Position := Vector ("position");
+         end if;
+         if Properties.Contains ("frame") then
+            Result.Frame := Frame;
          end if;
          for Place in Place_Type loop
             if Properties.Contains (In_File (Place'Image)) then

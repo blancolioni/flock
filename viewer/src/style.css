@@ -109,6 +109,8 @@ button:hover, .button:hover { background: #283145; }
   font-size: 12px;
   text-shadow: 0 0 4px #0b0e14, 0 0 2px #0b0e14;
 }
+.frame { position: absolute; inset: 0; width: 100%; height: 100%; fill: #1a2129; }
+.frame path { stroke: #465361; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .place { position: absolute; display: flex; flex-direction: column; gap: 6px; max-width: 32%; }
 .place.top_left { top: 12px; left: 12px; }
 .place.top { top: 12px; left: 50%; translate: -50%; align-items: center; }

@@ -1,5 +1,5 @@
 import { onShip } from './band-hits.js';
-import { brokenParts, frameAt, sampleTrack, strengthName } from './recording.js';
+import { brokenParts, frameAt, isLarge, sampleTrack, strengthName } from './recording.js';
 
 // What a pilot sees around the view, worked out from the recording. Places on a ship are
 // [ahead, above, beside] in metres, with beside to the right.
@@ -36,6 +36,10 @@ const shipOf = ({ ships }, boid) => boid.ship ?? ships.get(boid.team);
 
 export const layoutOf = (recording, boid) =>
   recording.cockpits.get(shipOf(recording, boid)) ?? DEFAULT_LAYOUT;
+
+// What holds the windows: 'canopy', 'bridge' or 'none'. Boids without a ship have no cockpit.
+export const frameOf = (recording, boid) => recording.windows.get(shipOf(recording, boid))
+  ?? (isLarge(boid) ? 'bridge' : boid.radius ? 'canopy' : 'none');
 
 // Where a place on the ship appears in the view, as { x, y } from its centre with y upwards,
 // where 1 is the top edge. `ahead` is false for what is behind the pilot. Then x and y only say
