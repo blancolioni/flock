@@ -43,6 +43,7 @@ that measure whether the flock does what it should.
   `--planet`)
 - Milestone 9, thargons (`--no-thargons`, `--thargons-flock`,
   `--tactics=motherships`)
+- Milestone 10, missiles (`--missiles`, `--no-missiles`, `--ecm`)
 
 ## Milestones
 
@@ -179,24 +180,24 @@ ship. What we found, from 40 battles of each kind with 5 Thargoids:
   in 10 around a planet.
 - It makes no difference whether thargons flock or fight each for itself.
 
-### 10. Missiles
+### 10. Missiles (done)
 
-Ships carry a few missiles, which chase their target and explode near it. In
-Oolite a Viper has one, a Fer-de-Lance two and a Cobra three. A missile is more
-than twice as fast as any of them and turns much harder, but has only 5 energy,
-so a laser can shoot it down. The blast hurts everything close by, teammates
-included. This builds on launching thargons. Decisions to make:
+Ships carry a few missiles, which chase their target and explode near it. As in
+Oolite, a Viper has one, a Fer-de-Lance two and a Cobra three. The blast hurts
+everyone close by. Pilots shoot missiles down or run from them, and ECM is an
+option. What we found, from 60 fights between equal teams of 20 Cobras unless noted:
 
-- When to fire one, since they do not come back.
-- How to escape: dodge until it is out of range, shoot it, or put a rock or
-  planet in between.
-- Whether to include ECM, which destroys missiles. In Oolite, Vipers,
-  Fers-de-Lance and Thargoids always have it, and few Cobras do.
-
-Questions to answer:
-
-- Is it better to fire together, or to save missiles for ships that flee?
-- Does a tight formation suffer more from blasts than a loose one?
+- Missiles decide battles. A team with them beats one without them every time with
+  classic flight, and about 9 in 10 times with Newtonian flight. Classic ships are hit
+  by two in three missiles, and Newtonian ones by a bit more than one in four.
+- It is best to fire them early. Saving them for ships that flee is no better than
+  having none, because they rarely catch those.
+- A tight formation does not suffer more. With classic flight, ships that fight alone
+  still beat a flock, but only 6 in 10 times instead of 8 in 10.
+- They are of little use against Thargoids, whose turrets shoot nearly all of them
+  down.
+- ECM can cancel them out. In 40 battles of each kind, Vipers beat Fers-de-Lance in 30
+  without missiles and 2 with them, and in 19 if both also have ECM.
 
 ### 11. Limited fuel
 

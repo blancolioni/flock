@@ -43,6 +43,9 @@ procedure Flock.Driver is
    Same_Ships  : aliased Boolean := False;
    Planet      : aliased Boolean := False;
    No_Thargons : aliased Boolean := False;
+   No_Missiles : aliased Boolean := False;
+   Missiles    : aliased GNAT.Strings.String_Access;
+   ECM         : aliased Boolean := False;
    Thargons_Flock : aliased Boolean := False;
 
    procedure Load_Options;
@@ -152,6 +155,10 @@ procedure Flock.Driver is
 
    function Chosen_Tactics (Team : Team_Id) return Tactics_Type;
 
+   function Chosen_Missiles
+     (Team : Team_Id)
+      return Flock.Worlds.Missile_Use;
+
    function Battle_Behaviours
      (Team : Team_Id)
       return Flock.Behaviours.Behaviour_List
@@ -231,6 +238,27 @@ procedure Flock.Driver is
          return Flock.Boids.Classic;
       end if;
    end Chosen_Flight;
+
+   ---------------------
+   -- Chosen_Missiles --
+   ---------------------
+
+   function Chosen_Missiles
+     (Team : Team_Id)
+      return Flock.Worlds.Missile_Use
+   is
+      Choice : constant String := Item (Missiles.all, Positive (Team));
+   begin
+      if No_Missiles or else Choice = "none" then
+         return Flock.Worlds.No_Missiles;
+      elsif Choice in "" | "early" then
+         return Flock.Worlds.Fire_Early;
+      elsif Choice = "save" then
+         return Flock.Worlds.Save_For_Fleeing;
+      else
+         raise Usage_Error with "--missiles must be early, save or none";
+      end if;
+   end Chosen_Missiles;
 
    -----------------
    -- Chosen_Ship --
@@ -440,6 +468,22 @@ procedure Flock.Driver is
          Long_Switch => "--no-thargons",
          Help        => "Thargoids do not launch thargons, for battle");
       Define_Switch
+        (Config, Missiles'Access,
+         Long_Switch => "--missiles=",
+         Help        =>
+           "early (default), save (for ships that flee) or none, for battle."
+           & " A,B gives each team its own.",
+         Argument    => "USE");
+      Define_Switch
+        (Config, No_Missiles'Access,
+         Long_Switch => "--no-missiles",
+         Help        => "Nobody has missiles, for battle");
+      Define_Switch
+        (Config, ECM'Access,
+         Long_Switch => "--ecm",
+         Help        =>
+           "Ships use ECM against missiles, if they have it, for battle");
+      Define_Switch
         (Config, Thargons_Flock'Access,
          Long_Switch => "--thargons-flock",
          Help        =>
@@ -506,6 +550,15 @@ procedure Flock.Driver is
          & (if World.Launched_Count > 0
             then World.Launched_Count'Image & " thargons launched," else "")
          & World.Contact_Count'Image & " contacts");
+      if World.Missile_Counts.Launched > 0 then
+         Ada.Text_IO.Put_Line
+           ("Missiles:" & World.Missile_Counts.Launched'Image & " launched,"
+            & World.Missile_Counts.Hit'Image & " hit,"
+            & World.Missile_Counts.Shot_Down'Image & " shot down,"
+            & World.Missile_Counts.Jammed'Image & " jammed,"
+            & World.Missile_Counts.Blocked'Image & " hit an obstacle,"
+            & World.Missile_Counts.Gave_Up'Image & " gave up");
+      end if;
    end Report;
 
    ---------
@@ -688,6 +741,8 @@ begin
                               when others => 1.0),
                 Hidden_By_Obstacles => Planet,
                 Launches => not No_Thargons,
+                Missiles => Chosen_Missiles (Team),
+                ECM => ECM,
                 Mothership_Cost =>
                   (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
                 others => <>));

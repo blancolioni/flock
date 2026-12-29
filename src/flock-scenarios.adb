@@ -6,6 +6,7 @@ with Flock.Behaviours.Attacking;
 with Flock.Behaviours.Avoidance;
 with Flock.Behaviours.Cohesion;
 with Flock.Behaviours.Cruising;
+with Flock.Behaviours.Dodging;
 with Flock.Behaviours.Evading;
 with Flock.Behaviours.Fleeing;
 with Flock.Behaviours.Goals;
@@ -297,6 +298,10 @@ package body Flock.Scenarios is
          List.Append
            (Flock.Behaviours.Fleeing.Fleeing_Behaviour'
               (Speed => 14.0, Response_Time => 1.0),
+            Weight   => 1.0,
+            Priority => 3);
+         List.Append
+           (Flock.Behaviours.Dodging.Dodging_Behaviour'(Acceleration => 6.0),
             Weight   => 1.0,
             Priority => 3);
          List.Append

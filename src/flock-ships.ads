@@ -71,6 +71,9 @@ package Flock.Ships is
          Laser              : Laser_Type;
          Drones             : Natural := 0;
          --  How many thargons it carries
+         Missiles           : Natural := 0;
+         ECM_Share          : Non_Negative_Real := 0.0;
+         --  The share of these ships that have ECM, which destroys missiles
       end record;
    --  The limits of a ship, in metres, radians and seconds. It can roll and
    --  pitch equally well both ways, and slow down as hard as it speeds up.
@@ -106,6 +109,13 @@ package Flock.Ships is
 
    function Is_Mothership (Ship : Ship_Type) return Boolean
    is (Ship.Drones > 0);
+
+   function Has_ECM
+     (Ship : Ship_Type;
+      Id   : Boid_Id)
+      return Boolean
+   is (Real (Id mod 20) < 20.0 * Ship.ECM_Share);
+   --  Whether the ship of this boid is one of those with ECM
 
    function Is_Drone (Ship : Ship_Type) return Boolean
    is (Ship.Kind = Kind_Thargon);
@@ -156,7 +166,9 @@ private
       Reach, Speed, Thrust, Roll, Pitch : Positive_Real;
       Energy, Recharge                  : Positive_Real;
       Laser                             : Laser_Type;
-      Drones                            : Natural := 0)
+      Drones                            : Natural := 0;
+      Missiles                          : Natural := 0;
+      ECM_Share                         : Non_Negative_Real := 0.0)
       return Ship_Type
    is (Kind               => Kind,
        Radius             => Reach / Scale,
@@ -172,13 +184,16 @@ private
        Max_Energy         => Energy,
        Recharge_Rate      => Recharge,
        Laser              => Laser,
-       Drones             => Drones);
+       Drones             => Drones,
+       Missiles           => Missiles,
+       ECM_Share          => ECM_Share);
    --  Reach is the distance from the centre of Oolite's model to its furthest
    --  point. The other arguments are max_flight_speed, thrust,
    --  max_flight_roll, max_flight_pitch, max_energy, energy_recharge_rate,
-   --  forward_weapon_type and missiles from Oolite's shipdata.plist. As in
-   --  Oolite, acceleration is five times thrust, and the player's ship
-   --  takes half a second to reach its full turn rate.
+   --  forward_weapon_type, missiles (which are the thargons of a Thargoid)
+   --  and has_ecm from Oolite's shipdata.plist. As in Oolite, acceleration is
+   --  five times thrust, and the player's ship takes half a second to reach
+   --  its full turn rate.
    --  None of these ships has its own limit for yaw, and Oolite then uses
    --  the one for pitch.
 
@@ -214,19 +229,23 @@ private
    Cobra_Mark_III : constant Ship_Type :=
                       From_Oolite
                         (Kind_Cobra, 72.70, 350.0, 32.0, 2.0, 1.0,
-                         256.0, 4.0, Beam_Laser);
+                         256.0, 4.0, Beam_Laser,
+                         Missiles => 3, ECM_Share => 0.15);
    Fer_De_Lance   : constant Ship_Type :=
                       From_Oolite
                         (Kind_Fer_De_Lance, 47.75, 300.0, 36.0, 3.6, 1.0,
-                         150.0, 4.5, Beam_Laser);
+                         150.0, 4.5, Beam_Laser,
+                         Missiles => 2, ECM_Share => 1.0);
    Viper          : constant Ship_Type :=
                       From_Oolite
                         (Kind_Viper, 35.06, 320.0, 32.0, 2.8, 1.8,
-                         180.0, 4.0, Beam_Laser);
+                         180.0, 4.0, Beam_Laser,
+                         Missiles => 1, ECM_Share => 1.0);
    Thargoid       : constant Ship_Type :=
                       From_Oolite
                         (Kind_Thargoid, 86.15, 500.0, 50.0, 2.0, 1.0,
-                         600.0, 4.0, Thargoid_Laser, Drones => 5);
+                         600.0, 4.0, Thargoid_Laser,
+                         Drones => 5, ECM_Share => 1.0);
    Thargon        : constant Ship_Type :=
                       From_Oolite
                         (Kind_Thargon, 22.18, 450.0, 40.0, 2.0, 1.0,

@@ -24,6 +24,11 @@ export function parseRecording(text) {
   const times = Float64Array.from(frames, (frame) => frame.time);
   const boids = buildTracks(frames, 'boids');
   const obstacles = buildTracks(frames, 'obstacles');
+  const missiles = buildTracks(frames.map((f) => ({ missiles: f.missiles ?? [] })), 'missiles');
+
+  const missileTeam = new Map(
+    frames.flatMap((f) => f.missiles ?? []).map((m) => [m.id, m.team]),
+  );
 
   const teamOf = new Map();
   const radiusOf = new Map();
@@ -72,6 +77,14 @@ export function parseRecording(text) {
     shots: frames.map((frame) =>
       frame.boids.filter((b) => b.shot).map((b) => ({ by: b.id, ...b.shot })),
     ),
+    missiles: missiles.map((track) => ({
+      ...track,
+      team: missileTeam.get(track.id),
+      ups: findUps(track),
+      thrusts: new Float32Array(frames.length).fill(20), // the engine is always on
+    })),
+    // Missiles that exploded, those destroyed without hurting anyone, and ECM
+    blasts: frames.flatMap((frame) => frame.blasts ?? []),
     // Which ship each team flies, if the file says so
     ships: new Map((data.teams ?? []).map((t) => [t.team, t.ship])),
   };

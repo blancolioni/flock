@@ -62,6 +62,8 @@ package Flock.Boids is
          Reload     : Non_Negative_Real := 0.0;
          --  Seconds until its laser can fire again
          Target     : Boid_Id'Base      := 0;
+         Target_At  : Real              := Never;
+         --  When it chose this target
          Retreating : Boolean           := False;
          Last_Hit   : Real              := Never;
          Hit_By     : Boid_Id'Base      := 0;
@@ -74,6 +76,11 @@ package Flock.Boids is
          Drones     : Natural           := 0;
          Launch_In  : Non_Negative_Real := 0.0;
          --  Thargons that it can still launch, and seconds until the next
+         Missiles   : Natural           := 0;
+         Missile_In : Non_Negative_Real := 0.0;
+         ECM_In     : Non_Negative_Real := 0.0;
+         --  Missiles left, and seconds until it can launch another or use
+         --  its ECM again
          Inert      : Boolean           := False;
          --  A thargon without a mothership does nothing, and is left alone
       end record;
@@ -101,7 +108,7 @@ package Flock.Boids is
       Flight : Ship_Flight := Classic);
    --  Put Boid in Ship, facing the way it moves. It gets the size of the
    --  ship, and keeps its velocity, within the limits of a Classic ship.
-   --  It has all of its energy, and all of its thargons.
+   --  It has all of its energy, thargons and missiles.
 
    procedure Update
      (Boid      : in out Boid_Type;

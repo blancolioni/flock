@@ -7,6 +7,7 @@ import { createShip } from './ships.js';
 
 const FREE_SIZE = 2; // metres, along the longest side, for boids without a ship
 const TYPICAL_SHIP_SIZE = 4;
+const TYPICAL_MISSILE_SIZE = 1.6; // so that distant ones look smaller than ships
 // Distant boids are enlarged to stay visible. One of typical size gets this many
 // pixels, and others keep their size relative to it.
 const MIN_BOID_PIXELS = 14;
@@ -83,12 +84,15 @@ export class FlockScene {
 
   addBoids() {
     this.sizes = new Map(); // of each boid along its longest side, in metres
+    const missiles = this.recording.missiles.map((m) => ({ ...m, ship: 'missile', radius: 0.42 }));
     // One fleet for each kind of ship in each team
     const kinds = new Map(
-      this.recording.boids.map(({ team, ship }) => [`${team} ${ship}`, { team, ship }]),
+      [...this.recording.boids, ...missiles].map(
+        ({ team, ship }) => [`${team} ${ship}`, { team, ship }],
+      ),
     );
     this.fleets = [...kinds.values()].map(({ team, ship }) => {
-      const boids = this.recording.boids.filter(
+      const boids = [...this.recording.boids, ...missiles].filter(
         (boid) => boid.team === team && boid.ship === ship,
       );
       const { geometry, reach, materials, nozzles, highlight } = createShip(
@@ -309,7 +313,8 @@ export class FlockScene {
         position.fromArray(this.state.position);
         this.findAxes();
         const distance = position.distanceTo(this.camera.position);
-        const typical = boid.radius ? TYPICAL_SHIP_SIZE : FREE_SIZE;
+        const typical = boid.ship === 'missile' ? TYPICAL_MISSILE_SIZE
+          : boid.radius ? TYPICAL_SHIP_SIZE : FREE_SIZE;
         const enlarge = Math.max(
           1, (MIN_BOID_PIXELS * metresPerPixel * distance) / typical,
         );

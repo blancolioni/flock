@@ -1,4 +1,5 @@
 with Flock.Worlds.Combat;
+with Flock.Worlds.Missile_Combat;
 
 package body Flock.Worlds is
 
@@ -53,6 +54,31 @@ package body Flock.Worlds is
    begin
       World.Obstacles.Append (Obstacle);
    end Add_Obstacle;
+
+   --------------------
+   -- Can_Shoot_Down --
+   --------------------
+
+   function Can_Shoot_Down
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type;
+      Index : Positive)
+      return Boolean
+   is
+      use Flock.Vectors;
+      Offset     : constant Vector_3 :=
+                     World.Missiles (Index).Position - Boid.Position;
+      Wide_Angle : constant := 0.5;
+      --  The cosine of the largest angle from the nose to the missile
+   begin
+      return not Boid.Inert
+        and then not Boid.Retreating
+        and then Norm (Offset) <= Boid.Ship.Laser.Reach
+        and then
+          (Boid.Ship.Laser.Turret
+           or else Dot (Normalise (Offset), Boid.Attitude.Forward)
+                   > Wide_Angle);
+   end Can_Shoot_Down;
 
    ----------------
    -- Catch_Prey --
@@ -304,6 +330,36 @@ package body Flock.Worlds is
          Process (Item.Neighbour, Item.Offset, Item.Distance);
       end loop;
    end For_Each_Teammate;
+
+   ----------------------
+   -- Incoming_Missile --
+   ----------------------
+
+   function Incoming_Missile
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Natural
+   is
+      use Flock.Vectors;
+      Nearest : Real := Missile_Combat.Notice_Range;
+   begin
+      return Result : Natural := 0 do
+         for I in 1 .. World.Missiles.Last_Index loop
+            declare
+               Offset : constant Vector_3 :=
+                          World.Missiles (I).Position - Boid.Position;
+            begin
+               if World.Missiles (I).Target = Boid.Id
+                 and then Norm (Offset) <= Nearest
+                 and then Flock.Boids.Can_See (Boid, Offset)
+               then
+                  Nearest := Norm (Offset);
+                  Result := I;
+               end if;
+            end;
+         end loop;
+      end return;
+   end Incoming_Missile;
 
    ----------------
    -- Move_Apart --

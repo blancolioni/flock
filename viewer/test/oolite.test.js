@@ -8,6 +8,7 @@ const SHIPS = {
   ferdelance: { faces: 601, materials: ['Engine', 'Hull'] },
   viper: { faces: 699, materials: ['Engine', 'Hull'] },
   thargoid: { faces: 624, materials: ['Hull'] },
+  missile: { faces: 190, materials: ['Hull'] },
   thargon: { faces: 157, materials: ['Hull'] },
 };
 

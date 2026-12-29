@@ -1,5 +1,7 @@
 with Ada.Numerics.Generic_Elementary_Functions;
 
+with Flock.Worlds.Missile_Combat;
+
 package body Flock.Worlds.Combat is
 
    use Flock.Vectors;
@@ -12,10 +14,6 @@ package body Flock.Worlds.Combat is
    --  A pilot fires if the laser would pass within this many radii of the
    --  centre of the target. Some shots therefore miss.
 
-   Safety_Margin : constant := 1.0;
-   --  A pilot does not fire if the laser would pass this close to the hull
-   --  of a teammate, in metres
-
    Keep_Target : constant := 0.7;
    --  A pilot only changes to a target that is nearer than this share of the
    --  distance to the present one
@@ -23,15 +21,6 @@ package body Flock.Worlds.Combat is
    Memory : constant := 5.0;
    --  A pilot knows where a ship that hit it is, seen or not, for this many
    --  seconds
-
-   function Is_Hidden
-     (World : World_Type'Class;
-      Boid  : Flock.Boids.Boid_Type;
-      Other : Flock.Boids.Boid_Type)
-      return Boolean;
-   --  Whether an obstacle hides Other from Boid, a fighter
-
-   type Real_Array is array (Positive range <>) of Non_Negative_Real;
 
    function Is_Enemy
      (World       : World_Type'Class;
@@ -50,17 +39,11 @@ package body Flock.Worlds.Combat is
        and then not Boid.Inert
        and then Boid.Flight in Flock.Boids.Ship_Flight);
 
-   function Miss_Distance
-     (Offset, Direction : Vector_3)
-      return Non_Negative_Real
-   is (Norm (Offset - Direction * Dot (Offset, Direction)));
-   --  How far a line in Direction, a unit vector, passes from Offset
-
    procedure Shoot
      (World     : in out World_Type'Class;
       Index     : Positive;
       Time_Step : Positive_Real;
-      Damage    : in out Real_Array);
+      Damage    : in out Missile_Combat.Damage_Array);
    --  Let one ship fire if it can, and add what it does to Damage
 
    procedure Choose_Targets (World : in out World_Type'Class);
@@ -82,13 +65,26 @@ package body Flock.Worlds.Combat is
       Time_Step : Positive_Real)
       return Flock.Vectors.Vector_3
    is
-      Index : constant Natural :=
+      Index  : constant Natural :=
                 (if Is_Armed (World, Boid) and then not Boid.Retreating
                    and then not Boid.Ship.Laser.Turret
                  then World.Find (Boid.Target) else 0);
+      Threat : constant Natural :=
+                 (if World.Missiles.Is_Empty then 0
+                  else World.Incoming_Missile (Boid));
    begin
-      if Index = 0
-        or else Is_Hidden (World, Boid, World.Boids (Index))
+      if Threat > 0
+        and then Is_Armed (World, Boid)
+        and then not Boid.Ship.Laser.Turret
+        and then World.Can_Shoot_Down (Boid, Threat)
+      then
+         return Normalise
+           (World.Missiles (Threat).Position - Boid.Position
+            + (Flock.Missiles.Velocity (World.Missiles (Threat))
+               - Boid.Velocity) * Time_Step);
+      elsif Index = 0
+        or else Missile_Combat.Is_Hidden
+                  (World, Boid, World.Boids (Index).Position)
       then
          return Zero;
       end if;
@@ -174,7 +170,8 @@ package body Flock.Worlds.Combat is
                         or else (Neighbour.Id = Boid.Hit_By
                                  and then World.Time - Boid.Last_Hit
                                           < Memory))
-              and then not Is_Hidden (World, Boid, Neighbour)
+              and then not Missile_Combat.Is_Hidden
+                             (World, Boid, Neighbour.Position)
             then
                if Neighbour.Id = Boid.Target then
                   Cost := @ * Keep_Target;
@@ -212,7 +209,10 @@ package body Flock.Worlds.Combat is
          end if;
       end loop;
       for I in Targets'Range loop
-         World.Boids (I).Target := Targets (I);
+         if World.Boids (I).Target /= Targets (I) then
+            World.Boids (I).Target := Targets (I);
+            World.Boids (I).Target_At := World.Time;
+         end if;
       end loop;
    end Choose_Targets;
 
@@ -224,7 +224,8 @@ package body Flock.Worlds.Combat is
      (World     : in out World_Type'Class;
       Time_Step : Positive_Real)
    is
-      Damage : Real_Array (1 .. World.Boids.Last_Index) := [others => 0.0];
+      Damage : Missile_Combat.Damage_Array (1 .. World.Boids.Last_Index) :=
+                 [others => 0.0];
 
       procedure Update_Retreat
         (Boid   : in out Flock.Boids.Boid_Type;
@@ -266,6 +267,8 @@ package body Flock.Worlds.Combat is
          return;
       end if;
 
+      Missile_Combat.Fly (World, Time_Step, Damage);
+      Missile_Combat.Jam (World, Time_Step);
       for I in Damage'Range loop
          if Is_Armed (World, World.Boids (I)) then
             Shoot (World, I, Time_Step, Damage);
@@ -294,37 +297,8 @@ package body Flock.Worlds.Combat is
       Stop_Drones (World);
       Launch_Drones (World, Time_Step);
       Choose_Targets (World);
+      Missile_Combat.Launch (World, Time_Step);
    end Fight;
-
-   ---------------
-   -- Is_Hidden --
-   ---------------
-
-   function Is_Hidden
-     (World : World_Type'Class;
-      Boid  : Flock.Boids.Boid_Type;
-      Other : Flock.Boids.Boid_Type)
-      return Boolean
-   is
-      Line : constant Vector_3 := Other.Position - Boid.Position;
-
-      function Nearest_Point (Position : Vector_3) return Vector_3
-      is (Boid.Position
-          + Line * Real'Max
-              (0.0,
-               Real'Min
-                 (1.0,
-                  Dot (Position - Boid.Position, Line) / Dot (Line, Line))));
-      --  The point between the two that is nearest to Position
-
-   begin
-      return World.Fighters (Boid.Team).Hidden_By_Obstacles
-        and then Line /= Zero
-        and then (for some Obstacle of World.Obstacles =>
-                    Norm (Nearest_Point (Obstacle.Position)
-                          - Obstacle.Position)
-                    < Obstacle.Radius);
-   end Is_Hidden;
 
    -------------------
    -- Launch_Drones --
@@ -403,17 +377,23 @@ package body Flock.Worlds.Combat is
      (World     : in out World_Type'Class;
       Index     : Positive;
       Time_Step : Positive_Real;
-      Damage    : in out Real_Array)
+      Damage    : in out Missile_Combat.Damage_Array)
    is
       Boid   : Flock.Boids.Boid_Type renames World.Boids (Index);
       Laser  : Flock.Ships.Laser_Type renames Boid.Ship.Laser;
       Target : constant Natural := World.Find (Boid.Target);
+      Threat : constant Natural :=
+                 (if World.Missiles.Is_Empty then 0
+                  else World.Incoming_Missile (Boid));
       Beam   : Vector_3 := Zero;
       --  The direction of the shot
 
-      function Can_Fire return Boolean;
-      --  Whether the laser points at the target, with no teammates near the
-      --  beam
+      function Can_Fire
+        (Position : Vector_3;
+         Radius   : Non_Negative_Real)
+         return Boolean;
+      --  Point a turret at a sphere, and see whether the laser points at it
+      --  with no teammates near the beam
 
       function Distance_To
         (Position : Vector_3;
@@ -426,21 +406,21 @@ package body Flock.Worlds.Combat is
       -- Can_Fire --
       --------------
 
-      function Can_Fire return Boolean is
-         Goal   : Flock.Boids.Boid_Type renames World.Boids (Target);
-         Offset : constant Vector_3 := Goal.Position - Boid.Position;
+      function Can_Fire
+        (Position : Vector_3;
+         Radius   : Non_Negative_Real)
+         return Boolean
+      is
+         Offset : constant Vector_3 := Position - Boid.Position;
       begin
+         Beam :=
+           (if Laser.Turret then Normalise (Offset)
+            else Boid.Attitude.Forward);
          return Dot (Offset, Beam) > 0.0
-           and then Norm (Offset) - Goal.Radius <= Laser.Reach
-           and then Miss_Distance (Offset, Beam) <= Near_Enough * Goal.Radius
-           and then
-             (for all Other of World.Boids =>
-                Other.Team /= Boid.Team
-                or else Other.Id = Boid.Id
-                or else Dot (Other.Position - Boid.Position, Beam)
-                        not in 0.0 .. Laser.Reach + Other.Radius
-                or else Miss_Distance (Other.Position - Boid.Position, Beam)
-                        > Other.Radius + Safety_Margin);
+           and then Norm (Offset) - Radius <= Laser.Reach
+           and then Miss_Distance (Offset, Beam) <= Near_Enough * Radius
+           and then not Missile_Combat.Is_In_Way
+                          (World, Boid, Beam, Laser.Reach);
       end Can_Fire;
 
       -----------------
@@ -467,14 +447,16 @@ package body Flock.Worlds.Combat is
       Shots : Natural := 0;
       Reach : Real := Laser.Reach;
       Hit   : Natural := 0;
+      Down  : Natural := 0;
+      --  The ship or missile at the end of the beam
    begin
-      if Target > 0 then
-         Beam :=
-           (if Laser.Turret
-            then Normalise (World.Boids (Target).Position - Boid.Position)
-            else Boid.Attitude.Forward);
-      end if;
-      if Target = 0 or else not Can_Fire then
+      if not (Threat > 0
+              and then Can_Fire (World.Missiles (Threat).Position,
+                                 Flock.Missiles.Radius))
+        and then not (Target > 0
+                      and then Can_Fire (World.Boids (Target).Position,
+                                         World.Boids (Target).Radius))
+      then
          Boid.Reload := Wait;
          return;
       end if;
@@ -505,6 +487,21 @@ package body Flock.Worlds.Combat is
               Distance_To (World.Boids (I).Position, World.Boids (I).Radius);
          end if;
       end loop;
+
+      for I in 1 .. World.Missiles.Last_Index loop
+         if Distance_To
+              (World.Missiles (I).Position, Flock.Missiles.Radius) < Reach
+         then
+            Down := I;
+            Reach :=
+              Distance_To
+                (World.Missiles (I).Position, Flock.Missiles.Radius);
+         end if;
+      end loop;
+      if Down > 0 then
+         Hit := 0;
+         Missile_Combat.Shoot_Down (World, Down);
+      end if;
 
       Boid.Last_Shot := World.Time;
       Boid.Shot_End := Boid.Position + Beam * Reach;

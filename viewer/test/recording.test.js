@@ -225,6 +225,19 @@ test('reads thargons that are launched and go dead', () => {
   assert.equal(r.bounds.max[0], 6); // does not follow the one that drifts away
 });
 
+test('reads missiles and blasts', () => {
+  const boids = [boid(1, [0, 0, 0], [0, 0, 0])];
+  const missile = { id: 1, team: 2, position: [30, 0, 0], velocity: [-30, 0, 0] };
+  const blast = { kind: 'explosion', time: 2.5, position: [1, 0, 0], radius: 1.3 };
+  const r = parseRecording(file([{ boids }, { boids, missiles: [missile] }, { boids, blasts: [blast] }]));
+  assert.equal(r.missiles.length, 1);
+  assert.equal(r.missiles[0].team, 2);
+  assert.equal(r.missiles[0].first, 1);
+  assert.deepEqual(r.blasts, [blast]);
+  const quiet = parseRecording(file([{ boids }]));
+  assert.deepEqual([quiet.missiles, quiet.blasts], [[], []]);
+});
+
 test('has no battle in other files', () => {
   const r = parseRecording(file([{ boids: [boid(1, [0, 0, 0], [0, 0, 0])] }]));
   assert.deepEqual([r.destroyed, r.shots, r.ships.size], [[null], [[]], 0]);

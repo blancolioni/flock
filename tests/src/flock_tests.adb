@@ -17,6 +17,7 @@ with Flock.Behaviours.Separation;
 with Flock.Boids;
 with Flock.Gravity;
 with Flock.Metrics;
+with Flock.Missiles;
 with Flock.Obstacles;
 with Flock.Routes;
 with Flock.Scenarios;
@@ -94,6 +95,8 @@ procedure Flock_Tests is
    procedure Test_Battle_Around_Planet;
    procedure Test_Hiding;
    procedure Test_Thargons;
+   procedure Test_Missiles;
+   procedure Test_Battle_With_Missiles;
    procedure Test_Battle_With_Thargons;
    procedure Test_Teams_That_Differ;
    procedure Test_Ship_Sizes;
@@ -846,6 +849,83 @@ procedure Flock_Tests is
       Check ("battle around planet: 20 Vipers beat 5 Thargoids",
              Left (1) > 60 and then Left (2) = 0);
    end Test_Battle_Around_Planet;
+
+   -------------------------------
+   -- Test_Battle_With_Missiles --
+   -------------------------------
+
+   procedure Test_Battle_With_Missiles is
+      use Flock.Worlds;
+
+      type Use_Pair is array (Team_Id range 1 .. 2) of Missile_Use;
+
+      function Fight (Uses : Use_Pair) return Survivors;
+      --  Cobras left after 4 runs that start with 20 in each team
+
+      -----------
+      -- Fight --
+      -----------
+
+      function Fight (Uses : Use_Pair) return Survivors is
+         function Flight
+           (Unused_Team : Team_Id)
+            return Flock.Boids.Flight_Model
+         is (Flock.Boids.Classic);
+
+         Teams   : Flock.Behaviours.Team_Behaviours;
+         Counts  : Missile_Counts_Type;
+         Adds_Up : Boolean := True;
+      begin
+         for Team in Uses'Range loop
+            Teams.Set_Team
+              (Team, Flock.Scenarios.Fighter_Behaviours
+                       (Flock.Scenarios.Team_Character (1)));
+         end loop;
+         return Left : Survivors := [others => 0] do
+            for Seed in 1 .. 4 loop
+               declare
+                  World : World_Type := Flock.Scenarios.Battle (40, 2, Seed);
+               begin
+                  for Team in Uses'Range loop
+                     World.Set_Fighters
+                       (Team, (Missiles => Uses (Team), others => <>));
+                  end loop;
+                  Flock.Scenarios.Set_All_Ships
+                    (World, Flight'Access, Same_Ships => True);
+                  for Step in 1 .. 1_200 loop
+                     Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+                  end loop;
+                  for Boid of World.Boids loop
+                     Left (Boid.Team) := @ + 1;
+                  end loop;
+                  Counts := World.Missile_Counts;
+                  Adds_Up := @
+                    and then Counts.Launched > 0
+                    and then Counts.Launched
+                             = Counts.Hit + Counts.Shot_Down + Counts.Jammed
+                               + Counts.Blocked + Counts.Gave_Up
+                               + World.Missile_Count
+                    and then World.Boid_Count + World.Lost_Count
+                             + World.Destroyed.Last_Index = 40;
+               end;
+            end loop;
+            Ada.Text_IO.Put_Line
+              ("battle with missiles: " & Left (1)'Image & " to"
+               & Left (2)'Image & " left");
+            Check ("battle with missiles: all missiles are accounted for",
+                   Adds_Up);
+         end return;
+      end Fight;
+
+      Against_None : constant Survivors := Fight ([Fire_Early, No_Missiles]);
+      Against_Save : constant Survivors :=
+                       Fight ([Fire_Early, Save_For_Fleeing]);
+   begin
+      Check ("battle with missiles: they win battles",
+             Against_None (1) > 4 * Against_None (2));
+      Check ("battle with missiles: it is better not to save them",
+             Against_Save (1) > 4 * Against_Save (2));
+   end Test_Battle_With_Missiles;
 
    -------------------------------
    -- Test_Battle_With_Thargons --
@@ -1757,6 +1837,167 @@ procedure Flock_Tests is
    --------------------
    -- Test_Newtonian --
    --------------------
+
+   -------------------
+   -- Test_Missiles --
+   -------------------
+
+   procedure Test_Missiles is
+      use Flock.Worlds;
+
+      function New_World
+        (Target   : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+         Distance : Real        := 200.0;
+         Facing   : Real        := 1.0;
+         Missiles : Missile_Use := Fire_Early;
+         ECM      : Boolean     := False)
+         return World_Type;
+      --  A Cobra of team 1 at the origin that has missiles, and a ship of
+      --  team 2 at Distance along +X that has none. Facing is 1.0 if that
+      --  one flies away, and -1.0 if it comes closer.
+
+      procedure Pass_Time
+        (World : in out World_Type;
+         Steps : Positive);
+      --  Let everyone drift
+
+      function Damage_At (Gap : Real) return Real
+      is (Flock.Missiles.Damage (Gap, Closing => 0.0));
+
+      ---------------
+      -- New_World --
+      ---------------
+
+      function New_World
+        (Target   : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+         Distance : Real        := 200.0;
+         Facing   : Real        := 1.0;
+         Missiles : Missile_Use := Fire_Early;
+         ECM      : Boolean     := False)
+         return World_Type
+      is
+      begin
+         return World : World_Type := Empty_World do
+            World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+            World.Add_Boid
+              (New_Boid (2, (Distance, 0.0, 0.0), (Facing, 0.0, 0.0), 2));
+            World.Set_Ship (1, Flock.Ships.Cobra_Mark_III);
+            World.Set_Ship (2, Target);
+            World.Set_Fighters (1, (Missiles => Missiles, others => <>));
+            World.Set_Fighters (2, (ECM => ECM, others => <>));
+         end return;
+      end New_World;
+
+      ---------------
+      -- Pass_Time --
+      ---------------
+
+      procedure Pass_Time
+        (World : in out World_Type;
+         Steps : Positive)
+      is
+      begin
+         for Step in 1 .. Steps loop
+            World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+         end loop;
+      end Pass_Time;
+
+      World : World_Type := New_World;
+   begin
+      Check ("missiles: a blast is as strong anywhere close by",
+             Close (Damage_At (0.0), 180.0)
+             and then Close (Damage_At (1.3), 180.0));
+      Check ("missiles: and four times weaker twice as far away",
+             Close (Damage_At (2.6), 45.0));
+      Check ("missiles: and gone in the end",
+             Damage_At (17.0) > 0.0 and then Damage_At (18.0) = 0.0);
+      Check ("missiles: a fast one does more damage",
+             Close (Flock.Missiles.Damage (0.0, 30.0), 255.0));
+
+      Pass_Time (World, 5);
+      Check ("missiles: gives the laser a chance first",
+             World.Missile_Counts.Launched = 0);
+      Pass_Time (World, 8);
+      Check ("missiles: one leaves for a target that a laser cannot reach",
+             World.Missile_Count = 1
+             and then World.Missile (1).Target = 2
+             and then World.Boid (1).Missiles = 2);
+      Pass_Time (World, 40);
+      Check ("missiles: no second while the first is on its way",
+             World.Missile_Counts.Launched = 1);
+      Pass_Time (World, 50);
+      Check ("missiles: it hits a ship that does not defend itself",
+             World.Missile_Counts.Hit = 1);
+      Check ("missiles: and hurts it",
+             World.Boid_Count = 2
+             and then World.Boid (2).Energy < 100.0
+             and then Close (World.Boid (1).Energy, 256.0));
+
+      World := New_World (Missiles => No_Missiles);
+      Pass_Time (World, 20);
+      Check ("missiles: none without permission",
+             World.Missile_Counts.Launched = 0);
+      World := New_World (Distance => 100.0);
+      Pass_Time (World, 40);
+      Check ("missiles: none while the laser hits",
+             World.Missile_Counts.Launched = 0);
+      World := New_World (Missiles => Save_For_Fleeing);
+      Pass_Time (World, 20);
+      Check ("missiles: saved while the enemy does not flee",
+             World.Missile_Counts.Launched = 0);
+      World := New_World (Flock.Ships.Thargoid);
+      Pass_Time (World, 90);
+      Check ("missiles: a turret shoots them down",
+             World.Missile_Counts.Launched > 0
+             and then World.Missile_Counts.Hit = 0
+             and then World.Missile_Counts.Shot_Down > 0);
+      World := New_World (Flock.Ships.Viper, ECM => True);
+      Pass_Time (World, 60);
+      Check ("missiles: ECM destroys them",
+             World.Missile_Counts.Jammed = 1
+             and then World.Missile_Counts.Hit = 0);
+      Check ("missiles: ECM leaves a pulse",
+             (for some Blast of World.Blasts => Blast.Kind = Pulse));
+
+      --  A rock in between
+      World := New_World;
+      Pass_Time (World, 13);
+      World.Add_Obstacle
+        ((Id       => 1,
+          Position => (100.0, 0.0, 0.0),
+          Radius   => 8.0,
+          others   => <>));
+      Pass_Time (World, 60);
+      Check ("missiles: a rock stops them",
+             World.Missile_Counts.Blocked = 1
+             and then World.Missile_Counts.Hit = 0);
+
+      --  A teammate of the target, close by
+      World := New_World;
+      World.Add_Boid (New_Boid (3, (200.0, 9.0, 0.0), (1.0, 0.0, 0.0), 2));
+      World.Set_Ship (2, Flock.Ships.Cobra_Mark_III);
+      Pass_Time (World, 90);
+      Check ("missiles: the blast hurts everyone nearby",
+             World.Missile_Counts.Hit = 1
+             and then World.Boid (2).Energy < 256.0
+             and then World.Boid (3).Energy < 256.0);
+
+      --  One of our own there keeps us from firing
+      World := New_World;
+      World.Add_Boid (New_Boid (3, (200.0, 7.0, 0.0), (1.0, 0.0, 0.0), 1));
+      World.Set_Ship (1, Flock.Ships.Cobra_Mark_III);
+      Pass_Time (World, 13);
+      Check ("missiles: none next to a teammate",
+             World.Missile_Counts.Launched = 0);
+
+      --  Only a share of Cobras has ECM
+      Check ("missiles: 3 in 20 Cobras have ECM, and all Vipers",
+             (for all I in Boid_Id range 1 .. 20 =>
+                Flock.Ships.Has_ECM (Flock.Ships.Viper, I)
+                and then Flock.Ships.Has_ECM
+                           (Flock.Ships.Cobra_Mark_III, I)
+                         = (I in 1 | 2 | 20)));
+   end Test_Missiles;
 
    procedure Test_Newtonian is
       use Flock.Ships;
@@ -3077,6 +3318,12 @@ begin
    end if;
    if Chosen ("battle_with_thargons") then
       Test_Battle_With_Thargons;
+   end if;
+   if Chosen ("missiles") then
+      Test_Missiles;
+   end if;
+   if Chosen ("battle_with_missiles") then
+      Test_Battle_With_Missiles;
    end if;
    if Chosen ("teams_that_differ") then
       Test_Teams_That_Differ;

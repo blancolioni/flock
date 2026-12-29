@@ -10,6 +10,8 @@ import viperModel from './assets/oolite/oolite_viper.dat?raw';
 import viperHull from './assets/oolite/oolite_viper_diffuse.png';
 import thargoidModel from './assets/oolite/oolite_thargoid.dat?raw';
 import thargoidHull from './assets/oolite/oolite_thargoid_diffuse.png';
+import missileModel from './assets/oolite/oolite_missile.dat?raw';
+import missileHull from './assets/oolite/oolite_missile_diffuse.png';
 import thargonModel from './assets/oolite/oolite_thargon.dat?raw';
 import thargonHull from './assets/oolite/oolite_thargon_diffuse.png';
 
@@ -65,7 +67,14 @@ const SHIPS = [
   },
 ];
 
-// Launched during a battle, so no team starts with it.
+// Launched during a battle, so no team starts with them.
+const MISSILE = {
+  id: 'missile',
+  name: 'Missile',
+  model: missileModel,
+  materials: { Hull: { texture: missileHull, lights: [1, 0.1, 0] } },
+  exhausts: [[0, 0.32581, -9.87154, 2, 2]],
+};
 const THARGON = {
   id: 'thargon',
   name: 'Thargon',
@@ -77,7 +86,7 @@ const THARGON = {
 // Unless the file names its ship, team 1 flies the first one, and so on. After
 // the last ship, start again.
 const shipOf = (team, id) =>
-  [...SHIPS, THARGON].find((ship) => ship.id === id) ?? SHIPS[(team - 1) % SHIPS.length];
+  [...SHIPS, THARGON, MISSILE].find((ship) => ship.id === id) ?? SHIPS[(team - 1) % SHIPS.length];
 
 export const shipName = (team, id) => shipOf(team, id).name;
 

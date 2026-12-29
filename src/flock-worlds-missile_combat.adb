@@ -1,0 +1,382 @@
+with Flock.Ships;
+
+package body Flock.Worlds.Missile_Combat is
+
+   use Flock.Vectors;
+
+   Safety_Margin : constant := 1.0;
+   --  A pilot does not fire if the shot would pass this close to the hull of
+   --  a teammate, in metres
+
+   Laser_Patience : constant := 1.0;
+   --  A pilot launches a missile if it has had a target for this many
+   --  seconds, but has not been able to fire its laser
+
+   Launch_Interval : constant := 5.0;
+   --  Seconds between missiles from one ship
+
+   Shortest_Shot : constant := 20.0;
+   --  A pilot does not launch at a target nearer than this, because the
+   --  blast would hurt its own ship
+
+   Room_For_Teammates : constant := 5.0;
+   --  A pilot does not launch if a teammate is this close to the target
+
+   ECM_Radius   : constant := 150.0;
+   ECM_Interval : constant := 2.0;
+
+   procedure Remove
+     (World : in out World_Type'Class;
+      Index : Positive;
+      Kind  : Blast_Kind);
+   --  Remove a missile, and leave a blast of this kind in its place
+
+   procedure Explode
+     (World  : in out World_Type'Class;
+      Index  : Positive;
+      Damage : in out Damage_Array);
+   --  Let a missile hurt everything near it, and remove it
+
+   procedure Remove_Near
+     (World    : in out World_Type'Class;
+      Position : Vector_3;
+      Radius   : Non_Negative_Real;
+      Count    : in out Natural);
+   --  Remove all missiles within Radius of Position, and add them to Count
+
+   -------------
+   -- Explode --
+   -------------
+
+   procedure Explode
+     (World  : in out World_Type'Class;
+      Index  : Positive;
+      Damage : in out Damage_Array)
+   is
+      Missile : constant Flock.Missiles.Missile_Type :=
+                  World.Missiles (Index);
+      Deadly  : constant := 7.0;
+      --  A blast destroys other missiles within this distance. That is about
+      --  where it does more damage than a missile can take.
+   begin
+      Remove (World, Index, Explosion);
+      for I in Damage'Range loop
+         declare
+            Boid   : Flock.Boids.Boid_Type renames World.Boids (I);
+            Offset : constant Vector_3 := Boid.Position - Missile.Position;
+         begin
+            Damage (I) := @
+              + Flock.Missiles.Damage
+                  (Gap     => Norm (Offset) - Boid.Radius,
+                   Closing =>
+                     Dot (Flock.Missiles.Velocity (Missile) - Boid.Velocity,
+                          Normalise (Offset)));
+         end;
+      end loop;
+      Remove_Near
+        (World, Missile.Position, Deadly, World.Missile_Counts.Shot_Down);
+   end Explode;
+
+   ---------
+   -- Fly --
+   ---------
+
+   procedure Fly
+     (World     : in out World_Type'Class;
+      Time_Step : Positive_Real;
+      Damage    : in out Damage_Array)
+   is
+
+      procedure Fly_One (Index : Positive);
+
+      -------------
+      -- Fly_One --
+      -------------
+
+      procedure Fly_One (Index : Positive) is
+         Missile : Flock.Missiles.Missile_Type := World.Missiles (Index);
+         Start   : constant Vector_3 := Missile.Position;
+         Target  : constant Natural := World.Find (Missile.Target);
+
+         First   : Real := Real'Last;
+         --  How far along this step the missile explodes, from 0 to 1
+
+         procedure Look_Out
+           (Boid : Flock.Boids.Boid_Type;
+            Near : Non_Negative_Real);
+         --  See whether the missile comes within Near of the hull of Boid
+
+         --------------
+         -- Look_Out --
+         --------------
+
+         procedure Look_Out
+           (Boid : Flock.Boids.Boid_Type;
+            Near : Non_Negative_Real)
+         is
+            From : constant Vector_3 :=
+                     Start - (Boid.Position - Boid.Velocity * Time_Step);
+            Path : constant Vector_3 := Missile.Position - Boid.Position
+                     - From;
+            Time : constant Real :=
+                     (if Path = Zero then 0.0
+                      else Real'Max
+                        (0.0,
+                         Real'Min
+                           (1.0, -Dot (From, Path) / Dot (Path, Path))));
+            --  When it is closest
+         begin
+            if Norm (From + Path * Time)
+              <= Boid.Radius + Flock.Missiles.Radius + Near
+            then
+               First := Real'Min (@, Time);
+            end if;
+         end Look_Out;
+
+      begin
+         if Target = 0
+           or else World.Boids (Target).Inert
+           or else Missile.Flown >= Flock.Missiles.Reach
+         then
+            World.Missile_Counts.Gave_Up := @ + 1;
+            Remove (World, Index, Puff);
+            return;
+         end if;
+
+         Flock.Missiles.Fly
+           (Missile, World.Boids (Target).Position,
+            World.Boids (Target).Velocity, Time_Step);
+         World.Missiles (Index) := Missile;
+
+         for I in Damage'Range loop
+            if World.Boids (I).Id /= Missile.Owner then
+               Look_Out
+                 (World.Boids (I),
+                  (if I = Target then Flock.Missiles.Proximity else 0.0));
+            end if;
+         end loop;
+
+         if (for some Obstacle of World.Obstacles =>
+               Distance_To_Segment
+                 (Start  => Start - Obstacle.Position,
+                  Finish =>
+                    Start
+                    + (Missile.Position - Start) * Real'Min (First, 1.0)
+                    - Obstacle.Position)
+               < Obstacle.Radius + Flock.Missiles.Radius)
+         then
+            World.Missile_Counts.Blocked := @ + 1;
+            Remove (World, Index, Puff);
+         elsif First <= 1.0 then
+            World.Missiles (Index).Position :=
+              Start + (Missile.Position - Start) * First;
+            World.Missile_Counts.Hit := @ + 1;
+            Explode (World, Index, Damage);
+         end if;
+      end Fly_One;
+
+      Before : constant Flock.Missiles.Missile_Vectors.Vector :=
+                 World.Missiles;
+      --  A blast can destroy other missiles too
+   begin
+      for Missile of Before loop
+         for Index in 1 .. World.Missiles.Last_Index loop
+            if World.Missiles (Index).Id = Missile.Id then
+               Fly_One (Index);
+               exit;
+            end if;
+         end loop;
+      end loop;
+   end Fly;
+
+   ---------------
+   -- Is_Hidden --
+   ---------------
+
+   function Is_Hidden
+     (World    : World_Type'Class;
+      Boid     : Flock.Boids.Boid_Type;
+      Position : Flock.Vectors.Vector_3)
+      return Boolean
+   is (World.Fighters (Boid.Team).Hidden_By_Obstacles
+       and then (for some Obstacle of World.Obstacles =>
+                   Distance_To_Segment
+                     (Boid.Position - Obstacle.Position,
+                      Position - Obstacle.Position)
+                   < Obstacle.Radius));
+
+   ---------------
+   -- Is_In_Way --
+   ---------------
+
+   function Is_In_Way
+     (World     : World_Type'Class;
+      Boid      : Flock.Boids.Boid_Type;
+      Direction : Flock.Vectors.Vector_3;
+      Reach     : Non_Negative_Real)
+      return Boolean
+   is ((for some Other of World.Boids =>
+          Other.Team = Boid.Team
+          and then Other.Id /= Boid.Id
+          and then Dot (Other.Position - Boid.Position, Direction)
+                   in 0.0 .. Reach + Other.Radius
+          and then Miss_Distance (Other.Position - Boid.Position, Direction)
+                   <= Other.Radius + Safety_Margin));
+
+   ---------
+   -- Jam --
+   ---------
+
+   procedure Jam
+     (World     : in out World_Type'Class;
+      Time_Step : Positive_Real)
+   is
+   begin
+      for Boid of World.Boids loop
+         if World.Is_Fighter (Boid.Team)
+           and then World.Fighters (Boid.Team).ECM
+           and then Flock.Ships.Has_ECM (Boid.Ship, Boid.Id)
+         then
+            Boid.ECM_In := Real'Max (0.0, @ - Time_Step);
+            if Boid.ECM_In < 1.0E-9
+              and then not Boid.Inert
+              and then World.Incoming_Missile (Boid) > 0
+            then
+               Remove_Near
+                 (World, Boid.Position, ECM_Radius,
+                  World.Missile_Counts.Jammed);
+               World.Blasts.Append
+                 (Blast_Type'(Pulse, World.Time, Boid.Position, ECM_Radius));
+               Boid.ECM_In := ECM_Interval;
+            end if;
+         end if;
+      end loop;
+   end Jam;
+
+   ------------
+   -- Launch --
+   ------------
+
+   procedure Launch
+     (World     : in out World_Type'Class;
+      Time_Step : Positive_Real)
+   is
+
+      function Is_Worth_It
+        (Boid, Target : Flock.Boids.Boid_Type)
+         return Boolean;
+
+      -----------------
+      -- Is_Worth_It --
+      -----------------
+
+      function Is_Worth_It
+        (Boid, Target : Flock.Boids.Boid_Type)
+         return Boolean
+      is
+         Offset : constant Vector_3 := Target.Position - Boid.Position;
+      begin
+         return Norm (Offset) in Shortest_Shot .. Flock.Missiles.Reach
+           and then not Flock.Ships.Is_Drone (Target.Ship)
+           and then
+             (case World.Fighters (Boid.Team).Missiles is
+                 when No_Missiles       => False,
+                 when Fire_Early        =>
+                   World.Time - Real'Max (Boid.Last_Shot, Boid.Target_At)
+                   > Laser_Patience,
+                 when Save_For_Fleeing  => Target.Retreating)
+           and then not (for some Missile of World.Missiles =>
+                           Missile.Team = Boid.Team
+                           and then Missile.Target = Target.Id)
+           and then not Is_Hidden (World, Boid, Target.Position)
+           and then not Is_In_Way
+                          (World, Boid, Normalise (Offset), Norm (Offset))
+           and then not
+             (for some Other of World.Boids =>
+                Other.Team = Boid.Team
+                and then Norm (Other.Position - Target.Position)
+                         - Other.Radius < Room_For_Teammates);
+      end Is_Worth_It;
+
+   begin
+      for Boid of World.Boids loop
+         Boid.Missile_In := Real'Max (0.0, @ - Time_Step);
+         if Boid.Missiles > 0
+           and then Boid.Missile_In < 1.0E-9
+           and then World.Is_Fighter (Boid.Team)
+           and then Boid.Flight in Flock.Boids.Ship_Flight
+           and then not Boid.Retreating
+           and then World.Find (Boid.Target) > 0
+           and then Is_Worth_It (Boid, World.Boids (World.Find (Boid.Target)))
+         then
+            World.Missile_Counts.Launched := @ + 1;
+            World.Missiles.Append
+              (Flock.Missiles.Missile_Type'
+                 (Id        => World.Missile_Counts.Launched,
+                  Team      => Boid.Team,
+                  Owner     => Boid.Id,
+                  Target    => Boid.Target,
+                  Position  => Boid.Position - Boid.Attitude.Up * Boid.Radius,
+                  Direction => Boid.Attitude.Forward,
+                  Speed     =>
+                    Real'Max (0.0, Dot (Boid.Velocity, Boid.Attitude.Forward))
+                    + Flock.Missiles.Throw_Speed,
+                  Flown     => 0.0));
+            Boid.Missiles := @ - 1;
+            Boid.Missile_In := Launch_Interval;
+         end if;
+      end loop;
+   end Launch;
+
+   ------------
+   -- Remove --
+   ------------
+
+   procedure Remove
+     (World : in out World_Type'Class;
+      Index : Positive;
+      Kind  : Blast_Kind)
+   is
+   begin
+      World.Blasts.Append
+        (Blast_Type'
+           (Kind     => Kind,
+            Time     => World.Time,
+            Position => World.Missiles (Index).Position,
+            Radius   => Flock.Missiles.Blast_Radius));
+      World.Missiles.Delete (Index);
+   end Remove;
+
+   -----------------
+   -- Remove_Near --
+   -----------------
+
+   procedure Remove_Near
+     (World    : in out World_Type'Class;
+      Position : Vector_3;
+      Radius   : Non_Negative_Real;
+      Count    : in out Natural)
+   is
+   begin
+      for I in reverse 1 .. World.Missiles.Last_Index loop
+         if Norm (World.Missiles (I).Position - Position) <= Radius then
+            Remove (World, I, Puff);
+            Count := @ + 1;
+         end if;
+      end loop;
+   end Remove_Near;
+
+   ----------------
+   -- Shoot_Down --
+   ----------------
+
+   procedure Shoot_Down
+     (World : in out World_Type'Class;
+      Index : Positive)
+   is
+   begin
+      Remove (World, Index, Puff);
+      World.Missile_Counts.Shot_Down := @ + 1;
+   end Shoot_Down;
+
+end Flock.Worlds.Missile_Combat;

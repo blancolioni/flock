@@ -5,6 +5,8 @@ const BEAM_RADIUS = 0.06; // metres
 const MIN_BEAM_PIXELS = 1.5; // width of distant beams
 const EXPLOSION_TIME = 1.5; // seconds
 const MIN_EXPLOSION_PIXELS = 30;
+const BLAST_SIZES = { explosion: 2, puff: 0.4 }; // compared with a ship that explodes
+const PULSE_TIME = 1; // seconds that ECM takes to spread
 
 const beamMaterial = () =>
   new THREE.MeshBasicMaterial({
@@ -52,7 +54,13 @@ export class Fight {
   constructor(recording) {
     this.recording = recording;
     this.boids = new Map(recording.boids.map((boid) => [boid.id, boid]));
-    this.explosions = findExplosions(recording);
+    this.explosions = findExplosions(recording).map((e) => ({ ...e, pixels: MIN_EXPLOSION_PIXELS }));
+    for (const { kind, time, position } of recording.blasts) {
+      const size = BLAST_SIZES[kind];
+      if (!size) continue;
+      this.explosions.push({ time, position, size, pixels: MIN_EXPLOSION_PIXELS * size / 2 });
+    }
+    this.pulses = recording.blasts.filter((blast) => blast.kind === 'ecm');
 
     const most = Math.max(1, ...recording.shots.map((shots) => shots.length));
     const beam = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
@@ -62,7 +70,15 @@ export class Fight {
       new THREE.SphereGeometry(1, 20, 14), fireMaterial(),
       Math.max(1, this.explosions.length),
     );
-    this.meshes = [this.beams, this.fireballs];
+    this.rings = this.instances(
+      new THREE.SphereGeometry(1, 32, 16),
+      new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.15, wireframe: true, depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+      Math.max(1, this.pulses.length),
+    );
+    this.meshes = [this.beams, this.fireballs, this.rings];
     this.state = { position: [0, 0, 0], velocity: [0, 0, 0], forward: [0, 0, 1], up: [0, 1, 0] };
     this.colours = new Map(); // of each team
   }
@@ -93,6 +109,7 @@ export class Fight {
   update(time, camera, metresPerPixel) {
     this.updateBeams(time, camera, metresPerPixel);
     this.updateFireballs(time, camera, metresPerPixel);
+    this.updatePulses(time);
     for (const mesh of this.meshes) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;
@@ -128,13 +145,13 @@ export class Fight {
     const matrix = new THREE.Matrix4();
     const colour = new THREE.Color();
     let count = 0;
-    for (const { time: start, position, size } of this.explosions) {
+    for (const { time: start, position, size, pixels } of this.explosions) {
       const age = (time - start) / EXPLOSION_TIME;
       if (age < 0 || age >= 1) continue;
       const centre = new THREE.Vector3(...position);
       const full = Math.max(
         3 * size,
-        (MIN_EXPLOSION_PIXELS / 2) * metresPerPixel * centre.distanceTo(camera.position),
+        (pixels / 2) * metresPerPixel * centre.distanceTo(camera.position),
       );
       matrix.makeScale(1, 1, 1)
         .scale(new THREE.Vector3().setScalar(full * Math.sqrt(age + 0.05)))
@@ -147,6 +164,23 @@ export class Fight {
       count++;
     }
     this.fireballs.count = count;
+  }
+
+  // ECM is a sphere that grows to its full reach and fades.
+  updatePulses(time) {
+    const matrix = new THREE.Matrix4();
+    const colour = new THREE.Color();
+    let count = 0;
+    for (const { time: start, position, radius } of this.pulses) {
+      const age = (time - start) / PULSE_TIME;
+      if (age < 0 || age >= 1) continue;
+      const size = Math.max(radius * age, 1e-3);
+      matrix.makeScale(size, size, size).setPosition(...position);
+      this.rings.setMatrixAt(count, matrix);
+      this.rings.setColorAt(count, colour.setRGB(0.3 * (1 - age), 0.7 * (1 - age), 1 - age));
+      count++;
+    }
+    this.rings.count = count;
   }
 
   dispose() {

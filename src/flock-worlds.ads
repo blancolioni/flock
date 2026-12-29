@@ -2,6 +2,7 @@ with Ada.Containers.Vectors;
 
 with Flock.Boids;
 with Flock.Gravity;
+with Flock.Missiles;
 with Flock.Obstacles;
 with Flock.Routes;
 with Flock.Ships;
@@ -61,6 +62,13 @@ package Flock.Worlds is
 
    function Has_Hunters (World : World_Type) return Boolean;
 
+   type Missile_Use is (No_Missiles, Fire_Early, Save_For_Fleeing);
+   --  Fighters can launch a missile when they have a target but cannot hit
+   --  it with their laser, or keep them for enemies that retreat. They do
+   --  not launch if a missile of their team already chases the target, or
+   --  if a teammate is in the way or too close to it. They do not waste
+   --  missiles on thargons.
+
    type Fighter_Type is
       record
          Sight      : Positive_Real := 250.0;
@@ -83,6 +91,10 @@ package Flock.Worlds is
          Mothership_Cost     : Positive_Real := 1.0;
          --  A ship that carries thargons seems this many times as far away.
          --  Less than one makes fighters go for those ships first.
+         Missiles            : Missile_Use := No_Missiles;
+         ECM                 : Boolean := False;
+         --  Whether ships that have ECM use it against missiles that chase
+         --  them. It destroys all missiles near the ship, of any team.
       end record;
 
    procedure Set_Fighters
@@ -235,6 +247,58 @@ package Flock.Worlds is
    --  Number of thargons that have joined the world. They get new ids, higher
    --  than any before.
 
+   function Missile_Count (World : World_Type) return Natural;
+   --  Missiles in flight
+
+   function Missile
+     (World : World_Type;
+      Index : Positive)
+      return Flock.Missiles.Missile_Type
+   with Pre'Class => Index <= World.Missile_Count;
+
+   function Incoming_Missile
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Natural;
+   --  The index of the nearest missile that chases Boid and that it has
+   --  noticed, or zero if there is none
+
+   function Can_Shoot_Down
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type;
+      Index : Positive)
+      return Boolean
+   with Pre'Class => Index <= World.Missile_Count;
+   --  Whether Boid can point its laser at a missile in time
+
+   type Missile_Counts_Type is
+      record
+         Launched, Hit, Shot_Down, Jammed, Blocked, Gave_Up : Natural := 0;
+      end record;
+   --  What became of the missiles so far. Those that hit exploded next to a
+   --  ship. Blocked ones hit an obstacle. Those that gave up flew too far,
+   --  or lost their target. The rest is still in flight.
+
+   function Missile_Counts (World : World_Type) return Missile_Counts_Type;
+
+   type Blast_Kind is (Explosion, Puff, Pulse);
+   --  A missile that explodes next to a ship, one that is destroyed without
+   --  hurting anyone, and ECM
+
+   type Blast_Type is
+      record
+         Kind     : Blast_Kind;
+         Time     : Non_Negative_Real;
+         Position : Flock.Vectors.Vector_3;
+         Radius   : Positive_Real;
+      end record;
+
+   package Blast_Vectors is
+     new Ada.Containers.Vectors (Positive, Blast_Type);
+
+   function Blasts (World : World_Type) return Blast_Vectors.Vector;
+   --  All of them so far, in order
+
    function Contact_Count (World : World_Type) return Natural;
    --  Number of times that two boids have touched. A pair that stays in
    --  contact is counted once. Contact does not affect the boids.
@@ -302,6 +366,9 @@ private
          Hunters    : Hunter_Maps.Map;
          Fighters   : Fighter_Maps.Map;
          Destroyed  : Boid_Id_Vectors.Vector;
+         Missiles   : Flock.Missiles.Missile_Vectors.Vector;
+         Blasts     : Blast_Vectors.Vector;
+         Missile_Counts : Missile_Counts_Type;
          Alarm      : Alarm_Type;
          Caught     : Boid_Id_Vectors.Vector;
          Touching   : Boid_Pair_Sets.Set;
@@ -397,6 +464,31 @@ private
 
    function Caught (World : World_Type) return Boid_Id_Vectors.Vector
    is (World.Caught);
+
+   function Missile_Count (World : World_Type) return Natural
+   is (World.Missiles.Last_Index);
+
+   function Missile
+     (World : World_Type;
+      Index : Positive)
+      return Flock.Missiles.Missile_Type
+   is (World.Missiles (Index));
+
+   function Missile_Counts (World : World_Type) return Missile_Counts_Type
+   is (World.Missile_Counts);
+
+   function Blasts (World : World_Type) return Blast_Vectors.Vector
+   is (World.Blasts);
+
+   function Miss_Distance
+     (Offset, Direction : Flock.Vectors.Vector_3)
+      return Non_Negative_Real
+   is (Flock.Vectors.Norm
+         (Flock.Vectors."-"
+            (Offset,
+             Flock.Vectors."*"
+               (Direction, Flock.Vectors.Dot (Offset, Direction)))));
+   --  How far a line in Direction, a unit vector, passes from Offset
 
    function Launched_Count (World : World_Type) return Natural
    is (World.Launched);

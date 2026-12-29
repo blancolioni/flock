@@ -3,6 +3,7 @@ with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 
 with Flock.Boids;
+with Flock.Missiles;
 with Flock.Obstacles;
 with Flock.Routes;
 with Flock.Ships;
@@ -119,6 +120,29 @@ package body Flock.Output.Json is
           when Flock.Ships.Kind_Thargoid     => "thargoid",
           when Flock.Ships.Kind_Thargon      => "thargon");
 
+   function To_Json (Missile : Flock.Missiles.Missile_Type) return String
+   is ("{""id"": " & Trim (Missile.Id'Image)
+       & ", ""team"": " & Trim (Missile.Team'Image)
+       & ", ""position"": " & To_Json (Missile.Position)
+       & ", ""velocity"": " & To_Json (Flock.Missiles.Velocity (Missile))
+       & "}");
+
+   function To_Json (Blast : Flock.Worlds.Blast_Type) return String
+   is ("{""kind"": """
+       & (case Blast.Kind is
+             when Flock.Worlds.Explosion => "explosion",
+             when Flock.Worlds.Puff      => "puff",
+             when Flock.Worlds.Pulse     => "ecm")
+       & """, ""time"": " & To_Json (Blast.Time)
+       & ", ""position"": " & To_Json (Blast.Position)
+       & ", ""radius"": " & To_Json (Blast.Radius) & "}");
+
+   function Missiles_To_Json
+     (World : Flock.Worlds.World_Type'Class;
+      Since : Real)
+      return String;
+   --  The missiles in flight, and the blasts at or after the time Since
+
    function Ships_To_Json
      (World : Flock.Worlds.World_Type'Class)
       return String;
@@ -150,6 +174,33 @@ package body Flock.Output.Json is
       Ada.Text_IO.Put_Line (Writer.File, "]}");
       Ada.Text_IO.Close (Writer.File);
    end Finish_Run;
+
+   ----------------------
+   -- Missiles_To_Json --
+   ----------------------
+
+   function Missiles_To_Json
+     (World : Flock.Worlds.World_Type'Class;
+      Since : Real)
+      return String
+   is
+      use Ada.Strings.Unbounded;
+      Missiles, Blasts : Unbounded_String;
+   begin
+      for I in 1 .. World.Missile_Count loop
+         Append (Missiles,
+                 (if I = 1 then "" else ", ") & To_Json (World.Missile (I)));
+      end loop;
+      for Blast of World.Blasts loop
+         if Blast.Time >= Since then
+            Append (Blasts,
+                    (if Blasts = Null_Unbounded_String then "" else ", ")
+                    & To_Json (Blast));
+         end if;
+      end loop;
+      return ", ""missiles"": [" & To_String (Missiles)
+        & "], ""blasts"": [" & To_String (Blasts) & "]";
+   end Missiles_To_Json;
 
    -------------------
    -- Ships_To_Json --
@@ -247,6 +298,8 @@ package body Flock.Output.Json is
             then ", ""caught"": " & To_Json (World.Caught) else "")
          & (if World.Has_Fighters
             then ", ""destroyed"": " & To_Json (World.Destroyed) else "")
+         & (if World.Missile_Counts.Launched > 0
+            then Missiles_To_Json (World, Writer.Last_Time) else "")
          & ", ""contacts"": " & Trim (World.Contact_Count'Image)
          & ", ""obstacles"": [");
       for Obstacle of World.Obstacles loop

@@ -17,6 +17,7 @@ All quantities are in SI units.
     bin/flock-driver --scenario=battle --same-ships --tactics=spread,flock
     bin/flock-driver --scenario=battle --ships=viper,thargoid --boids=20,5 --planet
     bin/flock-driver --scenario=battle --ships=viper,thargoid --boids=20,5 --planet --tactics=motherships
+    bin/flock-driver --scenario=battle --ships=viper,fer-de-lance --missiles=early,save --ecm
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=planet --flight=newtonian
     bin/flock-driver --scenario=orbit
@@ -69,6 +70,7 @@ forces up as equals. To add a behaviour, implement
 - Attacking: fly to where the ship's laser can hit its target. Classic ships
   that have passed their target fly on for a while before they turn back.
 - Evading: move sideways after a hit, unless the ship can fire back
+- Dodging: run from a missile until it gives up, unless the ship can shoot it down
 
 ## Flight
 
@@ -146,8 +148,8 @@ divided by 100 and not by 25, or they would reach across the whole battle:
 | Thargoid | 600 | 4.0 per second | turret | 12.5 every second | 175 m |
 | Thargon | 150 | 3.0 per second | pulse | 15 every 0.5 s | 125 m |
 
-A turret fires in any direction, so a Thargoid does not have to aim. Shields,
-missiles, and the heat and energy that lasers cost in Oolite are left out.
+A turret fires in any direction, so a Thargoid does not have to aim. Shields, and
+the heat and energy that lasers cost in Oolite, are left out.
 
 Choose how teams fight with `--tactics`, one for all or a list with one for each:
 
@@ -156,6 +158,26 @@ Choose how teams fight with `--tactics`, one for all or a list with one for each
 - `focus`: the same, but prefer targets that teammates attack
 - `alone`: do not align or group with teammates
 - `motherships`: stay together, and prefer Thargoids to their thargons
+
+A Viper carries one missile, a Fer-de-Lance two and a Cobra three. A pilot launches
+one at a target that it has not been able to hit with its laser for a second, but
+not at a thargon, not if a teammate is in the way or next to the target, and not
+if a missile of its team is already on its way there. It then waits 5 seconds
+before the next.
+
+A missile flies at 30 m/s, turns very fast, and gives up after 300 m. It explodes
+next to its target and does at least 180 damage within 1.3 m of a hull when it
+closes in, more if it does so fast, and less further away. The blast hurts everyone,
+teammates included, and reaches about 17 m. Any laser hit destroys a missile, and so
+does a rock or planet. Pilots notice a missile that chases them within 100 m, and
+shoot at it if it is in front of them.
+
+- `--missiles=save` keeps missiles for enemies that flee, instead of the default
+  `early`, and `none` leaves them out. A list gives each team its own.
+- `--no-missiles` leaves them out for everyone.
+- `--ecm` lets ships use ECM when a missile chases them. It destroys every missile
+  within 150 m, friend or enemy, and works once every 2 seconds. As in Oolite, all
+  ships have it except most Cobras: only 3 in 20 do.
 
 Each Thargoid carries five thargons, small robot ships. It launches one every 1.5
 seconds once it has a target. Thargons attack whatever is nearest, each for
@@ -203,7 +225,10 @@ One JSON document, with one frame per line:
                     "atmosphere": {"surface_density", "scale_height",
                                    "height"} or null}],
      "frames": [
-       {"step", "time", "lost", "caught", "destroyed", "contacts",
+       {"step", "time", "lost", "caught", "destroyed",
+        "missiles": [{"id", "team", "position", "velocity"}],
+        "blasts": [{"kind", "time", "position", "radius"}],
+        "contacts",
         "obstacles": [{"id", "position", "velocity"}],
         "goals": [{"team", "position", "radius", "reached"}],
         "boids": [{"id", "team", "position", "velocity",
@@ -229,6 +254,10 @@ has fired since the previous frame. `end` is where that shot ended, and `hit` th
 id of the ship that it hit, if any. A thargon also has `ship`, because it differs
 from that of its team, and `inert`, which is true once it has gone dead. Thargons
 appear in `boids` when they are launched, with new ids.
+
+`missiles` has those in flight, and `blasts` what happened since the previous
+frame: an `explosion` next to a ship, a `puff` for a missile that was destroyed or
+gave up, or an `ecm` pulse. Both are left out until the first launch.
 
 ## Viewer
 
