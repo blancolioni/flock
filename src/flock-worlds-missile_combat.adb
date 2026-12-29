@@ -250,12 +250,13 @@ package body Flock.Worlds.Missile_Combat is
       for Boid of World.Boids loop
          if World.Is_Fighter (Boid.Team)
            and then World.Fighters (Boid.Team).ECM
-           and then Flock.Ships.Has_ECM (Boid.Ship, Boid.Id)
+           and then World.Builds.Contains (Boid.Id)
+           and then World.Builds (Boid.Id).Has_ECM (Boid.Id)
          then
             Boid.ECM_In := Real'Max (0.0, @ - Time_Step);
             if Boid.ECM_In < 1.0E-9
               and then not Boid.Inert
-              and then Boid.Energy > ECM_Cost
+              and then World.Builds (Boid.Id).Can_Spend (ECM_Cost)
               and then Needs_ECM (World, Boid)
             then
                Remove_Near
@@ -264,7 +265,8 @@ package body Flock.Worlds.Missile_Combat is
                World.Blasts.Append
                  (Blast_Type'(Pulse, World.Time, Boid.Position, ECM_Radius));
                Boid.ECM_In := ECM_Interval;
-               Boid.Energy := @ - ECM_Cost;
+               World.Builds (Boid.Id).Spend (ECM_Cost);
+               Flock.Boids.Update_Ship (Boid, World.Builds (Boid.Id));
             end if;
          end if;
       end loop;

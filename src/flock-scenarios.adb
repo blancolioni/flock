@@ -721,8 +721,10 @@ package body Flock.Scenarios is
         function (Team : Team_Id) return Flock.Boids.Flight_Model;
       Same_Ships : Boolean := False)
    is
-      function Usual_Ship (Team : Team_Id) return Flock.Ships.Ship_Type
-      is (Flock.Ships.Team_Ship (if Same_Ships then 1 else Team));
+      function Usual_Ship
+        (Team : Team_Id)
+         return Flock.Builds.Build_Interface'Class
+      is (Flock.Builds.Elite.Team_Ship (if Same_Ships then 1 else Team));
    begin
       Set_All_Ships (World, Flight, Usual_Ship'Access);
    end Set_All_Ships;
@@ -736,7 +738,7 @@ package body Flock.Scenarios is
       Flight : not null access
         function (Team : Team_Id) return Flock.Boids.Flight_Model;
       Ship   : not null access
-        function (Team : Team_Id) return Flock.Ships.Ship_Type)
+        function (Team : Team_Id) return Flock.Builds.Build_Interface'Class)
    is
       use type Flock.Boids.Flight_Model;
       Last          : Team_Id := 1;

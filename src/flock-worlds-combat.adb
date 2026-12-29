@@ -1,5 +1,7 @@
 with Ada.Numerics.Generic_Elementary_Functions;
 
+with Flock.Builds.Elite;
+with Flock.Ships;
 with Flock.Worlds.Missile_Combat;
 
 package body Flock.Worlds.Combat is
@@ -227,11 +229,48 @@ package body Flock.Worlds.Combat is
       Damage : Missile_Combat.Damage_Array (1 .. World.Boids.Last_Index) :=
                  [others => 0.0];
 
+      function Survives (Index : Positive) return Boolean;
+      --  Damage a boid, and see whether that leaves anything of it. If so,
+      --  armed ships recover a little.
+
       procedure Update_Retreat
         (Boid   : in out Flock.Boids.Boid_Type;
          Habits : Fighter_Type);
       --  A ship that retreats is alarmed about the nearest enemy, so that it
       --  flees
+
+      --------------
+      -- Survives --
+      --------------
+
+      function Survives (Index : Positive) return Boolean is
+         Boid : Flock.Boids.Boid_Type renames World.Boids (Index);
+      begin
+         if not World.Builds.Contains (Boid.Id) then
+            return Damage (Index) = 0.0;
+         end if;
+
+         declare
+            Build : Flock.Builds.Build_Interface'Class :=
+                      World.Builds.Element (Boid.Id);
+         begin
+            if Damage (Index) > 0.0 then
+               Build.Take_Damage (Damage (Index));
+               if Build.Is_Destroyed then
+                  return False;
+               end if;
+            end if;
+
+            --  Damage to ships that do not fight only counts if it destroys
+            --  them at once
+            if Is_Armed (World, Boid) then
+               Build.Recover (Time_Step);
+               World.Builds.Replace (Boid.Id, Build);
+               Flock.Boids.Update_Ship (Boid, Build);
+            end if;
+            return True;
+         end;
+      end Survives;
 
       --------------------
       -- Update_Retreat --
@@ -245,10 +284,9 @@ package body Flock.Worlds.Combat is
       begin
          Boid.Retreating :=
            not Flock.Ships.Is_Drone (Boid.Ship)
-           and then Boid.Energy
-             < Boid.Ship.Max_Energy
-               * (if Boid.Retreating then Habits.Return_At
-                  else Habits.Retreat_At);
+           and then Boid.Condition
+             < (if Boid.Retreating then Habits.Return_At
+                else Habits.Retreat_At);
          Boid.Alarm := (if Boid.Retreating then 1.0 else 0.0);
          if Boid.Retreating then
             for Other of World.Boids loop
@@ -276,16 +314,9 @@ package body Flock.Worlds.Combat is
       end loop;
 
       for I in reverse Damage'Range loop
-         if Damage (I) > 0.0 and then Damage (I) >= World.Boids (I).Energy
-         then
+         if not Survives (I) then
             World.Destroyed.Append (World.Boids (I).Id);
-            World.Boids.Delete (I);
-         elsif Is_Armed (World, World.Boids (I)) then
-            World.Boids (I).Energy :=
-              Real'Min
-                (@ - Damage (I)
-                 + World.Boids (I).Ship.Recharge_Rate * Time_Step,
-                 World.Boids (I).Ship.Max_Energy);
+            Remove_Boid (World, I);
          end if;
       end loop;
 
@@ -312,6 +343,10 @@ package body Flock.Worlds.Combat is
       --  Metres between the hulls of a ship and the thargon it launches
       Speed : constant := 3.0;
       --  At which a thargon leaves its mothership
+
+      Build : Flock.Builds.Elite.Elite_Build renames
+                Flock.Builds.Elite.Thargon;
+      Size  : constant Positive_Real := Build.Performance.Radius;
 
       function Is_Clear
         (Position : Vector_3;
@@ -344,14 +379,12 @@ package body Flock.Worlds.Combat is
                            Senses    => Mother.Senses,
                            Position  =>
                              Mother.Position
-                             + Down * (Mother.Radius
-                                       + Flock.Ships.Thargon.Radius + Room),
+                             + Down * (Mother.Radius + Size + Room),
                            Velocity  => Mother.Velocity,
                            others    => <>);
             begin
-               if Is_Clear (Drone.Position, Flock.Ships.Thargon.Radius) then
-                  Flock.Boids.Board
-                    (Drone, Flock.Ships.Thargon, Mother.Flight);
+               if Is_Clear (Drone.Position, Size) then
+                  Flock.Boids.Board (Drone, Build, Mother.Flight);
                   Drone.Attitude :=
                     (Forward => Mother.Attitude.Forward,
                      Up      => Mother.Attitude.Up,
@@ -359,9 +392,9 @@ package body Flock.Worlds.Combat is
                   if Mother.Flight = Flock.Boids.Newtonian then
                      Drone.Velocity := @ + Down * Speed;
                   end if;
-                  World.Add_Boid (Drone);
+                  World.Add_Boid (Drone, Build);
                   World.Launched := @ + 1;
-                  World.Boids (I).Drones := @ - 1;
+                  World.Boids.Reference (I).Drones := @ - 1;
                   World.Boids (I).Launch_In := Flock.Ships.Launch_Interval;
                end if;
             end;

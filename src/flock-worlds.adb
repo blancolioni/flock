@@ -43,6 +43,22 @@ package body Flock.Worlds is
       World.Highest_Id := Boid_Id'Max (@, Boid.Id);
    end Add_Boid;
 
+   --------------
+   -- Add_Boid --
+   --------------
+
+   procedure Add_Boid
+     (World : in out World_Type;
+      Boid  : Flock.Boids.Boid_Type;
+      Build : Flock.Builds.Build_Interface'Class)
+   is
+      Crewed : Flock.Boids.Boid_Type := Boid;
+   begin
+      Flock.Boids.Update_Ship (Crewed, Build);
+      World.Add_Boid (Crewed);
+      World.Builds.Insert (Boid.Id, Build);
+   end Add_Boid;
+
    ------------------
    -- Add_Obstacle --
    ------------------
@@ -146,7 +162,7 @@ package body Flock.Worlds is
                   if Prey > 0 then
                      World.Boids (Index).Rest := Habits.Rest_Time;
                      World.Caught.Append (World.Boids (Prey).Id);
-                     World.Boids.Delete (Prey);
+                     Remove_Boid (World, Prey);
                      if Prey < Index then
                         Index := @ - 1;
                      end if;
@@ -446,11 +462,24 @@ package body Flock.Worlds is
          if (for some Obstacle of World.Obstacles =>
                Hit (World.Boids (I), Starts (I), Obstacle))
          then
-            World.Boids.Delete (I);
+            Remove_Boid (World, I);
             World.Lost := @ + 1;
          end if;
       end loop;
    end Remove_Lost_Boids;
+
+   -----------------
+   -- Remove_Boid --
+   -----------------
+
+   procedure Remove_Boid
+     (World : in out World_Type'Class;
+      Index : Positive)
+   is
+   begin
+      World.Builds.Exclude (World.Boids (Index).Id);
+      World.Boids.Delete (Index);
+   end Remove_Boid;
 
    ---------------
    -- Set_Alarm --
@@ -526,13 +555,14 @@ package body Flock.Worlds is
    procedure Set_Ship
      (World  : in out World_Type;
       Team   : Team_Id;
-      Ship   : Flock.Ships.Ship_Type;
+      Build  : Flock.Builds.Build_Interface'Class;
       Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
    is
    begin
       for Boid of World.Boids loop
          if Boid.Team = Team then
-            Flock.Boids.Board (Boid, Ship, Flight);
+            Flock.Boids.Board (Boid, Build, Flight);
+            World.Builds.Include (Boid.Id, Build);
             World.Largest := Real'Max (@, Boid.Radius);
          end if;
       end loop;

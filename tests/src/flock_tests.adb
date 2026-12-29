@@ -15,6 +15,7 @@ with Flock.Behaviours.Hunting;
 with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
 with Flock.Boids;
+with Flock.Builds.Elite;
 with Flock.Gravity;
 with Flock.Metrics;
 with Flock.Missiles;
@@ -27,6 +28,8 @@ with Flock.Simulation;
 with Flock.Vectors;
 with Flock.Worlds;
 
+with Fragile_Builds;
+
 procedure Flock_Tests is
 
    use Flock;
@@ -34,9 +37,15 @@ procedure Flock_Tests is
    use Flock.Vectors;
    use type Flock.Boids.Boid_Vectors.Vector;
 
+   package Elite renames Flock.Builds.Elite;
+
    Failures : Natural := 0;
 
    procedure Check (Name : String; Success : Boolean);
+
+   function Energy (Boid : Flock.Boids.Boid_Type) return Real
+   is (Boid.Condition * Elite.Ship (Boid.Ship.Kind).Max_Energy);
+   --  What an Elite ship has left
 
    function Chosen (Section : String) return Boolean
    is (Ada.Command_Line.Argument_Count = 0
@@ -87,6 +96,7 @@ procedure Flock_Tests is
    procedure Test_Alarm;
    procedure Test_Hunt;
    procedure Test_Hunt_Without_Alarm;
+   procedure Test_Builds;
    procedure Test_Combat;
    procedure Test_Fighter_Behaviours;
    procedure Test_Battle;
@@ -325,7 +335,7 @@ procedure Flock_Tests is
                World.Set_Senses (Senses);
                if Ships_Of /= 0 then
                   World.Set_Ship
-                    (1, Flock.Ships.Team_Ship (Ships_Of), Flight);
+                    (1, Elite.Team_Ship (Ships_Of), Flight);
                   World.Move_Apart (8.0);
                end if;
                for Step in 1 .. 1_200 loop
@@ -656,6 +666,79 @@ procedure Flock_Tests is
       end;
    end Test_Behaviours;
 
+   -----------------
+   -- Test_Builds --
+   -----------------
+
+   procedure Test_Builds is
+      Cobra : Elite.Elite_Build := Elite.Cobra_Mark_III;
+      World : Flock.Worlds.World_Type := Empty_World;
+
+      use type Flock.Ships.Performance_Type;
+
+      procedure Fire;
+      --  Let time pass until the next hit
+
+      ----------
+      -- Fire --
+      ----------
+
+      procedure Fire is
+         Before : constant Real := World.Boid (2).Last_Hit;
+      begin
+         for Step in 1 .. 5 loop
+            World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+            exit when World.Boid_Count < 3
+              or else World.Boid (2).Last_Hit > Before;
+         end loop;
+      end Fire;
+
+   begin
+      Check ("builds: a new ship is in top condition",
+             Cobra.Condition = 1.0 and then not Cobra.Is_Destroyed);
+      Cobra.Take_Damage (192.0);
+      Check ("builds: damage lowers the condition of an Elite ship",
+             Close (Cobra.Condition, 0.25));
+      Check ("builds: but not what it can do",
+             Cobra.Performance = Elite.Cobra_Mark_III.Performance);
+      Check ("builds: a ship cannot spend its last energy",
+             Cobra.Can_Spend (63.0) and then not Cobra.Can_Spend (64.0));
+      Cobra.Recover (2.0);
+      Check ("builds: energy comes back", Close (Cobra.Condition, 0.28125));
+      Cobra.Recover (1_000.0);
+      Check ("builds: up to the maximum", Cobra.Condition = 1.0);
+      Cobra.Take_Damage (256.0);
+      Check ("builds: a ship without energy is destroyed",
+             Cobra.Is_Destroyed and then Cobra.Condition = 0.0);
+
+      --  A ship that is not like those of Elite, and another of its team
+      World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+      World.Add_Boid (New_Boid (2, (50.0, 0.0, 0.0), (0.0, 0.0, 0.1), 2));
+      World.Add_Boid (New_Boid (3, (0.0, 500.0, 0.0), (1.0, 0.0, 0.0), 2));
+      World.Set_Ship (1, Elite.Cobra_Mark_III);
+      World.Set_Ship (2, Fragile_Builds.Fragile_Build'(Hits => 0));
+      World.Set_Fighters (1);
+      World.Set_Fighters (2);
+      Check ("builds: any build can fly",
+             World.Boid (2).Ship.Acceleration = 8.0
+             and then World.Boid (2).Condition = 1.0);
+      Fire;
+      Check ("builds: damage to a build can change what a ship can do",
+             World.Boid_Count = 3
+             and then World.Boid (2).Condition = 0.5
+             and then World.Boid (2).Ship.Acceleration = 4.0
+             and then World.Boid (2).Max_Thrust
+                      = 4.0 * World.Boid (2).Mass);
+      Check ("builds: each ship has its own",
+             World.Boid (3).Condition = 1.0
+             and then World.Boid (3).Ship.Acceleration = 8.0);
+      Fire;
+      Check ("builds: a build decides when its ship is destroyed",
+             World.Boid_Count = 2
+             and then World.Destroyed.Last_Index = 1
+             and then World.Destroyed.First_Element = 2);
+   end Test_Builds;
+
    -------------------------
    -- Test_Circular_Orbit --
    -------------------------
@@ -786,8 +869,10 @@ procedure Flock_Tests is
                 of Flock.Ships.Ship_Kind :=
                   [Flock.Ships.Kind_Viper, Flock.Ships.Kind_Thargoid];
 
-      function Ship (Team : Team_Id) return Flock.Ships.Ship_Type
-      is (Flock.Ships.Ship (Kinds (Team)));
+      function Ship
+        (Team : Team_Id)
+         return Flock.Builds.Build_Interface'Class
+      is (Elite.Ship (Kinds (Team)));
 
       function Flight
         (Unused_Team : Team_Id)
@@ -936,8 +1021,10 @@ procedure Flock_Tests is
                 of Flock.Ships.Ship_Kind :=
                   [Flock.Ships.Kind_Viper, Flock.Ships.Kind_Thargoid];
 
-      function Ship (Team : Team_Id) return Flock.Ships.Ship_Type
-      is (Flock.Ships.Ship (Kinds (Team)));
+      function Ship
+        (Team : Team_Id)
+         return Flock.Builds.Build_Interface'Class
+      is (Elite.Ship (Kinds (Team)));
 
       function Flight
         (Unused_Team : Team_Id)
@@ -1065,17 +1152,33 @@ procedure Flock_Tests is
 
    procedure Test_Combat is
       Dt    : constant := 0.1;
-      Cobra : constant Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+      Cobra : constant Elite.Elite_Build := Elite.Cobra_Mark_III;
+
+      type Crewed_Ship is
+         record
+            Boid  : Flock.Boids.Boid_Type;
+            Build : Elite.Elite_Build;
+         end record;
 
       function Ship
         (Id       : Boid_Id;
          Team     : Team_Id;
          Position : Vector_3;
          Facing   : Vector_3 := (1.0, 0.0, 0.0);
-         Kind     : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+         Kind     : Elite.Elite_Build := Elite.Cobra_Mark_III;
          Flight   : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
-         return Flock.Boids.Boid_Type;
+         return Crewed_Ship;
       --  A ship at rest
+
+      function Hurt
+        (Ship   : Crewed_Ship;
+         Energy : Real)
+         return Crewed_Ship
+      is (Ship.Boid, Ship.Build.With_Energy (Energy));
+
+      procedure Add
+        (World : in out Flock.Worlds.World_Type;
+         Ship  : Crewed_Ship);
 
       procedure Pass_Time
         (World : in out Flock.Worlds.World_Type;
@@ -1088,25 +1191,37 @@ procedure Flock_Tests is
       --  An empty world where teams 1 and 2 are fighters
 
       function After
-        (First, Second : Flock.Boids.Boid_Type;
+        (First, Second : Crewed_Ship;
          Steps         : Positive := 2)
          return Flock.Worlds.World_Type;
       --  Two ships after a number of steps. They choose their targets at the
       --  end of the first, so they first fire during the second.
+
+      ---------
+      -- Add --
+      ---------
+
+      procedure Add
+        (World : in out Flock.Worlds.World_Type;
+         Ship  : Crewed_Ship)
+      is
+      begin
+         World.Add_Boid (Ship.Boid, Ship.Build);
+      end Add;
 
       -----------
       -- After --
       -----------
 
       function After
-        (First, Second : Flock.Boids.Boid_Type;
+        (First, Second : Crewed_Ship;
          Steps         : Positive := 2)
          return Flock.Worlds.World_Type
       is
       begin
          return World : Flock.Worlds.World_Type := New_World do
-            World.Add_Boid (First);
-            World.Add_Boid (Second);
+            Add (World, First);
+            Add (World, Second);
             Pass_Time (World, Steps);
          end return;
       end After;
@@ -1150,66 +1265,68 @@ procedure Flock_Tests is
          Team     : Team_Id;
          Position : Vector_3;
          Facing   : Vector_3 := (1.0, 0.0, 0.0);
-         Kind     : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+         Kind     : Elite.Elite_Build := Elite.Cobra_Mark_III;
          Flight   : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
-         return Flock.Boids.Boid_Type
+         return Crewed_Ship
       is
       begin
-         return Result : Flock.Boids.Boid_Type :=
-           (Id => Id, Team => Team, Position => Position, others => <>)
+         return Result : Crewed_Ship :=
+           ((Id => Id, Team => Team, Position => Position, others => <>),
+            Kind)
          do
-            Flock.Boids.Board (Result, Kind, Flight);
-            Result.Attitude := Flock.Ships.Level (Facing);
+            Flock.Boids.Board (Result.Boid, Kind, Flight);
+            Result.Boid.Attitude := Flock.Ships.Level (Facing);
          end return;
       end Ship;
 
       Away   : constant Vector_3 := (-1.0, 0.0, 0.0);
       Beside : constant Vector_3 := (0.0, 0.0, 1.0);
-      Hunter : constant Flock.Boids.Boid_Type := Ship (1, 1, Zero);
-      Victim : constant Flock.Boids.Boid_Type :=
+      Hunter : constant Crewed_Ship := Ship (1, 1, Zero);
+      Victim : constant Crewed_Ship :=
                  Ship (2, 2, (50.0, 0.0, 0.0), Beside);
-      Dying  : constant Flock.Boids.Boid_Type :=
-                 (Victim with delta Energy => 5.0);
+      Dying  : constant Crewed_Ship :=
+                 Hurt (Victim, 5.0);
    begin
       declare
          World : constant Flock.Worlds.World_Type := After (Hunter, Victim);
       begin
          Check ("combat: a shot takes energy from the ship that it hits",
-                Close (World.Boid (2).Energy,
+                Close (Energy (World.Boid (2)),
                        Cobra.Max_Energy - 6.0 + Cobra.Recharge_Rate * Dt));
          Check ("combat: the ship that fires loses none",
-                Close (World.Boid (1).Energy, Cobra.Max_Energy));
+                Close (Energy (World.Boid (1)), Cobra.Max_Energy));
          Check ("combat: a shot ends at the hull",
                 World.Boid (1).Shot_Hit = 2
                 and then Close (World.Boid (1).Shot_End,
-                                (50.0 - Cobra.Radius, 0.0, 0.0), 1.0E-6));
+                                (50.0 - Cobra.Performance.Radius, 0.0, 0.0),
+                                1.0E-6));
          Check ("combat: a ship knows what hit it",
                 World.Boid (2).Hit_By = 1);
       end;
 
       Check ("combat: energy comes back",
              Close
-               (After (Ship (1, 1, Zero, Away),
-                       (Victim with delta Energy => 200.0), Steps => 1)
-                .Boid (2).Energy,
+               (Energy
+                  (After (Ship (1, 1, Zero, Away), Hurt (Victim, 200.0),
+                          Steps => 1).Boid (2)),
                 200.0 + Cobra.Recharge_Rate * Dt));
       Check ("combat: a laser only reaches so far",
              After (Hunter, Ship (2, 2, (160.0, 0.0, 0.0), Beside))
-             .Boid (2).Energy = Cobra.Max_Energy);
+             .Boid (2).Condition = 1.0);
       Check ("combat: a laser only fires forwards",
-             After (Ship (1, 1, Zero, Beside), Victim).Boid (2).Energy
-             = Cobra.Max_Energy);
+             After (Ship (1, 1, Zero, Beside), Victim)
+             .Boid (2).Condition = 1.0);
       Check ("combat: a turret fires backwards",
-             After (Ship (1, 1, Zero, Away, Flock.Ships.Thargoid), Victim)
-             .Boid (2).Energy < Cobra.Max_Energy);
+             After (Ship (1, 1, Zero, Away, Elite.Thargoid), Victim)
+             .Boid (2).Condition < 1.0);
       declare
          World : constant Flock.Worlds.World_Type :=
-                   After (Ship (1, 1, Zero, Beside, Flock.Ships.Thargoid),
+                   After (Ship (1, 1, Zero, Beside, Elite.Thargoid),
                           Victim, Steps => 12);
       begin
          Check ("combat: a turret fires sideways, once a second",
-                World.Boid (2).Energy < Cobra.Max_Energy
-                and then World.Boid (2).Energy
+                Energy (World.Boid (2)) < Cobra.Max_Energy
+                and then Energy (World.Boid (2))
                          >= Cobra.Max_Energy - 2.0 * 12.5);
       end;
 
@@ -1226,9 +1343,8 @@ procedure Flock_Tests is
 
       declare
          World : constant Flock.Worlds.World_Type :=
-                   After ((Hunter with delta Energy => 5.0),
-                          (Ship (2, 2, (50.0, 0.0, 0.0), Away)
-                           with delta Energy => 5.0));
+                   After (Hurt (Hunter, 5.0),
+                          Hurt (Ship (2, 2, (50.0, 0.0, 0.0), Away), 5.0));
       begin
          Check ("combat: ships can destroy each other at the same time",
                 World.Boid_Count = 0);
@@ -1237,9 +1353,9 @@ procedure Flock_Tests is
       declare
          World : Flock.Worlds.World_Type := New_World;
       begin
-         World.Add_Boid (Hunter);
-         World.Add_Boid (Victim);
-         World.Add_Boid (Ship (3, 1, (25.0, 3.0, 0.0), Beside));
+         Add (World, Hunter);
+         Add (World, Victim);
+         Add (World, Ship (3, 1, (25.0, 3.0, 0.0), Beside));
          Pass_Time (World, 2);
          Check ("combat: a pilot holds fire if a teammate is in the way",
                 World.Boid (1).Target = 2
@@ -1249,14 +1365,14 @@ procedure Flock_Tests is
       declare
          World : Flock.Worlds.World_Type := New_World;
       begin
-         World.Add_Boid (Hunter);
-         World.Add_Boid (Victim);
+         Add (World, Hunter);
+         Add (World, Victim);
          World.Add_Obstacle
            ((Id => 1, Position => (25.0, 0.0, 0.0), Radius => 5.0,
              others => <>));
          Pass_Time (World, 2);
          Check ("combat: a rock stops a laser",
-                World.Boid (2).Energy = Cobra.Max_Energy
+                Energy (World.Boid (2)) = Cobra.Max_Energy
                 and then Close (World.Boid (1).Shot_End,
                                 (20.0, 0.0, 0.0), 1.0E-6));
       end;
@@ -1265,8 +1381,8 @@ procedure Flock_Tests is
          World : Flock.Worlds.World_Type := Empty_World;
       begin
          World.Set_Fighters (1);
-         World.Add_Boid (Hunter);
-         World.Add_Boid (Victim);
+         Add (World, Hunter);
+         Add (World, Victim);
          Pass_Time (World, 2);
          Check ("combat: teams that do not fight are left alone",
                 World.Boid (1).Target = 0);
@@ -1276,13 +1392,13 @@ procedure Flock_Tests is
          Check ("combat: ships turn to aim, " & Flight'Image,
                 After (Ship (1, 1, Zero, (1.0, 1.0, 1.0), Flight => Flight),
                        Victim, Steps => 40)
-                .Boid (2).Energy < Cobra.Max_Energy);
+                .Boid (2).Condition < 1.0);
       end loop;
 
       declare
-         Weak  : constant Flock.Boids.Boid_Type :=
-                   (Ship (1, 1, Zero, Away) with delta Energy => 63.0);
-         Far   : constant Flock.Boids.Boid_Type :=
+         Weak  : constant Crewed_Ship :=
+                   Hurt (Ship (1, 1, Zero, Away), 63.0);
+         Far   : constant Crewed_Ship :=
                    Ship (2, 2, (200.0, 0.0, 0.0));
          --  In sight, but out of reach
          World : Flock.Worlds.World_Type :=
@@ -1291,10 +1407,10 @@ procedure Flock_Tests is
          Check ("combat: a weak ship retreats",
                 World.Boid (1).Retreating
                 and then World.Boid (1).Alarm = 1.0
-                and then World.Boid (1).Threat = Far.Position);
+                and then World.Boid (1).Threat = Far.Boid.Position);
          Pass_Time (World, 200);
          Check ("combat: it does not return as soon as it is stronger",
-                World.Boid (1).Energy > 0.5 * Cobra.Max_Energy
+                Energy (World.Boid (1)) > 0.5 * Cobra.Max_Energy
                 and then World.Boid (1).Retreating);
          Pass_Time (World, 60);
          Check ("combat: it does return when it is strong again",
@@ -1306,14 +1422,15 @@ procedure Flock_Tests is
         [(0.5, 3.0, 0.0), (1.0, 2.0, 0.0), (1.3, 2.0, 0.0)]
       loop
          declare
-            World : Flock.Worlds.World_Type := New_World (Share.X);
+            World  : Flock.Worlds.World_Type := New_World (Share.X);
+            Friend : Crewed_Ship :=
+                       Ship (4, 1, (120.0, 60.0, 0.0), Beside);
          begin
-            World.Add_Boid (Hunter);
-            World.Add_Boid (Ship (2, 2, (100.0, 0.0, 0.0), Beside));
-            World.Add_Boid (Ship (3, 2, (120.0, 40.0, 0.0), Beside));
-            World.Add_Boid
-              ((Ship (4, 1, (120.0, 60.0, 0.0), Beside)
-                with delta Target => 3));
+            Add (World, Hunter);
+            Add (World, Ship (2, 2, (100.0, 0.0, 0.0), Beside));
+            Add (World, Ship (3, 2, (120.0, 40.0, 0.0), Beside));
+            Friend.Boid.Target := 3;
+            Add (World, Friend);
             Pass_Time (World, 1);
             Check ("combat: share" & Integer (10.0 * Share.X)'Image
                    & " tenths decides who attacks what",
@@ -1367,8 +1484,8 @@ procedure Flock_Tests is
       Hit       : Flock.Boids.Boid_Type;
       Push      : Vector_3;
    begin
-      Flock.Boids.Board (Classic, Flock.Ships.Cobra_Mark_III);
-      Flock.Boids.Board (Newtonian, Flock.Ships.Cobra_Mark_III,
+      Flock.Boids.Board (Classic, Elite.Cobra_Mark_III);
+      Flock.Boids.Board (Newtonian, Elite.Cobra_Mark_III,
                          Flock.Boids.Newtonian);
       Classic.Target := 2;
       Newtonian.Target := 2;
@@ -1659,7 +1776,7 @@ procedure Flock_Tests is
          for Team in Team_Id range 1 .. 2 loop
             World.Set_Fighters
               (Team, (Hidden_By_Obstacles => Hidden, others => <>));
-            World.Set_Ship (Team, Flock.Ships.Thargoid);
+            World.Set_Ship (Team, Elite.Thargoid);
          end loop;
          for Step in 1 .. 2 loop
             World.Step ([Zero, Zero], 0.1);
@@ -1846,7 +1963,7 @@ procedure Flock_Tests is
       use Flock.Worlds;
 
       function New_World
-        (Target   : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+        (Target   : Elite.Elite_Build := Elite.Cobra_Mark_III;
          Distance : Real        := 200.0;
          Facing   : Real        := 1.0;
          Missiles : Missile_Use := Fire_Early;
@@ -1876,12 +1993,12 @@ procedure Flock_Tests is
          Target : Flock.Boids.Boid_Type :=
                     New_Boid (2, (200.0, 60.0, 0.0), (-1.0, 0.0, 0.0), 2);
       begin
-         Flock.Boids.Board (Target, Flock.Ships.Cobra_Mark_III);
-         Target.Energy := Energy;
+         Flock.Boids.Board (Target, Elite.Cobra_Mark_III);
          return World : World_Type := Empty_World do
             World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
-            World.Set_Ship (1, Flock.Ships.Cobra_Mark_III);
-            World.Add_Boid (Target);
+            World.Set_Ship (1, Elite.Cobra_Mark_III);
+            World.Add_Boid
+              (Target, Elite.Cobra_Mark_III.With_Energy (Energy));
             World.Set_Fighters (1, (Missiles => Fire_Early, others => <>));
             World.Set_Fighters (2, (ECM => True, others => <>));
          end return;
@@ -1892,7 +2009,7 @@ procedure Flock_Tests is
       ---------------
 
       function New_World
-        (Target   : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+        (Target   : Elite.Elite_Build := Elite.Cobra_Mark_III;
          Distance : Real        := 200.0;
          Facing   : Real        := 1.0;
          Missiles : Missile_Use := Fire_Early;
@@ -1904,7 +2021,7 @@ procedure Flock_Tests is
             World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
             World.Add_Boid
               (New_Boid (2, (Distance, 0.0, 0.0), (Facing, 0.0, 0.0), 2));
-            World.Set_Ship (1, Flock.Ships.Cobra_Mark_III);
+            World.Set_Ship (1, Elite.Cobra_Mark_III);
             World.Set_Ship (2, Target);
             World.Set_Fighters (1, (Missiles => Missiles, others => <>));
             World.Set_Fighters (2, (ECM => ECM, others => <>));
@@ -1953,8 +2070,8 @@ procedure Flock_Tests is
              World.Missile_Counts.Hit = 1);
       Check ("missiles: and hurts it",
              World.Boid_Count = 2
-             and then World.Boid (2).Energy < 100.0
-             and then Close (World.Boid (1).Energy, 256.0));
+             and then Energy (World.Boid (2)) < 100.0
+             and then Close (Energy (World.Boid (1)), 256.0));
 
       World := New_World (Missiles => No_Missiles);
       Pass_Time (World, 20);
@@ -1968,7 +2085,7 @@ procedure Flock_Tests is
       Pass_Time (World, 20);
       Check ("missiles: saved while the enemy does not flee",
              World.Missile_Counts.Launched = 0);
-      World := New_World (Flock.Ships.Thargoid);
+      World := New_World (Elite.Thargoid);
       Pass_Time (World, 90);
       Check ("missiles: a turret shoots them down",
              World.Missile_Counts.Launched > 0
@@ -1985,7 +2102,8 @@ procedure Flock_Tests is
              (for some Blast of World.Blasts => Blast.Kind = Pulse));
       Check ("missiles: ECM costs 50 energy",
              World.Boid_Count = 2
-             and then Close (World.Boid (2).Energy, 58.0 + 36.0 - 50.0, 1.0));
+             and then Close (Energy (World.Boid (2)),
+                             58.0 + 36.0 - 50.0, 1.0));
       World := Hurt_Cobra (Energy => 1.0);
       Pass_Time (World, 90);
       Check ("missiles: no ECM without enough energy",
@@ -1993,7 +2111,7 @@ procedure Flock_Tests is
              and then World.Missile_Counts.Hit = 1);
 
       --  With its laser on the missile, a pilot saves the energy
-      World := New_World (Flock.Ships.Thargoid, ECM => True);
+      World := New_World (Elite.Thargoid, ECM => True);
       Pass_Time (World, 90);
       Check ("missiles: no ECM if shooting works",
              World.Missile_Counts.Shot_Down > 0
@@ -2015,17 +2133,17 @@ procedure Flock_Tests is
       --  A teammate of the target, close by
       World := New_World;
       World.Add_Boid (New_Boid (3, (200.0, 9.0, 0.0), (1.0, 0.0, 0.0), 2));
-      World.Set_Ship (2, Flock.Ships.Cobra_Mark_III);
+      World.Set_Ship (2, Elite.Cobra_Mark_III);
       Pass_Time (World, 90);
       Check ("missiles: the blast hurts everyone nearby",
              World.Missile_Counts.Hit = 1
-             and then World.Boid (2).Energy < 256.0
-             and then World.Boid (3).Energy < 256.0);
+             and then Energy (World.Boid (2)) < 256.0
+             and then Energy (World.Boid (3)) < 256.0);
 
       --  One of our own there keeps us from firing
       World := New_World;
       World.Add_Boid (New_Boid (3, (200.0, 7.0, 0.0), (1.0, 0.0, 0.0), 1));
-      World.Set_Ship (1, Flock.Ships.Cobra_Mark_III);
+      World.Set_Ship (1, Elite.Cobra_Mark_III);
       Pass_Time (World, 13);
       Check ("missiles: none next to a teammate",
              World.Missile_Counts.Launched = 0);
@@ -2033,9 +2151,9 @@ procedure Flock_Tests is
       --  Only a share of Cobras has ECM
       Check ("missiles: 3 in 20 Cobras have ECM, and all Vipers",
              (for all I in Boid_Id range 1 .. 20 =>
-                Flock.Ships.Has_ECM (Flock.Ships.Viper, I)
-                and then Flock.Ships.Has_ECM
-                           (Flock.Ships.Cobra_Mark_III, I)
+                Elite.Has_ECM (Elite.Viper, I)
+                and then Elite.Has_ECM
+                           (Elite.Cobra_Mark_III, I)
                          = (I in 1 | 2 | 20)));
    end Test_Missiles;
 
@@ -2043,7 +2161,6 @@ procedure Flock_Tests is
       use Flock.Ships;
 
       Dt    : constant := 0.1;
-      Cobra : constant Ship_Type := Cobra_Mark_III;
 
       Goals : constant Vector_Array :=
                 [(12.0, 0.0, 0.0), (20.0, 0.0, 0.0), (3.0, 0.0, 0.0),
@@ -2053,7 +2170,8 @@ procedure Flock_Tests is
    begin
       for Team in Team_Id range 1 .. 4 loop
          declare
-            Ship      : constant Ship_Type := Team_Ship (Team);
+            Ship      : constant Performance_Type :=
+                          Elite.Team_Ship (Team).Performance;
             Slowest   : Real := 0.0;
             Worst     : Real := 0.0;
             In_Limits : Boolean := True;
@@ -2126,7 +2244,7 @@ procedure Flock_Tests is
          Boid   : Flock.Boids.Boid_Type;
       begin
          World.Add_Boid (New_Boid (1, Zero, (0.0, 20.0, 0.0)));
-         World.Set_Ship (1, Cobra, Flock.Boids.Newtonian);
+         World.Set_Ship (1, Elite.Cobra_Mark_III, Flock.Boids.Newtonian);
          for Step in 1 .. 50 loop
             World.Step ([1 => Zero], Dt);
          end loop;
@@ -2153,8 +2271,8 @@ procedure Flock_Tests is
          World.Add_Boid
            ((New_Boid (2, (0.0, 110.0, 0.0), (9.0, 0.0, 0.0), Team => 2)
              with delta Drag_Area => 1.0));
-         World.Set_Ship (1, Cobra, Flock.Boids.Newtonian);
-         World.Set_Ship (2, Cobra, Flock.Boids.Newtonian);
+         World.Set_Ship (1, Elite.Cobra_Mark_III, Flock.Boids.Newtonian);
+         World.Set_Ship (2, Elite.Cobra_Mark_III, Flock.Boids.Newtonian);
          World.Step ([1 .. 2 => Zero], Dt);
          Check ("gravity pulls Newtonian ships",
                 Close (World.Boids.Element (1).Velocity,
@@ -2674,8 +2792,8 @@ procedure Flock_Tests is
 
    begin
       Check ("ships have the size of the Oolite models, scaled",
-             Close (Flock.Ships.Cobra_Mark_III.Radius, 2.908)
-             and then Close (Flock.Ships.Thargoid.Radius, 3.446));
+             Close (Elite.Cobra_Mark_III.Performance.Radius, 2.908)
+             and then Close (Elite.Thargoid.Performance.Radius, 3.446));
 
       Check ("separation between hulls",
              Close (Force (Separation, (9.0, 0.0, 0.0)), (-0.5, 0.0, 0.0))
@@ -2748,7 +2866,8 @@ procedure Flock_Tests is
       use Flock.Ships;
 
       Dt   : constant := 0.1;
-      Slow : constant Ship_Type := Cobra_Mark_III;
+      Slow : constant Performance_Type :=
+                Elite.Cobra_Mark_III.Performance;
 
       type Flight_Result is
          record
@@ -2761,7 +2880,7 @@ procedure Flock_Tests is
          end record;
 
       function Turn_To
-        (Ship  : Ship_Type;
+        (Ship  : Performance_Type;
          Goal  : Vector_3;
          Speed : Real := 8.0)
          return Flight_Result;
@@ -2775,7 +2894,7 @@ procedure Flock_Tests is
       -------------
 
       function Turn_To
-        (Ship  : Ship_Type;
+        (Ship  : Performance_Type;
          Goal  : Vector_3;
          Speed : Real := 8.0)
          return Flight_Result
@@ -2838,9 +2957,9 @@ procedure Flock_Tests is
              and then Slow.Max_Roll_Rate = 2.0
              and then Slow.Max_Pitch_Rate = 1.0);
       Check ("teams get different ships",
-             Team_Ship (2) = Fer_De_Lance
-             and then Team_Ship (4) = Thargoid
-             and then Team_Ship (5) = Cobra_Mark_III);
+             Elite.Team_Ship (2).Performance.Kind = Kind_Fer_De_Lance
+             and then Elite.Team_Ship (4).Performance.Kind = Kind_Thargoid
+             and then Elite.Team_Ship (5).Performance.Kind = Kind_Cobra);
 
       Check ("right is on the right",
              Close (Right (Level ((1.0, 0.0, 0.0))), (0.0, 0.0, 1.0)));
@@ -2858,7 +2977,8 @@ procedure Flock_Tests is
          begin
             for G of Goals loop
                declare
-                  R : constant Flight_Result := Turn_To (Team_Ship (Team), G);
+                  R : constant Flight_Result :=
+                        Turn_To (Elite.Team_Ship (Team).Performance, G);
                begin
                   Worst := Real'Max (@, R.Time);
                   Overshoot := Real'Max (@, R.Overshoot);
@@ -2951,7 +3071,7 @@ procedure Flock_Tests is
         ((New_Boid (1, (30.0, 0.0, 0.0), (0.0, 5.0, 0.0))
           with delta Drag_Area => 1.0));
       World.Add_Boid (New_Boid (2, (30.0, 90.0, 0.0), (0.0, 99.0, 0.0)));
-      World.Set_Ship (1, Flock.Ships.Cobra_Mark_III);
+      World.Set_Ship (1, Elite.Cobra_Mark_III);
       Check ("a boid that boards a ship keeps to its top speed",
              Close (World.Boids.Element (2).Velocity, (0.0, 14.0, 0.0)));
 
@@ -2965,7 +3085,7 @@ procedure Flock_Tests is
       World.Add_Boid (New_Boid (1, Zero));
       World.Add_Boid (New_Boid (2, (5.0, 0.0, 0.0)));
       World.Add_Boid (New_Boid (3, (-5.0, 0.0, 0.0)));
-      World.Set_Ship (1, Flock.Ships.Cobra_Mark_III);
+      World.Set_Ship (1, Elite.Cobra_Mark_III);
       World.Set_Senses ((Field_Of_View => 3.0, Max_Teammates => 7));
       World.For_Each_Teammate (World.Boids.Element (1), 10.0, See'Access);
       Check ("a ship at rest looks ahead, not behind", Seen = 2);
@@ -3075,8 +3195,8 @@ procedure Flock_Tests is
          return World : Flock.Worlds.World_Type := Empty_World do
             World.Add_Boid (New_Boid (7, Zero, (1.0, 0.0, 0.0)));
             World.Add_Boid (New_Boid (3, (Distance, 0.0, 0.0), Team => 2));
-            World.Set_Ship (1, Flock.Ships.Thargoid, Flight);
-            World.Set_Ship (2, Flock.Ships.Cobra_Mark_III, Flight);
+            World.Set_Ship (1, Elite.Thargoid, Flight);
+            World.Set_Ship (2, Elite.Cobra_Mark_III, Flight);
             World.Set_Fighters (1, (Launches => Launches, others => <>));
             World.Set_Fighters (2);
          end return;
@@ -3112,7 +3232,7 @@ procedure Flock_Tests is
                 First.Id = 8 and then First.Team = 1);
          Check ("thargons: start outside the mothership, fully charged",
                 World.Contact_Count = 0
-                and then Close (First.Energy, 150.0));
+                and then Close (Energy (First), 150.0));
       end;
       Pass_Time (World, 14);
       Check ("thargons: the next waits", Count_Drones (World) = 1);
@@ -3136,8 +3256,8 @@ procedure Flock_Tests is
          World.Add_Boid (New_Boid (1, Zero, (5.0, 0.0, 0.0)));
          World.Add_Boid
            (New_Boid (2, (60.0, 0.0, 0.0), (-1.0, 0.0, 0.0), 2));
-         World.Set_Ship (1, Flock.Ships.Thargon, Flight);
-         World.Set_Ship (2, Flock.Ships.Cobra_Mark_III, Flight);
+         World.Set_Ship (1, Elite.Thargon, Flight);
+         World.Set_Ship (2, Elite.Cobra_Mark_III, Flight);
          World.Set_Fighters (1);
          World.Set_Fighters (2);
          declare
@@ -3162,14 +3282,13 @@ procedure Flock_Tests is
       --  A robot does not know fear
       World := Empty_World;
       World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
-      World.Set_Ship (1, Flock.Ships.Thargoid);
+      World.Set_Ship (1, Elite.Thargoid);
       declare
          Hurt : Flock.Boids.Boid_Type :=
                   New_Boid (2, (0.0, 50.0, 0.0), (1.0, 0.0, 0.0));
       begin
-         Flock.Boids.Board (Hurt, Flock.Ships.Thargon);
-         Hurt.Energy := 1.0;
-         World.Add_Boid (Hurt);
+         Flock.Boids.Board (Hurt, Elite.Thargon);
+         World.Add_Boid (Hurt, Elite.Thargon.With_Energy (1.0));
       end;
       World.Set_Fighters (1);
       Pass_Time (World, 2);
@@ -3331,6 +3450,9 @@ begin
    end if;
    if Chosen ("hunt_without_alarm") then
       Test_Hunt_Without_Alarm;
+   end if;
+   if Chosen ("builds") then
+      Test_Builds;
    end if;
    if Chosen ("combat") then
       Test_Combat;

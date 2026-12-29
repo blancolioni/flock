@@ -32,21 +32,19 @@ package body Flock.Boids is
 
    procedure Board
      (Boid   : in out Boid_Type;
-      Ship   : Flock.Ships.Ship_Type;
+      Build  : Flock.Builds.Build_Interface'Class;
       Flight : Ship_Flight := Classic)
    is
       use Flock.Vectors;
+      Ship  : constant Flock.Ships.Performance_Type := Build.Performance;
       Speed : constant Real :=
                 Real'Max (Ship.Min_Speed,
                           Real'Min (Norm (Boid.Velocity), Ship.Max_Speed));
    begin
       Boid.Flight := Flight;
-      Boid.Ship := Ship;
-      Boid.Radius := Ship.Radius;
-      Boid.Energy := Ship.Max_Energy;
-      Boid.Drones := Ship.Drones;
-      Boid.Missiles := Ship.Missiles;
-      Boid.Max_Thrust := Boid.Mass * Ship.Acceleration;
+      Update_Ship (Boid, Build);
+      Boid.Drones := Build.Drones;
+      Boid.Missiles := Build.Missiles;
       Boid.Attitude := Flock.Ships.Level (Boid.Velocity);
       if Flight = Classic then
          Boid.Velocity := Boid.Attitude.Forward * Speed;
@@ -151,6 +149,21 @@ package body Flock.Boids is
       Boid.Velocity := @ + (Gravity + Thrust / Boid.Mass) * Time_Step;
       Boid.Position := @ + Boid.Velocity * Time_Step;
    end Update;
+
+   -----------------
+   -- Update_Ship --
+   -----------------
+
+   procedure Update_Ship
+     (Boid  : in out Boid_Type;
+      Build : Flock.Builds.Build_Interface'Class)
+   is
+   begin
+      Boid.Ship := Build.Performance;
+      Boid.Condition := Build.Condition;
+      Boid.Radius := Boid.Ship.Radius;
+      Boid.Max_Thrust := Boid.Mass * Boid.Ship.Acceleration;
+   end Update_Ship;
 
    -----------------
    -- View_Cosine --

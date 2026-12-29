@@ -56,7 +56,7 @@ package body Flock.Output.Json is
         then ", ""ship"": ""thargon""" else "")
        & (if Boid.Inert then ", ""inert"": true" else "")
        & ", ""energy"": "
-       & Trim (Unit_Component (Boid.Energy / Boid.Ship.Max_Energy)'Image)
+       & Trim (Unit_Component (Boid.Condition)'Image)
        & (if Boid.Target = 0 then ""
           else ", ""target"": " & Trim (Boid.Target'Image))
        & (if Boid.Last_Shot < Since then ""

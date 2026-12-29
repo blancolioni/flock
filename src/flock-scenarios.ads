@@ -2,6 +2,7 @@ with Ada.Numerics;
 
 with Flock.Behaviours;
 with Flock.Boids;
+with Flock.Builds.Elite;
 with Flock.Ships;
 with Flock.Worlds;
 
@@ -39,7 +40,7 @@ package Flock.Scenarios is
       Flight : not null access
         function (Team : Team_Id) return Flock.Boids.Flight_Model;
       Ship   : not null access
-        function (Team : Team_Id) return Flock.Ships.Ship_Type);
+        function (Team : Team_Id) return Flock.Builds.Build_Interface'Class);
    --  The same, with a choice of ship for each team
 
    type Character_Type is
@@ -78,7 +79,7 @@ package Flock.Scenarios is
    --  - Thargons fly like Thargoids.
 
    function Team_Character (Team : Team_Id) return Character_Type
-   is (Ship_Character (Flock.Ships.Team_Ship (Team).Kind));
+   is (Ship_Character (Flock.Builds.Elite.Team_Ship (Team).Performance.Kind));
    --  A character that suits the ship that Team flies unless it is given
    --  another
 

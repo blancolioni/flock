@@ -11,6 +11,9 @@ in December 2026, and the milestones are new.
 - The simulation is three-dimensional, in SI units, with a fixed time step.
 - A run is repeatable: the same options and seed always give the same result.
 - A boid has a mass, a radius, a team and a maximum thrust.
+- A ship has a build, which is what it is made of, and a performance, which is
+  what it can do as a whole. Behaviours and flight code only see the performance
+  and the overall condition. Only the world has the builds.
 - A boid decides what to do from the present state of the world only. All
   boids decide before any of them moves.
 - Each behaviour is a separate package that turns the state of the world into
@@ -44,6 +47,7 @@ that measure whether the flock does what it should.
 - Milestone 9, thargons (`--no-thargons`, `--thargons-flock`,
   `--tactics=motherships`)
 - Milestone 10, missiles (`--missiles`, `--no-missiles`, `--ecm`)
+- Milestone 11, builds (no options: nothing looks different yet)
 
 ## Milestones
 
@@ -201,11 +205,39 @@ option. What we found, from 60 fights between equal teams of 20 Cobras unless no
   for ECM, and pilots who try their laser first, make them use it on fewer missiles,
   but do not change who wins.
 
-### 11. Limited fuel
+### 11. Builds (done)
+
+Different kinds of ship can now be plugged in. The aim is to have ships that are
+built from parts, as in Traveller, next to the ones from Elite. A build works out
+the performance of its ship, takes the damage, and decides when the ship is
+destroyed. The build of Elite ships is a single store of energy, and their
+performance never changes. All runs that we compared are exactly as they were
+before.
+
+### 12. Behaviours that know their ship
+
+All ships now attack at 12 m/s and flee at 14 m/s, whatever they can do. Speeds and
+reaction times should follow from the performance of the ship, so that fast ships use
+their speed, and damaged ones do not ask for what they can no longer do.
+
+### 13. Limited fuel
 
 Thrust uses up fuel, so boids have to coast, use gravity, or slow down in an
 atmosphere. With Newtonian flight, the main engine and the thrusters can use
-fuel at their own rates.
+fuel at their own rates. Fuel is part of the build, and a ship gets lighter as it
+burns.
+
+### 14. Ships made from parts
+
+A second kind of build, inspired by Traveller: a hull with drives, a power plant,
+fuel, turrets, sensors and armour. Its performance follows from its parts and its
+mass. A ship can then have several weapons, or a drive that does not work at all.
+
+### 15. Damage to parts
+
+Each part has a place in the ship. A shot damages the parts that it meets on its way
+through the hull, so it matters from which side it comes, and a blast damages those that
+face it. The viewer shows what is broken.
 
 ## Also worth doing
 

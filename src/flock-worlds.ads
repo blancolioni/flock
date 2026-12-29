@@ -1,14 +1,15 @@
 with Ada.Containers.Vectors;
 
 with Flock.Boids;
+with Flock.Builds;
 with Flock.Gravity;
 with Flock.Missiles;
 with Flock.Obstacles;
 with Flock.Routes;
-with Flock.Ships;
 with Flock.Vectors;
 
 private with Ada.Containers.Indefinite_Holders;
+private with Ada.Containers.Indefinite_Ordered_Maps;
 private with Ada.Containers.Ordered_Maps;
 private with Ada.Containers.Ordered_Sets;
 
@@ -25,6 +26,15 @@ package Flock.Worlds is
       Boid  : Flock.Boids.Boid_Type)
    with Pre'Class => not World.Contains (Boid.Id);
 
+   procedure Add_Boid
+     (World : in out World_Type;
+      Boid  : Flock.Boids.Boid_Type;
+      Build : Flock.Builds.Build_Interface'Class)
+   with Pre'Class => not World.Contains (Boid.Id)
+     and then Boid.Flight in Flock.Boids.Ship_Flight;
+   --  Add a boid that has boarded a ship. Without a build, any damage would
+   --  destroy it.
+
    procedure Add_Obstacle
      (World    : in out World_Type;
       Obstacle : Flock.Obstacles.Obstacle_Type);
@@ -37,9 +47,9 @@ package Flock.Worlds is
    procedure Set_Ship
      (World  : in out World_Type;
       Team   : Team_Id;
-      Ship   : Flock.Ships.Ship_Type;
+      Build  : Flock.Builds.Build_Interface'Class;
       Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic);
-   --  Put every boid now in Team in a ship
+   --  Put every boid now in Team in a ship of its own, of this build
 
    type Hunter_Type is
       record
@@ -358,10 +368,17 @@ private
    package Fighter_Maps is
      new Ada.Containers.Ordered_Maps (Team_Id, Fighter_Type);
 
+   package Build_Maps is
+     new Ada.Containers.Indefinite_Ordered_Maps
+       (Boid_Id, Flock.Builds.Build_Interface'Class,
+        "=" => Flock.Builds."=");
+
    type World_Type is tagged
       record
          Gravity    : Gravity_Holders.Holder;
          Boids      : Flock.Boids.Boid_Vectors.Vector;
+         Builds     : Build_Maps.Map;
+         --  Of the ships of these boids. Behaviours cannot see them.
          Obstacles  : Flock.Obstacles.Obstacle_Vectors.Vector;
          Journeys   : Journey_Maps.Map;
          Hunters    : Hunter_Maps.Map;
@@ -381,6 +398,11 @@ private
          Step_Count : Natural           := 0;
          Time       : Non_Negative_Real := 0.0;
       end record;
+
+   procedure Remove_Boid
+     (World : in out World_Type'Class;
+      Index : Positive);
+   --  Remove a boid and its ship
 
    function Contains
      (World : World_Type;

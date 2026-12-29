@@ -26,7 +26,7 @@ package body Flock.Ships is
    ---------
 
    procedure Fly
-     (Ship      : Ship_Type;
+     (Ship      : Performance_Type;
       Attitude  : in out Attitude_Type;
       Speed     : in out Non_Negative_Real;
       Controls  : Controls_Type;
@@ -94,7 +94,7 @@ package body Flock.Ships is
    -----------
 
    function Steer
-     (Ship         : Ship_Type;
+     (Ship         : Performance_Type;
       Attitude     : Attitude_Type;
       Speed        : Non_Negative_Real;
       Acceleration : Flock.Vectors.Vector_3;
@@ -173,7 +173,7 @@ package body Flock.Ships is
    ----------
 
    procedure Turn
-     (Ship       : Ship_Type;
+     (Ship       : Performance_Type;
       Attitude   : in out Attitude_Type;
       Roll_Rate  : Real;
       Pitch_Rate : Real;

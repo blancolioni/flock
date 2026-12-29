@@ -1,6 +1,7 @@
 with Ada.Containers.Vectors;
 with Ada.Numerics;
 
+with Flock.Builds;
 with Flock.Ships;
 with Flock.Vectors;
 
@@ -44,9 +45,12 @@ package Flock.Boids is
          Position   : Flock.Vectors.Vector_3;
          Velocity   : Flock.Vectors.Vector_3;
          Flight     : Flight_Model      := Free;
-         Ship       : Flock.Ships.Ship_Type := Flock.Ships.Cobra_Mark_III;
+         Ship       : Flock.Ships.Performance_Type;
+         --  What its ship can do. The world has the build of the ship.
+         Condition  : Flock.Ships.Condition_Type := 0.0;
+         --  How well the ship is
          Attitude   : Flock.Ships.Attitude_Type;
-         --  Ship and Attitude are only used for Ship_Flight
+         --  These three are only used for Ship_Flight
          Engine     : Non_Negative_Real := 0.0;
          --  Acceleration from the main engine during the last step, in
          --  m/s^2, for Newtonian flight
@@ -57,8 +61,6 @@ package Flock.Boids is
          --  Seconds until a hunter that has caught something hunts again
 
          --  The rest is only for fighters. Ids are zero if there is none.
-         Energy     : Non_Negative_Real := 0.0;
-         --  What keeps it alive
          Reload     : Non_Negative_Real := 0.0;
          --  Seconds until its laser can fire again
          Target     : Boid_Id'Base      := 0;
@@ -104,11 +106,17 @@ package Flock.Boids is
 
    procedure Board
      (Boid   : in out Boid_Type;
-      Ship   : Flock.Ships.Ship_Type;
+      Build  : Flock.Builds.Build_Interface'Class;
       Flight : Ship_Flight := Classic);
-   --  Put Boid in Ship, facing the way it moves. It gets the size of the
-   --  ship, and keeps its velocity, within the limits of a Classic ship.
-   --  It has all of its energy, thargons and missiles.
+   --  Put Boid in a ship of this build, facing the way it moves. It gets the
+   --  size of the ship, and all of its thargons and missiles. It keeps its
+   --  velocity, within the limits of a Classic ship.
+
+   procedure Update_Ship
+     (Boid  : in out Boid_Type;
+      Build : Flock.Builds.Build_Interface'Class);
+   --  Take over the performance and condition of the ship from its build,
+   --  after something has changed there
 
    procedure Update
      (Boid      : in out Boid_Type;

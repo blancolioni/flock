@@ -8,6 +8,7 @@ with GNAT.Strings;
 
 with Flock.Behaviours;
 with Flock.Boids;
+with Flock.Builds.Elite;
 with Flock.Metrics;
 with Flock.Output.Json;
 with Flock.Scenarios;
@@ -100,7 +101,9 @@ procedure Flock.Driver is
    function Chosen_Sizes return Flock.Scenarios.Team_Sizes;
    --  The number of boids in each team, for a battle
 
-   function Chosen_Ship (Team : Team_Id) return Flock.Ships.Ship_Type;
+   function Chosen_Ship
+     (Team : Team_Id)
+      return Flock.Builds.Build_Interface'Class;
 
    function Chosen_Flight (Team : Team_Id) return Flock.Boids.Flight_Model;
    --  Classic by default, unless there is gravity, which it ignores
@@ -115,7 +118,8 @@ procedure Flock.Driver is
    is (if Chosen_Flight (Team) = Flock.Boids.Free
        then Flock.Scenarios.Plain
        else (Flock.Scenarios.Ship_Character
-               (Chosen_Ship (if Teams_Alike then 1 else Team).Kind)
+               (Chosen_Ship (if Teams_Alike then 1 else Team)
+                  .Performance.Kind)
              with delta Reaction_Time => Chosen_Reaction_Time (Team)));
 
    function Flock_Behaviours
@@ -264,20 +268,22 @@ procedure Flock.Driver is
    -- Chosen_Ship --
    -----------------
 
-   function Chosen_Ship (Team : Team_Id) return Flock.Ships.Ship_Type is
+   function Chosen_Ship
+     (Team : Team_Id)
+      return Flock.Builds.Build_Interface'Class is
       Number : constant Team_Id := (if Same_Ships then 1 else Team);
       Choice : constant String := Item (Ships.all, Positive (Number));
    begin
       if Ships.all = "" then
-         return Flock.Ships.Team_Ship (Number);
+         return Flock.Builds.Elite.Team_Ship (Number);
       elsif Choice = "cobra" then
-         return Flock.Ships.Cobra_Mark_III;
+         return Flock.Builds.Elite.Cobra_Mark_III;
       elsif Choice = "fer-de-lance" then
-         return Flock.Ships.Fer_De_Lance;
+         return Flock.Builds.Elite.Fer_De_Lance;
       elsif Choice = "viper" then
-         return Flock.Ships.Viper;
+         return Flock.Builds.Elite.Viper;
       elsif Choice = "thargoid" then
-         return Flock.Ships.Thargoid;
+         return Flock.Builds.Elite.Thargoid;
       else
          raise Usage_Error with
            "--ships must be cobra, fer-de-lance, viper or thargoid";

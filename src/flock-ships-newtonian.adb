@@ -26,7 +26,7 @@ package body Flock.Ships.Newtonian is
    ---------
 
    procedure Fly
-     (Ship      : Ship_Type;
+     (Ship      : Performance_Type;
       Attitude  : in out Attitude_Type;
       Controls  : Controls_Type;
       Thrust    : out Non_Negative_Real;
@@ -46,7 +46,7 @@ package body Flock.Ships.Newtonian is
    -----------
 
    function Steer
-     (Ship         : Ship_Type;
+     (Ship         : Performance_Type;
       Attitude     : Attitude_Type;
       Acceleration : Flock.Vectors.Vector_3;
       Time_Step    : Positive_Real;
