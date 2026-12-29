@@ -1,0 +1,330 @@
+# A missile ship, with the hull, drives, bands and walls of the ship of the
+# wall. It has half as many guns, fewer turrets against missiles, and twice as
+# many launchers. It stays out of reach of most guns, and leaves the rest to
+# waves of 16 missiles.
+# See "Your own designs" in the README for what the properties mean.
+
+ship Missile ship
+flown-like capital-ship
+fights-at  200
+
+hull                        # the middle
+  mass       10000
+  position   0 0 0
+  size       30 9 10
+  strength   5000
+
+hull                        # the necks
+  mass       1200
+  position   20 0 0
+  size       12 4 4.5
+  strength   1200
+
+hull
+  mass       1200
+  position   -20 0 0
+  size       12 4 4.5
+  strength   1200
+
+hull                        # the hammerheads
+  mass       1200
+  position   29 0 0
+  size       6 7 8
+  strength   1000
+
+hull
+  mass       1200
+  position   -29 0 0
+  size       6 7 8
+  strength   1000
+
+band-drive                  # one ring in front of each hammerhead
+  mass       700
+  position   25 0 0
+  size       1.6 6.4 7
+  strength   600
+  needs      250
+  thrust     8000
+  wall       1500
+  recharge   8
+
+band-drive
+  mass       700
+  position   -25 0 0
+  size       1.6 6.4 7
+  strength   600
+  needs      250
+  thrust     8000
+  wall       1500
+  recharge   8
+
+thrusters
+  mass       300
+  position   13 0 0
+  size       1 9.4 10.4
+  strength   300
+  needs      80
+  torque     1000000
+
+thrusters
+  mass       300
+  position   -13 0 0
+  size       1 9.4 10.4
+  strength   300
+  needs      80
+  torque     1000000
+
+power-plant
+  mass       600
+  position   5 0 0
+  size       6 4 5
+  strength   600
+  output     600
+
+power-plant
+  mass       600
+  position   -5 0 0
+  size       6 4 5
+  strength   600
+  output     600
+
+fuel-tank
+  mass       100
+  position   0 -3 0
+  size       16 2 6
+  strength   400
+  capacity   1000
+
+sensors
+  mass       20
+  position   8 4.9 0
+  size       3 2 3
+  strength   120
+  needs      10
+  sight      400
+
+weapon
+  mass       30
+  position   4 1.6 -5.2
+  size       2.4 1.4 1.6
+  strength   120
+  needs      25
+  damage     120
+  reach      180
+  interval   2
+  turret     left
+
+weapon
+  mass       30
+  position   -4 1.6 -5.2
+  size       2.4 1.4 1.6
+  strength   120
+  needs      25
+  damage     120
+  reach      180
+  interval   2
+  turret     left
+
+weapon                      # against missiles
+  mass       5
+  position   27 0 -4.2
+  size       1 1 1
+  strength   50
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     left
+  targets    missiles
+
+weapon
+  mass       5
+  position   0 3.6 -5.1
+  size       1 1 1
+  strength   50
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     left
+  targets    missiles
+
+weapon
+  mass       5
+  position   -27 0 -4.2
+  size       1 1 1
+  strength   50
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     left
+  targets    missiles
+
+launcher
+  mass       120
+  position   8 -1.8 -5
+  size       12 1.6 1.2
+  strength   300
+  missiles   160
+  tubes      8
+  face       left
+
+launcher
+  mass       120
+  position   -8 -1.8 -5
+  size       12 1.6 1.2
+  strength   300
+  missiles   160
+  tubes      8
+  face       left
+
+weapon
+  mass       30
+  position   4 1.6 5.2
+  size       2.4 1.4 1.6
+  strength   120
+  needs      25
+  damage     120
+  reach      180
+  interval   2
+  turret     right
+
+weapon
+  mass       30
+  position   -4 1.6 5.2
+  size       2.4 1.4 1.6
+  strength   120
+  needs      25
+  damage     120
+  reach      180
+  interval   2
+  turret     right
+
+weapon                      # against missiles
+  mass       5
+  position   27 0 4.2
+  size       1 1 1
+  strength   50
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     right
+  targets    missiles
+
+weapon
+  mass       5
+  position   0 3.6 5.1
+  size       1 1 1
+  strength   50
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     right
+  targets    missiles
+
+weapon
+  mass       5
+  position   -27 0 4.2
+  size       1 1 1
+  strength   50
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     right
+  targets    missiles
+
+launcher
+  mass       120
+  position   8 -1.8 5
+  size       12 1.6 1.2
+  strength   300
+  missiles   160
+  tubes      8
+  face       right
+
+launcher
+  mass       120
+  position   -8 -1.8 5
+  size       12 1.6 1.2
+  strength   300
+  missiles   160
+  tubes      8
+  face       right
+
+weapon                      # the bow
+  mass       30
+  position   32.2 1.6 0
+  size       1.6 1.4 1.6
+  strength   120
+  needs      25
+  damage     120
+  reach      180
+  interval   2
+  turret     forward
+
+weapon                      # against missiles
+  mass       5
+  position   32.2 0 2.6
+  size       1 1 1
+  strength   50
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     forward
+  targets    missiles
+
+launcher
+  mass       40
+  position   31.8 -1.8 0
+  size       1.6 1.2 3
+  strength   150
+  missiles   10
+  tubes      2
+  face       forward
+
+weapon                      # the stern
+  mass       30
+  position   -32.2 1.6 0
+  size       1.6 1.4 1.6
+  strength   120
+  needs      25
+  damage     120
+  reach      180
+  interval   2
+  turret     back
+
+weapon                      # against missiles
+  mass       5
+  position   -32.2 0 2.6
+  size       1 1 1
+  strength   50
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     back
+  targets    missiles
+
+launcher
+  mass       40
+  position   -31.8 -1.8 0
+  size       1.6 1.2 3
+  strength   150
+  missiles   10
+  tubes      2
+  face       back
+
+cockpit                     # a bridge on top. Its guns fire to the sides, so no crosshair
+  position     2 9 0
+  frame        bridge
+  centre       markers
+  top          warnings
+  top-left     damage
+  bottom-left  hull walls
+  bottom       scanner
+  bottom-right target speed engine

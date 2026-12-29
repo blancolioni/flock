@@ -38,6 +38,14 @@ package body Flock.Worlds.Combat is
    --  It stays hidden until one of its walls is this full. A pilot who hides
    --  sooner or longer is safer, but gives up too much of its fire.
 
+   Roll_Time : constant := 1.5;
+   --  A pilot who rolls away from waves starts this many seconds before the
+   --  missiles arrive. A ship of the wall needs almost a second to roll far
+   --  enough. Up to 2.5 seconds does about as well.
+
+   Smallest_Wave : constant := 2;
+   --  It is not worth it for fewer missiles than this
+
    type Hash is mod 2 ** 64;
 
    function Chance
@@ -93,12 +101,26 @@ package body Flock.Worlds.Combat is
            then Flock.Missiles.Reach else 0.0)));
    --  A ship with bands turns its side to an enemy within this distance
 
+   function Is_Close
+     (Boid    : Flock.Boids.Boid_Type;
+      Missile : Flock.Missiles.Missile_Type)
+      return Boolean
+   is (Missile.Target = Boid.Id
+       and then Norm (Missile.Position - Boid.Position)
+                - Flock.Boids.Girth (Boid) < Roll_Time * Missile.Speed);
+   --  Whether this missile gets to Boid within Roll_Time
+
+   function Wave_Is_Close
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+
    function Roll_To_Hide
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
       return Real;
-   --  How far to roll to put the bands between Boid and as many enemies as
-   --  possible
+   --  How far to roll to put the bands between Boid and the wave that is
+   --  close, or as many enemies as possible if its walls are weak
 
    procedure Shoot
      (World     : in out World_Type'Class;
@@ -485,10 +507,14 @@ package body Flock.Worlds.Combat is
             Update_Retreat (Boid, World.Fighters (Boid.Team));
             Boid.Hiding :=
               Fights_In_Bands (World, Boid)
-              and then World.Fighters (Boid.Team).Rolls_Away
               and then
-                (for all Wall of Boid.Ship.Walls =>
-                   Wall < (if Boid.Hiding then Good_Wall else Weak_Wall));
+                (case World.Fighters (Boid.Team).Rolls_Away is
+                    when Never           => False,
+                    when From_Waves      => Wave_Is_Close (World, Boid),
+                    when With_Weak_Walls =>
+                      (for all Wall of Boid.Ship.Walls =>
+                         Wall < (if Boid.Hiding then Good_Wall
+                                 else Weak_Wall)));
          end if;
       end loop;
       Stop_Drones (World);
@@ -577,27 +603,44 @@ package body Flock.Worlds.Combat is
       return Real
    is
       X, Y : Real := 0.0;
+
+      procedure Add (Position : Vector_3);
+      --  Something to hide from
+
+      ---------
+      -- Add --
+      ---------
+
+      procedure Add (Position : Vector_3) is
+         Way : constant Vector_3 :=
+                 Flock.Ships.To_Ship
+                   (Boid.Attitude, Normalise (Position - Boid.Position));
+         --  Its angle from straight up has these as its cosine and sine,
+         --  times the same length
+      begin
+         X := @ + Way.Y ** 2 - Way.Z ** 2;
+         Y := @ + 2.0 * Way.Y * Way.Z;
+      end Add;
+
    begin
       --  A band on one side is as good as one on the other. So take the
       --  mean of twice the angle to each enemy, and halve that.
-      for Other of World.Boids loop
-         if Is_Enemy (World, Boid, Other)
-           and then Norm (Other.Position - Boid.Position)
-                    <= Battle_Range (Boid)
-         then
-            declare
-               Way   : constant Vector_3 :=
-                         Flock.Ships.To_Ship
-                           (Boid.Attitude,
-                            Normalise (Other.Position - Boid.Position));
-               --  Its angle from straight up has these as its cosine and
-               --  sine, times the same length
-            begin
-               X := @ + Way.Y ** 2 - Way.Z ** 2;
-               Y := @ + 2.0 * Way.Y * Way.Z;
-            end;
-         end if;
-      end loop;
+      if World.Fighters (Boid.Team).Rolls_Away = From_Waves then
+         for Missile of World.Missiles loop
+            if Is_Close (Boid, Missile) then
+               Add (Missile.Position);
+            end if;
+         end loop;
+      else
+         for Other of World.Boids loop
+            if Is_Enemy (World, Boid, Other)
+              and then Norm (Other.Position - Boid.Position)
+                       <= Battle_Range (Boid)
+            then
+               Add (Other.Position);
+            end if;
+         end loop;
+      end if;
       return (if X = 0.0 and then Y = 0.0 then 0.0
               else Real_Functions.Arctan (Y => Y, X => X) / 2.0);
    end Roll_To_Hide;
@@ -945,5 +988,24 @@ package body Flock.Worlds.Combat is
          end if;
       end loop;
    end Stop_Drones;
+
+   -------------------
+   -- Wave_Is_Close --
+   -------------------
+
+   function Wave_Is_Close
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is
+      Count : Natural := 0;
+   begin
+      for Missile of World.Missiles loop
+         if Is_Close (Boid, Missile) then
+            Count := @ + 1;
+         end if;
+      end loop;
+      return Count >= Smallest_Wave;
+   end Wave_Is_Close;
 
 end Flock.Worlds.Combat;

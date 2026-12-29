@@ -3,7 +3,8 @@ package body Flock.Worlds.Lines is
    use Flock.Vectors;
 
    Battle_Range : constant := 220.0;
-   --  A little more than the reach of most turrets
+   --  A little more than the reach of most turrets. A ship that fights from
+   --  further away than that is in battle sooner.
 
    -------------
    -- Station --
@@ -47,7 +48,8 @@ package body Flock.Worlds.Lines is
             Enemy := @ + Other.Position;
             Moving := @ + Other.Velocity;
             Near := @ or else Norm (Other.Position - Boid.Position)
-                              <= Battle_Range;
+                              <= Real'Max (Battle_Range,
+                                           1.2 * Boid.Ship.Fights_At);
          end if;
       end loop;
       if Count < 2 or else Enemies = 0 then

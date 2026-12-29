@@ -59,6 +59,7 @@ that measure whether the flock does what it should.
   `--ships=ships/carrier.ship`)
 - Milestone 20, ships of the wall (`--ships=ships/ship-of-the-wall.ship`,
   `--tactics=line`, `--roll-away`)
+- Milestone 26, rolling with the waves (`--roll-away`, `--ships=ships/missile-ship.ship`)
 
 ## Milestones
 
@@ -521,7 +522,8 @@ waves, to swamp the defences.
 
 What we wanted to see is whether a line of battle forms by itself, whether crossing in front
 of an enemy pays off, and when a pilot should roll away. Unless it says otherwise, these are battles
-of four against four, for up to five minutes. Each comparison is 64 battles, 32 from each side:
+of four against four, for up to five minutes. Each comparison is 64 battles, 32 from each side. The
+numbers were measured again after [milestone 26](#26-rolling-with-the-waves-done):
 
 - No line forms by itself. The headings of a team are as different as if they were random. Each
   pilot matches the velocity of its own target, so the battle falls apart into duels that drift
@@ -529,27 +531,28 @@ of four against four, for up to five minutes. Each comparison is 64 battles, 32 
 - Following the ship ahead does not make a line either. When the leader turns its side to the
   enemy, the place of everyone behind it swings away. What works is a line that is square to the
   enemy, which moves as one, and where each ship has a place (`--tactics=line`).
-- Such a line is worth it. If nobody rolls away, it wins 46 battles against ships without one, and
-  loses 11. It is still a loose line: the ships are beside each other, but often turn away from
+- Such a line is worth it. If nobody rolls away, it wins 43 battles against ships without one, and
+  loses 13. It is still a loose line: the ships are beside each other, but often turn away from
   it to get back to their place.
 - Crossing in front of an enemy pays off. In a test with two ships that cannot turn, one that has
-  its bow to the side of the other is gone after 52 seconds, and the other has no damage to its hull.
-  Side by side, they have 54% and 32% of their hulls left by then. So the enemy does not go down
-  much sooner, but it hardly hits back. If it can turn, it does so slowly: shots through the bow
+  its bow to the side of the other is gone after 30 seconds, and the other has no damage to its hull.
+  Side by side, they have 67% and 56% of their hulls left by then. So the enemy goes down sooner,
+  and it hardly hits back. If it can turn, it does so slowly: shots through the bow
   damage its thrusters.
-- Rolling behind a band does not pay off, even late and not for long. In 320 battles, pilots who do it
-  when both walls are below 5%, until one is at 20%, win 85 against those who never do, and lose
-  119. They cannot fire meanwhile. Before milestone 24 it made no difference, with 97 and 96.
-- If both teams hide, half of the battles are undecided after five minutes, 16 of 32. If nobody does,
-  6 of 32 are.
-- Defences stop about 70% of the missiles. A wave is eight, and five turrets on that side can
-  each stop one or two. Most of the others explode on a band or wall, and about 40% reach a hull.
-- One ship of the wall beats a cruiser in 29 of 32 battles, and 15 scouts in 31. Two cruisers usually
-  destroy it, in 26 of 32, and three of them, which together weigh about as much, always do. They
-  attack from several sides. Against 25 light fighters it wins 16 and loses 8.
-- A lone ship can play for time behind a band. With `--roll-away=on` it is still there after five
-  minutes in 19 of 32 battles against two cruisers, instead of 6. It wins no more of them, 3 instead
-  of 4.
+- Staying behind a band until the walls recover does not pay off. Pilots who do it when both walls
+  are below 5%, until one is at 20%, win 25 battles against those who never do, and lose 25. They
+  cannot fire meanwhile. What does pay off is to roll just before a wave arrives, which is
+  milestone 26.
+- If both teams stay behind their bands like that, 13 of 32 battles are undecided after five minutes.
+  If nobody rolls, 4 of 32 are.
+- Defences stop about half of the missiles. A wave is eight, and five turrets on that side can
+  each stop one or two. Of the others, more explode on a band or wall than reach a hull.
+- One ship of the wall beats a cruiser in 31 of 32 battles, and 15 scouts in 28. Two cruisers usually
+  destroy it, in 22 of 32, and three of them, which together weigh about as much, nearly always do.
+  They attack from several sides. Against 25 light fighters it wins 16 and loses 4.
+- A lone ship can play for time behind a band. With `--roll-away=walls` it is still there after five
+  minutes in 16 of 32 battles against two cruisers, instead of 10, and in 6 against three, instead
+  of 1. It hardly wins more of them.
 
 The bands of one ship do not protect the ships behind it. A ship that flees shows its stern, where it
 has no wall. The line knows where all enemies are, however far away.
@@ -605,14 +608,40 @@ the viewer hid this by drawing the explosion further out.
   through. What is left of the blast is too far from the hull to matter.
 - Nearly all missiles that reach a hull come in through an open end. More than half of those fly at over
   30 degrees from straight ahead or behind, past the edge of a wall, where it would stop a laser.
-- Point defence does about as well as before, and still stops about 70%. The numbers of
-  [milestone 20](#20-ships-of-the-wall-done) are measured again. The main change is that rolling
-  behind a band now costs more battles than it wins. That may be because a nearly empty wall is
-  worth more than it was. So pilots only do it with `--roll-away=on`,
-  which still helps a lone ship to survive.
+- About 70% of the missiles were lost before they got there, as before. We thought that was all the
+  work of point defence, until [milestone 26](#26-rolling-with-the-waves-done).
 
 ### 25. Fuel and missiles in the cockpit
 
 Two more components for the [cockpit](#23-a-cockpit-view-done): `fuel`, for ships that can
 run out of it, and `missiles`, for how many are left. The driver has to add both to the
 file first. This goes well with milestone 22, to see why a pilot turns back.
+
+### 26. Rolling with the waves (done)
+
+In the Honorverse, rolling is a standard tactic, and in our battles it did not work. That was because of
+when our pilots did it. They now roll just before a wave of missiles arrives, meet it with a
+band, and roll back to fire. A second design, `ships/missile-ship.ship`, fights with
+missiles from 200 m. What we found, in battles of four against four in a line:
+
+- Rolling works. Ships of the wall that do it win 76 of 128 battles against those that never do, and
+  lose 36. Missile ships win 55 of 64, and lose 4. So it is the default.
+- It is cheap. A ship can roll far enough in about a second, and spends 2 to 4% of the battle on it.
+  Starting 1 second before the wave arrives is too late: it does not help a ship of the wall, and a
+  missile ship much less. From 1.5 to 2.5 seconds it makes little difference.
+- Guns are the reason that it matters less to a ship of the wall. They do not come in waves, so there is
+  no moment to roll away from them.
+- Large waves did not swamp any defences at first. The first missile to explode destroyed the ones next
+  to it: with 16 in a wave, most of them. That also made point defence look better than it is. Now
+  the missiles of waves from the same team spare each other, and about half get past the defences of a
+  ship of the wall, instead of 30%.
+- If nobody rolls, missile ships beat ships of the wall in 41 of 64 battles, and lose 13. If both
+  do, that is 33 and 24.
+- It makes no difference to a lone ship of the wall against cruisers or light fighters, because those
+  have no missiles.
+
+### 27. Waves that catch a ship rolling back
+
+A counter to rolling. The ships of a team all fire as soon as they can, so their waves arrive at any time.
+They could agree on when to launch: a second wave just after the first, when the enemy has rolled back to
+fire, or all at once from several sides, where one band is not enough.

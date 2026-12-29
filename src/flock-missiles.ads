@@ -41,6 +41,9 @@ package Flock.Missiles is
          Speed     : Non_Negative_Real;
          Flown     : Non_Negative_Real := 0.0;
          --  Distance so far
+         In_Wave   : Boolean := False;
+         --  Whether it was launched together with others. Those of one team
+         --  are set not to destroy each other when they explode.
       end record;
 
    function Velocity (Missile : Missile_Type) return Flock.Vectors.Vector_3

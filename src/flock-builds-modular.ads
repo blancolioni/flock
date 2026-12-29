@@ -279,6 +279,8 @@ private
          Name    : Ada.Strings.Unbounded.Unbounded_String;
          Parts   : Part_Vectors.Vector;
          Cockpit : Flock.Cockpits.Cockpit_Type;
+         Fights_At : Non_Negative_Real := 0.0;
+         --  See Flock.Ships.Performance_Type
       end record;
 
    function Cockpit

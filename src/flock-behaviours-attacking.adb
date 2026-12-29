@@ -23,7 +23,7 @@ package body Flock.Behaviours.Attacking is
 
    Broadside_Distance : constant := 100.0;
    --  A ship with bands stays this far from its target, instead of at
-   --  Stand_Off
+   --  Stand_Off, unless its design says otherwise
 
    Carrier_Distance : constant := 150.0;
    --  A carrier stays this far from its target instead of at Stand_Off, and
@@ -80,7 +80,10 @@ package body Flock.Behaviours.Attacking is
          Large    : constant Boolean := Flock.Ships.Is_Large (Boid.Ship);
          Keep_Off : constant Real :=
                       (if Boid.Ship.Hangar_Count > 0 then Carrier_Distance
-                       elsif Boid.Ship.Has_Bands then Broadside_Distance
+                       elsif Boid.Ship.Has_Bands
+                       then (if Boid.Ship.Fights_At > 0.0
+                             then Boid.Ship.Fights_At
+                             else Broadside_Distance)
                        else Behaviour.Stand_Off);
          Match    : constant Vector_3 :=
                       (if Flock.Ships.Gives_Way (Boid.Ship, Target.Ship)
@@ -103,7 +106,9 @@ package body Flock.Behaviours.Attacking is
                                and then Flock.Ships.Is_Large (Target.Ship)
                              then -1.0 else 0.0)
                        else (Gap - Stop_At) / (Slow_At - Stop_At));
-         In_Reach : constant Boolean := Gap <= Flock.Ships.Reach (Boid.Ship);
+         In_Reach : constant Boolean :=
+                      Gap <= Real'Max (Flock.Ships.Reach (Boid.Ship),
+                                       Boid.Ship.Fights_At);
          Lead     : constant Vector_3 :=
                       (if In_Reach then Zero
                        else Target.Velocity

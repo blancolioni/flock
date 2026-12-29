@@ -78,8 +78,10 @@ package body Flock.Worlds.Missile_Combat is
      (World    : in out World_Type'Class;
       Position : Vector_3;
       Radius   : Non_Negative_Real;
-      Count    : in out Natural);
-   --  Remove all missiles within Radius of Position, and add them to Count
+      Count    : in out Natural;
+      Spare    : Team_Id'Base := 0);
+   --  Remove all missiles within Radius of Position, and add them to Count.
+   --  Leave those that this team launched in waves.
 
    function Salvo_Size
      (Boid, Target : Flock.Boids.Boid_Type)
@@ -154,7 +156,8 @@ package body Flock.Worlds.Missile_Combat is
          end;
       end loop;
       Remove_Near
-        (World, Missile.Position, Deadly, World.Missile_Counts.Shot_Down);
+        (World, Missile.Position, Deadly, World.Missile_Counts.Shot_Down,
+         Spare => (if Missile.In_Wave then Missile.Team else 0));
    end Explode;
 
    ---------
@@ -525,7 +528,8 @@ package body Flock.Worlds.Missile_Combat is
                Speed     =>
                  Real'Max (0.0, Dot (Boid.Velocity, Direction))
                  + Flock.Missiles.Throw_Speed,
-               Flown     => 0.0));
+               Flown     => 0.0,
+               In_Wave   => Flock.Ships.Launches_Salvos (Boid.Ship)));
       end Launch_Missile;
 
       ------------------
@@ -638,11 +642,15 @@ package body Flock.Worlds.Missile_Combat is
      (World    : in out World_Type'Class;
       Position : Vector_3;
       Radius   : Non_Negative_Real;
-      Count    : in out Natural)
+      Count    : in out Natural;
+      Spare    : Team_Id'Base := 0)
    is
    begin
       for I in reverse 1 .. World.Missiles.Last_Index loop
-         if Norm (World.Missiles (I).Position - Position) <= Radius then
+         if Norm (World.Missiles (I).Position - Position) <= Radius
+           and then not (World.Missiles (I).In_Wave
+                         and then World.Missiles (I).Team = Spare)
+         then
             Remove (World, I, Puff);
             Count := @ + 1;
          end if;

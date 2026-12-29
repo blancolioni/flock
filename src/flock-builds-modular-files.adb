@@ -105,6 +105,7 @@ package body Flock.Builds.Modular.Files is
       --  The line that is being read
       Name       : Unbounded_String;
       Flown_Like : Unbounded_String;
+      Fights_At  : Property_Type := (Null_Unbounded_String, 1);
       Parts      : Part_Vectors.Vector;
 
       Cockpit     : Flock.Cockpits.Cockpit_Type;
@@ -627,13 +628,16 @@ package body Flock.Builds.Modular.Files is
             return;
          end if;
 
-         if Key in "ship" | "flown-like" then
+         if Key in "ship" | "flown-like" | "fights-at" then
             if Value = "" then
                Fail (Key & " needs a value", Line);
             elsif In_Part or else Has_Cockpit or else not Parts.Is_Empty
             then
                Fail (Key & " must come before all parts", Line);
-            elsif (if Key = "ship" then Name else Flown_Like) /= "" then
+            elsif (if Key = "ship" then Name
+                   elsif Key = "fights-at" then Fights_At.Value
+                   else Flown_Like) /= ""
+            then
                Fail (Key & " is given twice", Line);
             elsif Key = "ship" then
                if (for some C of Value =>
@@ -644,6 +648,11 @@ package body Flock.Builds.Modular.Files is
                         & " spaces and hyphens", Line);
                end if;
                Name := To_Unbounded_String (Value);
+            elsif Key = "fights-at" then
+               if Number (Value, Key, Line) <= 0.0 then
+                  Fail ("fights-at must be above zero", Line);
+               end if;
+               Fights_At := (To_Unbounded_String (Value), Line);
             else
                if Value not in "light-fighter" | "scout" | "trader"
                  | "capital-ship"
@@ -751,11 +760,19 @@ package body Flock.Builds.Modular.Files is
          Build.Name := Name;
          Build.Parts := Parts;
          Build.Cockpit := Cockpit;
+         if Fights_At.Value /= "" then
+            Build.Fights_At :=
+              Number (To_String (Fights_At.Value), "fights-at",
+                      Fights_At.Line);
+         end if;
          if Name = "" then
             Fail ("the design has no name: start it with a line such as"
                   & " ""ship Patrol boat""", 0);
          elsif Fitted (Hull) = 0 then
             Fail ("a ship needs a hull", 0);
+         elsif Fights_At.Value /= "" and then Fitted (Band_Drive) = 0 then
+            Fail ("fights-at is only for a ship with a band-drive",
+                  Fights_At.Line);
          elsif Modular.Name (Build) = "missile"
            or else (for some Kind in Flock.Builds.Elite.Elite_Kind =>
                       Flock.Builds.Elite.Ship (Kind).Name

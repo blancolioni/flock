@@ -607,6 +607,7 @@ package body Flock.Builds.Modular is
          end loop;
 
          Result.Has_Bands := Bands;
+         Result.Fights_At := Build.Fights_At;
          if Wall_Strength > 0.0 then
             Result.Walls :=
               [for Side in Walls'Range =>

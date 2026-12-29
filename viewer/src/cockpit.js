@@ -127,7 +127,7 @@ export function readings(recording, boid, time) {
   if (walls && !hasBands) warnings.push({ text: 'No bands', urgent: true });
   if (blind) warnings.push({ text: 'No sensors', urgent: true });
   if (frame >= (boid.deadFrom ?? Infinity)) warnings.push({ text: 'Adrift', urgent: true });
-  if (boid.hiding?.has(frame)) warnings.push({ text: 'Hiding behind a band' });
+  if (boid.hiding?.has(frame)) warnings.push({ text: 'Behind a band' });
   if (own.alarm > 0.3) warnings.push({ text: 'Alarmed' });
 
   return {

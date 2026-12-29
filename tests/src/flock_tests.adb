@@ -1991,9 +1991,10 @@ procedure Flock_Tests is
       function Duel
         (Heading : Vector_3;
          Steps   : Natural;
-         Habits  : Flock.Worlds.Fighter_Type)
+         Habits  : Flock.Worlds.Fighter_Type;
+         Ship    : Modular_Build := Waller)
          return Flock.Worlds.World_Type;
-      --  Two ships of the wall, 130 m apart along X. The first one is square
+      --  Two of these ships, 130 m apart along X. The first one is square
       --  to that, and the second one has this Heading. Nobody uses engines.
 
       function Condition
@@ -2021,7 +2022,8 @@ procedure Flock_Tests is
       function Duel
         (Heading : Vector_3;
          Steps   : Natural;
-         Habits  : Flock.Worlds.Fighter_Type)
+         Habits  : Flock.Worlds.Fighter_Type;
+         Ship    : Modular_Build := Waller)
          return Flock.Worlds.World_Type
       is
          Slow : constant := 1.0E-6;
@@ -2031,8 +2033,8 @@ procedure Flock_Tests is
             World.Add_Boid (New_Boid (1, Zero, To_Right * Slow));
             World.Add_Boid
               (New_Boid (2, Ahead * 130.0, Heading * Slow, Team => 2));
-            World.Set_Ship (1, Waller, Flock.Boids.Newtonian);
-            World.Set_Ship (2, Waller, Flock.Boids.Newtonian);
+            World.Set_Ship (1, Ship, Flock.Boids.Newtonian);
+            World.Set_Ship (2, Ship, Flock.Boids.Newtonian);
             World.Set_Fighters (1, Habits);
             World.Set_Fighters (2, Habits);
             for Step in 1 .. Steps loop
@@ -2224,9 +2226,15 @@ procedure Flock_Tests is
                 (Keeps_Course => True, Missiles => Flock.Worlds.Fire_Early,
                  others => <>);
       Free  : constant Flock.Worlds.Fighter_Type :=
-                (Shows_Best_Side => True, others => <>);
+                (Shows_Best_Side => True, Rolls_Away => Flock.Worlds.Never,
+                 others => <>);
+      Quick : constant Flock.Worlds.Fighter_Type :=
+                (Free with delta Rolls_Away => Flock.Worlds.From_Waves,
+                                 Missiles   => Flock.Worlds.Fire_Early);
+      Slow  : constant Flock.Worlds.Fighter_Type :=
+                (Quick with delta Rolls_Away => Flock.Worlds.Never);
       Shy   : constant Flock.Worlds.Fighter_Type :=
-                (Free with delta Rolls_Away => True);
+                (Free with delta Rolls_Away => Flock.Worlds.With_Weak_Walls);
    begin
       Check ("bands: a direction belongs to one of six faces",
              Face_Toward (Ahead) = Bow
@@ -2341,6 +2349,92 @@ procedure Flock_Tests is
          World := Duel (To_Right, 700, Free);
          Check ("bands: but only if their pilots roll away",
                 (for all Boid of World.Boids => not Boid.Hiding));
+      end;
+
+      declare
+         World   : Flock.Worlds.World_Type := Duel (To_Right, 0, Quick);
+         Before  : Natural := 0;
+         Rolled  : Natural := 0;
+         Back_At : Real := Real'Last;
+         --  Steps before ship 1 rolls and while a band faces the enemy, and
+         --  when it shows its side again
+      begin
+         for Step in 1 .. 95 loop
+            World.Step ([1 .. 2 => Zero], 0.1);
+            if abs World.Boid (1).Attitude.Up.X > 0.7 then
+               Rolled := @ + 1;
+            elsif Rolled = 0 then
+               Before := @ + 1;
+            elsif abs World.Boid (1).Attitude.Up.X < 0.1 then
+               Back_At := Real'Min (@, World.Time);
+            end if;
+         end loop;
+         Check ("bands: a pilot rolls a band towards a wave",
+                Before > 10 and then Rolled in 3 .. 15);
+         Check ("bands: and then back to fire",
+                World.Boid (1).Last_Shot > Back_At);
+         Check ("bands: which saves the walls",
+                World.Boid (1).Ship.Walls (Left_Side)
+                > Duel (To_Right, 95, Slow).Boid (1).Ship.Walls (Left_Side)
+                  + 0.1);
+      end;
+
+      declare
+         Parts  : Part_Array := Waller.Parts;
+         Counts : Flock.Worlds.Missile_Counts_Type;
+      begin
+         for Part of Parts loop
+            if Part.Kind = Weapon then
+               Part.Worn := Part.Strength;
+            end if;
+         end loop;
+         Counts :=
+           Duel (To_Right, 90, Fixed, Create (Kind_Capital_Ship, Parts))
+             .Missile_Counts;
+         Check ("bands: the missiles of a wave do not destroy each other",
+                Counts.Launched = 16
+                and then Counts.Hit + Counts.Stopped = 16);
+      end;
+
+      declare
+         Sniper : constant Modular_Build :=
+                    Flock.Builds.Modular.Files.Read
+                      (Folder & "missile-ship.ship");
+
+         function Closing (Ship : Modular_Build) return Real;
+         --  How hard it tries to get closer from 130 m
+
+         -------------
+         -- Closing --
+         -------------
+
+         function Closing (Ship : Modular_Build) return Real is
+            World : constant Flock.Worlds.World_Type :=
+                      Duel (To_Right, 1, Free, Ship);
+         begin
+            return Dot
+              (Flock.Behaviours.Attacking.Attacking_Behaviour'
+                 (Share         => 1.0,
+                  Patrol_Speed  => 5.0,
+                  Stand_Off     => 10.0,
+                  Break_Off     => 20.0,
+                  Response_Time => 2.0,
+                  Steady_Time   => 4.0,
+                  others        => <>).Force (World.Boid (1), Zero, World),
+               Ahead) / World.Boid (1).Mass;
+         end Closing;
+
+      begin
+         Check ("bands: a missile ship has power for all of its parts",
+                Sniper.Power = 1.0);
+         Check ("bands: it fights from further away",
+                Sniper.Performance.Fights_At = 200.0
+                and then Waller.Performance.Fights_At = 0.0
+                and then Closing (Waller) > 0.1
+                and then abs Closing (Sniper) < 0.01);
+         Check ("bands: and launches twice as many missiles",
+                Duel (To_Right, 1, Fixed, Sniper).Missile_Counts.Launched
+                = 32);
       end;
 
       declare
@@ -2564,6 +2658,18 @@ procedure Flock_Tests is
         ("an unknown ship to fly like", Start & "flown-like brick" & LF & Hull,
          "boat:2: flown-like must be light-fighter, scout, trader or"
          & " capital-ship");
+      Check_Message
+        ("a distance to fight at of nothing",
+         Start & "fights-at 0" & LF & Hull,
+         "boat:2: fights-at must be above zero");
+      Check_Message
+        ("a distance to fight at without bands",
+         Start & "fights-at 200" & LF & Hull,
+         "boat:2: fights-at is only for a ship with a band-drive");
+      Check_Message
+        ("two distances to fight at",
+         Start & "fights-at 200" & LF & "fights-at 100" & LF & Hull,
+         "boat:3: fights-at is given twice");
       Check_Message
         ("an unknown part", Start & "hulk" & LF,
          "boat:2: ""hulk"" is not a kind of part");

@@ -5,7 +5,8 @@ package Flock.Behaviours.In_Line is
          Gap           : Non_Negative_Real;
          --  Between one ship and the next
          Stand_Off     : Non_Negative_Real;
-         --  How far the middle of the line stays from that of the enemy
+         --  How far the middle of the line stays from that of the enemy,
+         --  unless the design of the ship says that it fights further away
          Closing_Time  : Positive_Real;
          --  Seconds in which to make up for being out of place
          Response_Time : Positive_Real;

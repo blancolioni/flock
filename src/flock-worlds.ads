@@ -80,6 +80,12 @@ package Flock.Worlds is
    --  if a teammate is in the way or too close to it. They do not waste
    --  missiles on thargons.
 
+   type Roll_Choice is (Never, From_Waves, With_Weak_Walls);
+   --  When a pilot rolls to put a band between the ship and the enemy, where
+   --  it is safe but cannot fire: just before a wave of missiles arrives,
+   --  or for as long as both walls are weak. The first costs little fire and
+   --  wins battles. The second only helps a lone ship to survive.
+
    type Fighter_Type is
       record
          Sight      : Positive_Real := 250.0;
@@ -127,11 +133,8 @@ package Flock.Worlds is
          Keeps_Line          : Boolean := False;
          --  Whether ships with bands form a line of battle, and all turn the
          --  same way when they show the enemy a side
-         Rolls_Away          : Boolean := False;
-         --  Whether pilots of ships with bands who show their best side hide
-         --  behind a band when their walls are weak, until those are better.
-         --  They cannot fire then. It helps a lone ship to survive, but not
-         --  a team to win.
+         Rolls_Away          : Roll_Choice := From_Waves;
+         --  Only for pilots of ships with bands who show their best side
       end record;
 
    procedure Set_Fighters

@@ -388,13 +388,24 @@ Its drives also protect it:
 Each side has four turrets, and eight launchers that fire together every 10 seconds. The ends have
 one turret and two launchers each. Five turrets on each side and one at each end are only for
 defence against missiles. They fire at the nearest one that they can hit, whichever ship it
-chases, and the other weapons ignore missiles.
+chases, and the other weapons ignore missiles. The missiles of a team that are launched in waves do
+not destroy each other when they explode.
 
 Pilots turn their side to an enemy in reach, and their other side when that wall is nearly empty.
-With `--roll-away=on`, when both are, they roll to put a band between themselves and the enemy,
-until a wall is back to 20%. They cannot fire then. A team loses more battles than it wins that way,
-but a lone ship survives longer against several large ones.
-`--roll-away=on,off` leaves it to team 1. `--best-side=off` stops turning the side to the enemy too.
+When a wave of missiles is about 1.5 seconds away, they roll to meet it with a band, and then roll
+back to fire. `--roll-away` changes that:
+
+- `off`: they never roll away.
+- `walls`: they wait until both walls are below 5%, and then stay behind a band until one is back to
+  20%. They cannot fire then. That does not win battles, but a lone ship survives longer against
+  several large ones.
+- `on,off` lets only team 1 roll. `--best-side=off` stops turning the side to the enemy too.
+
+`ships/missile-ship.ship` has the same hull, drives, bands and walls, but half as many guns and
+waves of 16 missiles. It stays 200 m from its target, out of reach of most guns. Rolling in time
+matters most here:
+
+    bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=line --roll-away=on,off --steps=3000
 
 These ships do not form a line of battle by themselves. With `--tactics=line` they do: they
 approach side by side, square to the enemy, and then all turn the same way.
@@ -409,8 +420,8 @@ of a ship:
 
 `--describe` says what each ship can do, and does not run anything. The folder `ships` has
 our three designs, to copy and change, a gunboat with thick front armour, two turrets and
-shields, a [cruiser](#capital-ships), a [carrier](#carriers) and a
-[ship of the wall](#ships-of-the-wall).
+shields, a [cruiser](#capital-ships), a [carrier](#carriers), a
+[ship of the wall and a missile ship](#ships-of-the-wall).
 
 A file starts with the name of the ship, followed by its parts. Each property of a part has
 a line of its own, and `#` starts a comment. Order and indentation do not matter within a
@@ -438,7 +449,8 @@ part. This is how a design might start, but it still needs a drive, thrusters an
 The name can have letters, digits, spaces and hyphens. Different ships in one run need
 different names, and those of the ships from Elite are taken. `flown-like` is `light-fighter`,
 `scout`, `trader` or `capital-ship`, and says how its pilots fly. Without it they fly like those of
-a scout.
+a scout. A ship with a `band-drive` can also have a line such as `fights-at 200`, before its parts:
+how many metres it stays from its target, instead of 100.
 
 All parts have these properties:
 
@@ -518,7 +530,7 @@ what you list. Otherwise you get the default, which has all of these:
 | `damage` | The parts that are broken |
 | `warnings` | Missiles that come in, a hull that is nearly gone, and lost bands or sensors |
 
-`ships/ship-of-the-wall.ship` has a cockpit of its own.
+`ships/ship-of-the-wall.ship` and `ships/missile-ship.ship` have a cockpit of their own.
 
 ## Senses
 
@@ -587,7 +599,7 @@ others in `more_shots`. `from` is where the weapon is on a ship made from parts,
 `[forward, up, right]` from its centre. `shields` is how full they are, from 0 to 1, for
 ships that have them, and `shielded` is true for a shot that one of them, a wall or a band stopped.
 `walls` is how full the walls of a [ship of the wall](#ships-of-the-wall) are. It is left out when
-its bands do not work. `hiding` is true while it hides behind one. `parts` has the condition of each part of a damaged ship, from 0
+its bands do not work. `hiding` is true while its pilot rolls to put one in the way. `parts` has the condition of each part of a damaged ship, from 0
 for a broken one to 1, in the same order as in `designs`. A thargon also has `ship`, because it differs
 from that of its team, and `inert`, which is true once it has gone dead. Thargons
 appear in `boids` when they are launched, with new ids. So do the fighters of a carrier,

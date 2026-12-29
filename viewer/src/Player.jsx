@@ -156,7 +156,7 @@ export default function Player({ recording, name }) {
             <p className="broken">{followed.name} has no bands</p>
           ) : (
             <p className="shields">
-              {followed.hiding?.has(frame) ? 'Hiding' : 'Walls'}
+              {followed.hiding?.has(frame) ? 'Behind a band' : 'Walls'}
               <Strength name="Left" value={followed.walls[frame * 2]} />
               <Strength name="Right" value={followed.walls[frame * 2 + 1]} />
             </p>

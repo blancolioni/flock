@@ -213,6 +213,8 @@ procedure Flock.Driver is
      (Alone, Fight, Flock_Together, Focus, Line, Motherships,
       Spread);
 
+   function Chosen_Roll (Team : Team_Id) return Flock.Worlds.Roll_Choice;
+
    function Chosen_Tactics (Team : Team_Id) return Tactics_Type;
 
    function Chosen_Missiles
@@ -330,7 +332,7 @@ procedure Flock.Driver is
        ECM => ECM,
        Shows_Best_Side => Is_On ("--best-side", Best_Side.all, Team, True),
        Keeps_Line => Chosen_Tactics (Team) = Line,
-       Rolls_Away => Is_On ("--roll-away", Roll_Away.all, Team, False),
+       Rolls_Away => Chosen_Roll (Team),
        Mothership_Cost =>
          (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
        others => <>);
@@ -509,6 +511,24 @@ procedure Flock.Driver is
       end return;
    end Chosen_Sizes;
 
+   -----------------
+   -- Chosen_Roll --
+   -----------------
+
+   function Chosen_Roll (Team : Team_Id) return Flock.Worlds.Roll_Choice is
+      Choice : constant String := Item (Roll_Away.all, Positive (Team));
+   begin
+      if Choice in "" | "on" then
+         return Flock.Worlds.From_Waves;
+      elsif Choice = "off" then
+         return Flock.Worlds.Never;
+      elsif Choice = "walls" then
+         return Flock.Worlds.With_Weak_Walls;
+      else
+         raise Usage_Error with "--roll-away must be on, walls or off";
+      end if;
+   end Chosen_Roll;
+
    --------------------
    -- Chosen_Tactics --
    --------------------
@@ -653,6 +673,9 @@ procedure Flock.Driver is
                Put ("Missiles",
                     Ada.Strings.Fixed.Trim
                       (Build.Missiles'Image, Ada.Strings.Both));
+            end if;
+            if Ship.Fights_At > 0.0 then
+               Put ("Fights at", Image (Ship.Fights_At) & " m");
             end if;
             if Ship.Sight < Real'Last then
                Put ("Sees", Image (Ship.Sight) & " m");
@@ -860,8 +883,9 @@ procedure Flock.Driver is
         (Config, Roll_Away'Access,
          Long_Switch => "--roll-away=",
          Help        =>
-           "on or off (default): whether ships with bands hide behind one"
-           & " when their walls are weak, for battle and convoy. A,B gives"
+           "on (default), walls or off: whether ships with bands roll to put"
+           & " one in the way of each wave of missiles, or hide behind one"
+           & " while their walls are weak, for battle and convoy. A,B gives"
            & " each team its own.",
          Argument    => "AWAY");
       Define_Switch

@@ -128,6 +128,9 @@ package Flock.Ships is
          Has_Bands          : Boolean := False;
          Walls              : Wall_Array := [others => 0.0];
          --  Whether its bands work, and how full the walls between them are
+         Fights_At          : Non_Negative_Real := 0.0;
+         --  How far a ship with bands stays from its target. Zero is the
+         --  usual distance.
          Tubes              : Tube_Array := [others => 0];
          --  How many missiles it can launch at once from each face. A ship
          --  without any of these launches one at a time.
