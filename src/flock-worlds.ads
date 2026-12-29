@@ -309,6 +309,17 @@ package Flock.Worlds is
    --  Number of thargons that have joined the world. They get new ids, higher
    --  than any before.
 
+   function Sortie_Count (World : World_Type) return Natural;
+   function Landing_Count (World : World_Type) return Natural;
+   --  Number of times that a fighter has left a carrier, and has come back
+
+   function Has_Carriers (World : World_Type) return Boolean;
+   --  Whether there are or were any ships with fighters
+
+   function Aboard (World : World_Type) return Boid_Id_Vectors.Vector;
+   --  The fighters that are back in a hangar. They are not in the world until
+   --  they leave again. Those that have not been out yet have no id.
+
    function Missile_Count (World : World_Type) return Natural;
    --  Missiles in flight
 
@@ -452,6 +463,21 @@ private
        (Boid_Id, Flock.Builds.Build_Interface'Class,
         "=" => Flock.Builds."=");
 
+   type Berth_Type is
+      record
+         Id       : Boid_Id'Base := 0;
+         --  Zero for a fighter that has not been out yet
+         Ready_At : Real         := 0.0;
+         --  When it can leave
+      end record;
+
+   package Berth_Vectors is
+     new Ada.Containers.Vectors (Positive, Berth_Type);
+
+   package Deck_Maps is
+     new Ada.Containers.Ordered_Maps
+       (Boid_Id, Berth_Vectors.Vector, "=" => Berth_Vectors."=");
+
    package Team_Sets is new Ada.Containers.Ordered_Sets (Team_Id);
 
    type World_Type is tagged
@@ -460,6 +486,10 @@ private
          Boids      : Flock.Boids.Boid_Vectors.Vector;
          Builds     : Build_Maps.Map;
          --  Of the ships of these boids. Behaviours cannot see them.
+         Decks      : Deck_Maps.Map;
+         --  The fighters that are aboard each carrier
+         Sorties    : Natural           := 0;
+         Landings   : Natural           := 0;
          Obstacles  : Flock.Obstacles.Obstacle_Vectors.Vector;
          Journeys   : Journey_Maps.Map;
          Hunters    : Hunter_Maps.Map;
@@ -488,7 +518,14 @@ private
    procedure Remove_Boid
      (World : in out World_Type'Class;
       Index : Positive);
-   --  Remove a boid and its ship
+   --  Remove a boid and its ship. Fighters aboard share its fate: they have
+   --  arrived if it has, and are destroyed otherwise.
+
+   procedure Fill_Decks
+     (World : in out World_Type'Class;
+      Id    : Boid_Id;
+      Build : Flock.Builds.Build_Interface'Class);
+   --  Put fighters in the hangars of this ship, if it has any
 
    function Has_Build
      (World : World_Type;
@@ -674,6 +711,15 @@ private
 
    function Launched_Count (World : World_Type) return Natural
    is (World.Launched);
+
+   function Sortie_Count (World : World_Type) return Natural
+   is (World.Sorties);
+
+   function Landing_Count (World : World_Type) return Natural
+   is (World.Landings);
+
+   function Has_Carriers (World : World_Type) return Boolean
+   is (World.Sorties > 0 or else not World.Decks.Is_Empty);
 
    function Contact_Count (World : World_Type) return Natural
    is (World.Contacts);

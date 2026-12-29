@@ -14,6 +14,7 @@ const COLOURS = {
   sensors: '#2f6f8f',
   cargo: '#77705f',
   shield_generator: '#5b7fa8',
+  hangar: '#46505a',
 };
 
 // The shape of a part in the ship's own directions, where x is left, y is up and

@@ -80,17 +80,21 @@ package body Flock.Output.Json is
 
    function Fight_To_Json
      (Boid  : Flock.Boids.Boid_Type;
+      Ship  : String;
       Since : Real)
       return String
    is ((if Flock.Ships.Is_Drone (Boid.Ship)
-        then ", ""ship"": ""thargon""" else "")
+        then ", ""ship"": ""thargon"""
+        elsif Boid.Home > 0 then ", ""ship"": """ & Ship & """" else "")
+       & (if Boid.Returning then ", ""returning"": true" else "")
        & (if Boid.Inert then ", ""inert"": true" else "")
        & ", ""energy"": "
        & Trim (Unit_Component (Boid.Condition)'Image)
        & (if Boid.Target = 0 then ""
           else ", ""target"": " & Trim (Boid.Target'Image))
        & Shots_To_Json (Boid, Since));
-   --  Only includes shots fired at or after the time Since
+   --  Only includes shots fired at or after the time Since, and Ship only if
+   --  it was launched from another one
 
    function Conditions_To_Json
      (Parts : Flock.Builds.Condition_Array)
@@ -114,6 +118,7 @@ package body Flock.Output.Json is
 
    function To_Json
      (Boid    : Flock.Boids.Boid_Type;
+      Ship    : String;
       Parts   : Flock.Builds.Condition_Array;
       Shields : Flock.Builds.Condition_Array;
       Fights  : Boolean;
@@ -127,7 +132,7 @@ package body Flock.Output.Json is
        & (if Boid.Alarm < 0.01 then ""
           else ", ""alarm"": " & Trim (Unit_Component (Boid.Alarm)'Image))
        & (if Fights
-          then Fight_To_Json (Boid, Since) & Shields_To_Json (Shields)
+          then Fight_To_Json (Boid, Ship, Since) & Shields_To_Json (Shields)
                & Conditions_To_Json (Parts)
           else "")
        & "}");
@@ -245,6 +250,24 @@ package body Flock.Output.Json is
 
       Designs : Design_Maps.Map;
       Result  : Unbounded_String;
+
+      procedure Add (Build : Modular_Build);
+      --  Of ships of the same design, some can have shields. They have their
+      --  generator after all the parts of the others.
+
+      ---------
+      -- Add --
+      ---------
+
+      procedure Add (Build : Modular_Build) is
+      begin
+         if not Designs.Contains (Build.Name)
+           or else Designs (Build.Name).Parts'Length < Build.Parts'Length
+         then
+            Designs.Include (Build.Name, Build);
+         end if;
+      end Add;
+
    begin
       for Boid of World.Boids loop
          if World.Has_Build (Boid.Id)
@@ -254,13 +277,9 @@ package body Flock.Output.Json is
                Build : constant Modular_Build :=
                          Modular_Build (World.Build (Boid.Id));
             begin
-               --  Of ships of the same design, some can have shields. They
-               --  have their generator after all the parts of the others.
-               if not Designs.Contains (Build.Name)
-                 or else Designs (Build.Name).Parts'Length
-                         < Build.Parts'Length
-               then
-                  Designs.Include (Build.Name, Build);
+               Add (Build);
+               if Build.Fighters > 0 then
+                  Add (Modular_Build (Build.Fighter));
                end if;
             end;
          end if;
@@ -463,6 +482,8 @@ package body Flock.Output.Json is
             then ", ""caught"": " & To_Json (World.Caught) else "")
          & (if World.Has_Fighters
             then ", ""destroyed"": " & To_Json (World.Destroyed) else "")
+         & (if World.Has_Carriers
+            then ", ""aboard"": " & To_Json (World.Aboard) else "")
          & (if World.Has_Haven
             then ", ""arrived"": " & To_Json (World.Arrived) else "")
          & (if World.Missile_Counts.Launched > 0
@@ -497,6 +518,8 @@ package body Flock.Output.Json is
            (Writer.File,
             (if First then "" else ", ")
             & To_Json (Boid,
+                       Ship    => (if World.Has_Build (Boid.Id)
+                                   then World.Build (Boid.Id).Name else ""),
                        Parts   => World.Part_Conditions (Boid.Id),
                        Shields => World.Shield_Conditions (Boid.Id),
                        Fights  => World.Is_Fighter (Boid.Team),

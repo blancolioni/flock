@@ -80,6 +80,7 @@ procedure Flock_Tests is
    procedure Test_Large_Battle;
    procedure Test_Gravity;
    procedure Test_Update;
+   procedure Test_Carriers;
    procedure Test_Circular_Orbit;
    procedure Test_Behaviours;
    procedure Test_Simultaneous_Update;
@@ -747,6 +748,163 @@ procedure Flock_Tests is
              and then World.Destroyed.Last_Index = 1
              and then World.Destroyed.First_Element = 2);
    end Test_Builds;
+
+   -------------------
+   -- Test_Carriers --
+   -------------------
+
+   procedure Test_Carriers is
+      use Flock.Builds.Modular;
+      use Flock.Ships;
+
+      Tough : constant := 1.0E6;
+
+      function Carrier_Build
+        (Worn : Non_Negative_Real := 0.0)
+         return Modular_Build
+      is (Create
+            (Kind_Capital_Ship,
+             [(Kind => Hull, Mass => 1_000.0, Extent => (20.0, 2.0, 2.0),
+               Strength => Tough, others => <>),
+              (Kind => Power_Plant, Mass => 1.0, Output => 1.0,
+               Extent => (0.1, 0.1, 0.1), Strength => Tough, others => <>),
+              (Kind => Sensors, Mass => 1.0, Sight => 200.0,
+               Extent => (0.1, 0.1, 0.1), Strength => Tough, others => <>),
+              (Kind => Hangar, Mass => 10.0, Fighters => 2,
+               Carries => Kind_Light_Fighter, Extent => (4.0, 1.0, 1.0),
+               Strength => 100.0, Worn => Worn, others => <>)]));
+
+      Harmless : constant Modular_Build :=
+                   Create
+                     (Kind_Scout,
+                      [(Kind => Hull, Mass => 10.0, Extent => (2.0, 1.0, 1.0),
+                        Strength => Tough, others => <>)]);
+
+      function Fighters_Out (World : Flock.Worlds.World_Type) return Natural
+      is ([for Boid of World.Boids when Boid.Home > 0 => 1]
+            'Reduce ("+", 0));
+
+      World : Flock.Worlds.World_Type := Empty_World;
+      Teams : Flock.Behaviours.Team_Behaviours;
+
+      Contacts : Natural;
+
+      procedure Run (Until_Time : Real);
+
+      ---------
+      -- Run --
+      ---------
+
+      procedure Run (Until_Time : Real) is
+      begin
+         while World.Time < Until_Time loop
+            Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+         end loop;
+      end Run;
+
+      Folder : constant String :=
+                 (if Ada.Directories.Exists ("ships") then "ships/"
+                  else "../ships/");
+   begin
+      Check ("carriers: the design in the file carries 16 light fighters",
+             Files.Read (Folder & "carrier.ship").Fighters = 16
+             and then Files.Read (Folder & "carrier.ship").Fighter.Name
+                      = "light_fighter");
+      Check ("carriers: a broken hangar has no room",
+             Carrier_Build.Fighters = 2
+             and then Carrier_Build (Worn => 100.0).Fighters = 0
+             and then Carrier_Build (Worn => 100.0).Performance.Hangar_Count
+                      = 0);
+
+      --  One enemy flies away, and another arrives a minute later
+      World.Add_Boid (New_Boid (1, Zero));
+      World.Set_Ship (1, Carrier_Build, Flock.Boids.Newtonian);
+      World.Add_Boid (New_Boid (2, (60.0, 9.0, 0.0), (15.0, 0.0, 0.0), 2));
+      World.Add_Boid (New_Boid (3, (0.0, 0.0, 6_000.0), (0.0, 0.0, -59.0), 2));
+      World.Set_Ship (2, Harmless, Flock.Boids.Newtonian);
+      World.Set_Fighters (1);
+      World.Set_Fighters (2);
+      Teams.Set_Carried
+        (1,
+         Flock.Scenarios.Carried_Behaviours
+           (Flock.Scenarios.Ship_Character (Kind_Light_Fighter)));
+
+      Run (0.35);
+      Check ("carriers: they launch when they have a target",
+             World.Sortie_Count = 1
+             and then World.Boid (4).Id = 4
+             and then World.Boid (4).Home = 1
+             and then World.Boid (4).Ship.Kind = Kind_Light_Fighter);
+      Check ("carriers: on the side that the target is not",
+             World.Boid (4).Position.Y < 0.0);
+      Run (6.0);
+      Check ("carriers: until all fighters are out",
+             World.Sortie_Count = 2 and then Fighters_Out (World) = 2);
+      Check ("carriers: fighters do not start on their way back",
+             not World.Boid (4).Returning and then World.Aboard.Is_Empty);
+
+      Run (20.0);
+      Contacts := World.Contact_Count;
+      Run (75.0);
+      Check ("carriers: fighters with nothing to do come back",
+             World.Landing_Count = 2
+             and then Fighters_Out (World) = 0
+             and then World.Aboard.Last_Index = 2
+             and then not World.Contains (4));
+      Check ("carriers: without a scratch",
+             World.Contact_Count = Contacts);
+
+      declare
+         Before : constant Flock.Worlds.World_Type := World;
+      begin
+         World.Add_Obstacle
+           ((Id => 1, Position => Zero, Radius => 5.0, others => <>));
+         Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+         Check ("carriers: fighters that are aboard are lost with it",
+                World.Lost_Count = 1
+                and then World.Destroyed.Last_Index = 2
+                and then World.Destroyed.Contains (4)
+                and then World.Destroyed.Contains (5)
+                and then World.Aboard.Is_Empty);
+         World := Before;
+      end;
+
+      Run (102.0);
+      Check ("carriers: they go out again, and keep their ids",
+             World.Sortie_Count = 4
+             and then World.Contains (4)
+             and then World.Contains (5)
+             and then Fighters_Out (World) = 2);
+      Check ("carriers: with a full tank",
+             World.Build (4).Fuel_Share > 0.9);
+
+      --  A fighter that is damaged goes back at once
+      World := Empty_World;
+      World.Add_Boid (New_Boid (1, Zero));
+      World.Set_Ship (1, Carrier_Build, Flock.Boids.Newtonian);
+      World.Add_Boid (New_Boid (2, (0.0, 90.0, 0.0), Team => 2));
+      World.Set_Ship (2, Harmless, Flock.Boids.Newtonian);
+      World.Set_Fighters (1);
+      World.Set_Fighters (2);
+      declare
+         Hurt   : Modular_Build := Design (Kind_Light_Fighter);
+         Flying : Flock.Boids.Boid_Type :=
+                    New_Boid (9, (0.0, -40.0, 0.0));
+      begin
+         while Hurt.Condition >= 0.5 loop
+            Hurt.Take_Damage ([(Damage => 5.0, others => <>)]);
+         end loop;
+         Flock.Boids.Board (Flying, Hurt, Flock.Boids.Newtonian);
+         Flying.Home := 1;
+         World.Add_Boid (Flying, Hurt);
+         Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+         Check ("carriers: a fighter that is damaged goes back",
+                Hurt.Condition < 0.5
+                and then Hurt.Condition > 0.25
+                and then World.Boid (World.Find (9)).Returning
+                and then World.Boid (World.Find (9)).Alarm = 0.0);
+      end;
+   end Test_Carriers;
 
    -------------------------
    -- Test_Circular_Orbit --
@@ -1927,6 +2085,16 @@ procedure Flock_Tests is
       Check_Message
         ("a property of another part", Start & Hull & "thrust 5",
          "boat:6: hull cannot have thrust");
+      Check_Message
+        ("a hangar for something else",
+         Start & Hull & "hangar" & LF & "mass 5" & LF & "size 1 1 1" & LF
+         & "strength 5" & LF & "fighters 2" & LF & "carries trader",
+         "boat:11: carries must be light-fighter or scout");
+      Check_Message
+        ("half a fighter",
+         Start & Hull & "hangar" & LF & "mass 5" & LF & "size 1 1 1" & LF
+         & "strength 5" & LF & "fighters 2.5" & LF & "carries scout",
+         "boat:10: fighters must be a whole number");
       Check_Message
         ("a property that is given twice", Start & Hull & "mass 5",
          "boat:6: mass is given twice");
@@ -5039,6 +5207,9 @@ begin
    end if;
    if Chosen ("update") then
       Test_Update;
+   end if;
+   if Chosen ("carriers") then
+      Test_Carriers;
    end if;
    if Chosen ("circular_orbit") then
       Test_Circular_Orbit;

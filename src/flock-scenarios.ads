@@ -211,6 +211,13 @@ package Flock.Scenarios is
    --  False, each flies on its own. If Fights is True, they first attack
    --  enemies that they see.
 
+   function Carried_Behaviours
+     (Character : Character_Type := (Plain with delta Real_Size => True);
+      Flocking  : Boolean        := True;
+      Planet    : Boolean        := False)
+      return Flock.Behaviours.Behaviour_List;
+   --  Fighter_Behaviours for the fighters of a carrier, which can land on it
+
    function Escort_Behaviours
      (Character : Character_Type := (Plain with delta Real_Size => True);
       Flocking  : Boolean        := True)

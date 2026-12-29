@@ -82,6 +82,8 @@ button:hover, .button:hover { background: #283145; }
 .broken { margin: 6px 0; font-size: 12px; color: #ff9b8a; }
 .strength { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 11px; color: #8fa3bf; }
 .strength meter { width: 60px; height: 10px; }
+.boids .choice { white-space: nowrap; }
+.boids .strength meter { width: 36px; }
 .strength meter::-webkit-meter-optimum-value { background: var(--strength); }
 .strength meter::-moz-meter-bar { background: var(--strength); }
 .shields { display: flex; align-items: center; gap: 12px; margin: 6px 0; font-size: 12px; color: #8fa3bf; }

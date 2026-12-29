@@ -83,6 +83,8 @@ export function parseRecording(text) {
     caught: frames.map((frame) => frame.caught ?? null),
     // The same for boids destroyed in a battle, or null if there is none
     destroyed: frames.map((frame) => frame.destroyed ?? null),
+    // Fighters that are back in the hangar of their carrier
+    aboard: frames.map((frame) => frame.aboard ?? []),
     // And for those that have arrived at their goal, or null if that is not the aim
     arrived: frames.map((frame) => frame.arrived ?? null),
     // The laser shots since the previous frame. `by` and `hit` are ids, and
@@ -288,10 +290,11 @@ export function brokenParts({ designs, ships }, boid, frame) {
 }
 
 // The boids that were destroyed, where, and when: at the first frame without them.
-export function findExplosions({ boids, times, destroyed }) {
+// Fighters in a hangar go down with their carrier, and do not explode themselves.
+export function findExplosions({ boids, times, destroyed, aboard }) {
   const ids = new Set(destroyed.at(-1) ?? []);
   return boids
-    .filter((boid) => ids.has(boid.id))
+    .filter((boid) => ids.has(boid.id) && !aboard[boid.last + 1]?.includes(boid.id))
     .map((boid) => {
       const time = times[Math.min(boid.last + 1, times.length - 1)];
       const elapsed = time - times[boid.last];
@@ -359,11 +362,12 @@ export function frameAt(times, time) {
 export function sampleTrack(track, times, time, out) {
   const { states } = track;
   const now = frameAt(times, time);
-  const frame = Math.min(Math.max(now, track.first), track.last);
+  let frame = Math.min(Math.max(now, track.first), track.last);
+  while (Number.isNaN(states[frame * STRIDE])) frame--; // a fighter that is in its hangar
   const a = frame * STRIDE;
-  const present = now >= track.first && now <= track.last;
+  const present = now === frame;
 
-  if (!present || frame === track.last || time <= times[frame]) {
+  if (!present || frame === track.last || Number.isNaN(states[a + STRIDE]) || time <= times[frame]) {
     // Lost at some point before the next frame: carry on in a straight line
     const elapsed =
       present && frame + 1 < times.length ? Math.max(time - times[frame], 0) : 0;

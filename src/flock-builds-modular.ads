@@ -13,9 +13,12 @@ package Flock.Builds.Modular is
 
    type Part_Kind is
      (Hull, Armour, Drive, Thrusters, Power_Plant, Fuel_Tank, Weapon,
-      Missile_Rack, Sensors, Cargo, Shield_Generator);
+      Missile_Rack, Sensors, Cargo, Shield_Generator, Hangar);
 
    subtype Share_Type is Real range 0.0 .. 1.0;
+
+   subtype Modular_Kind is Flock.Ships.Ship_Kind
+     range Flock.Ships.Kind_Light_Fighter .. Flock.Ships.Kind_Trader;
 
    type Part_Type (Kind : Part_Kind := Hull) is
       record
@@ -58,6 +61,11 @@ package Flock.Builds.Modular is
                null;
             when Shield_Generator =>
                Shield     : Flock.Builds.Shields.Shield_Type;
+            when Hangar       =>
+               Fighters   : Natural;
+               Carries    : Modular_Kind;
+               --  How many fighters it has room for, and of which design. It
+               --  starts full, and Mass includes them.
          end case;
       end record;
 
@@ -97,9 +105,6 @@ package Flock.Builds.Modular is
    --  A ship as good as new. One that is longer than about 12 metres is a
    --  large ship, built around a keel. Kind only says which ship pilots fly
    --  it like.
-
-   subtype Modular_Kind is Flock.Ships.Ship_Kind
-     range Flock.Ships.Kind_Light_Fighter .. Flock.Ships.Kind_Trader;
 
    function Design (Kind : Modular_Kind) return Modular_Build;
    --  Three designs of our own:
@@ -213,6 +218,17 @@ package Flock.Builds.Modular is
    is (0);
 
    overriding function Missiles (Build : Modular_Build) return Natural;
+
+   overriding function Fuel_Share
+     (Build : Modular_Build)
+      return Flock.Ships.Condition_Type;
+
+   overriding function Fighters (Build : Modular_Build) return Natural;
+
+   overriding function Fighter
+     (Build : Modular_Build)
+      return Build_Interface'Class;
+   --  All hangars of a ship carry the same design
 
    overriding function Has_ECM
      (Build : Modular_Build;

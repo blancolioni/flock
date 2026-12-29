@@ -55,6 +55,7 @@ package body Flock.Behaviours.Separation is
                    else Distance);
       begin
          if Flock.Ships.Gives_Way (Boid.Ship, Neighbour.Ship)
+           and then not Lands_On (Boid, Neighbour)
            and then Gap <= Behaviour.Radius
            and then (not Behaviour.Teammates_Only
                      or else Neighbour.Team = Boid.Team)

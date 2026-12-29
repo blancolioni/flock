@@ -101,6 +101,19 @@ package Flock.Builds.Elite is
 
    overriding function Drones (Build : Elite_Build) return Natural;
 
+   overriding function Fuel_Share
+     (Build : Elite_Build)
+      return Flock.Ships.Condition_Type
+   is (1.0);
+
+   overriding function Fighters (Build : Elite_Build) return Natural
+   is (0);
+
+   overriding function Fighter
+     (Build : Elite_Build)
+      return Build_Interface'Class
+   is (Build);
+
    overriding function Missiles (Build : Elite_Build) return Natural;
 
    overriding function Has_ECM
@@ -171,7 +184,8 @@ private
              Weapon_Count       => 1,
              Weapons            => [1 => Laser, others => <>],
              Sight              => Real'Last,
-             Carries_Drones     => Drones > 0),
+             Carries_Drones     => Drones > 0,
+             Hangar_Count       => 0),
           Max_Energy    => Energy,
           Energy        => Energy,
           Recharge_Rate => Recharge,

@@ -80,6 +80,19 @@ package Fragile_Builds is
    overriding function Missiles (Build : Fragile_Build) return Natural
    is (0);
 
+   overriding function Fuel_Share
+     (Build : Fragile_Build)
+      return Flock.Ships.Condition_Type
+   is (1.0);
+
+   overriding function Fighters (Build : Fragile_Build) return Natural
+   is (0);
+
+   overriding function Fighter
+     (Build : Fragile_Build)
+      return Flock.Builds.Build_Interface'Class
+   is (Build);
+
    overriding function Has_ECM
      (Build : Fragile_Build;
       Id    : Boid_Id)

@@ -13,6 +13,7 @@ with Flock.Behaviours.Fleeing;
 with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
 with Flock.Behaviours.Hunting;
+with Flock.Behaviours.Landing;
 with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
 with Flock.Gravity;
@@ -225,6 +226,32 @@ package body Flock.Scenarios is
          World.Set_Senses (Natural_Senses);
       end return;
    end Battle;
+
+   ------------------------
+   -- Carried_Behaviours --
+   ------------------------
+
+   function Carried_Behaviours
+     (Character : Character_Type := (Plain with delta Real_Size => True);
+      Flocking  : Boolean        := True;
+      Planet    : Boolean        := False)
+      return Flock.Behaviours.Behaviour_List
+   is
+   begin
+      return List : Flock.Behaviours.Behaviour_List :=
+        Fighter_Behaviours (Character, Flocking, Planet)
+      do
+         List.Append
+           (Flock.Behaviours.Landing.Landing_Behaviour'
+              (Share         => 0.86,
+               Braking       => 0.15,
+               Room          => 10.0,
+               Touch_Down    => 2.0,
+               Response_Time => 1.0),
+            Weight   => 1.0,
+            Priority => 5);
+      end return;
+   end Carried_Behaviours;
 
    --------------------
    -- Circular_Orbit --

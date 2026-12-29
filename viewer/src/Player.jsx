@@ -31,10 +31,14 @@ export default function Player({ recording, name }) {
   const caught = recording.caught[frame];
   const destroyed = recording.destroyed[frame];
   const arrived = recording.arrived[frame];
-  const present = boids.filter((b) => frame >= b.first && frame <= b.last);
+  const aboard = recording.aboard[frame];
+  const present = boids.filter(
+    (b) => frame >= b.first && frame <= b.last && !aboard.includes(b.id),
+  );
   const left = (team, ship) =>
     present.filter((b) => b.team === team && b.ship === ship && !isDead(b, frame)).length;
-  const hasThargons = (team) => boids.some((b) => b.team === team && b.ship === 'thargon');
+  const launched = (team) => // thargons, or the fighters of a carrier
+    [...new Set(boids.filter((b) => b.team === team && b.ship).map((b) => b.ship))];
   const followed = attached === null ? null : boids[attached];
   const broken = followed && present.includes(followed)
     ? brokenParts(recording, followed, frame) : [];
@@ -72,7 +76,11 @@ export default function Player({ recording, name }) {
             {destroyed ? (
               <span className="reached">
                 {left(team)} left
-                {hasThargons(team) && <small>+ {left(team, 'thargon')} thargons</small>}
+                {launched(team).map((ship) => (
+                  <small key={ship}>
+                    + {left(team, ship)} {ship.replaceAll('_', ' ')}s
+                  </small>
+                ))}
               </span>
             ) : goals.has(team) && (
               <span className="reached">{goals.get(team)} reached</span>
@@ -105,6 +113,7 @@ export default function Player({ recording, name }) {
           recording={recording}
           boids={boids}
           frame={frame}
+          aboard={recording.aboard[frame]}
           caught={recording.caught.at(-1)}
           destroyed={recording.destroyed.at(-1)}
           arrived={recording.arrived.at(-1)}
@@ -165,7 +174,7 @@ function Strength({ name, value }) {
 }
 
 // Memoised, because the player renders again on every animation frame.
-const BoidList = memo(function BoidList({ recording, boids, frame, caught, destroyed, arrived, colours, attached, onAttach }) {
+const BoidList = memo(function BoidList({ recording, boids, frame, aboard, caught, destroyed, arrived, colours, attached, onAttach }) {
   return (
     <div className="boids">
       {boids.map((boid, index) => (
@@ -180,6 +189,8 @@ const BoidList = memo(function BoidList({ recording, boids, frame, caught, destr
           {boid.name}
           {frame < boid.first ? (
             <span className="lost">not launched</span>
+          ) : aboard.includes(boid.id) ? (
+            <span className="arrived">aboard</span>
           ) : frame <= boid.last && isDead(boid, frame) ? (
             <span className="lost">adrift</span>
           ) : frame > boid.last ? (

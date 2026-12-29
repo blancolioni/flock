@@ -79,6 +79,8 @@ package Flock.Ships is
          --  How far away its sensors can find a target
          Carries_Drones     : Boolean := False;
          --  Whether it is built to launch thargons
+         Hangar_Count       : Natural := 0;
+         --  How many hangars it has that fighters can land in
       end record;
    --  What a ship can do as a whole, whatever it is made of (see
    --  Flock.Builds): its limits, in metres, radians and seconds. It can roll
@@ -123,7 +125,7 @@ package Flock.Ships is
    is (not Is_Large (Ship) or else Is_Large (To));
 
    Launch_Interval : constant := 1.5;
-   --  Seconds between launches from one ship
+   --  Seconds between launches from one ship, or from each of its hangars
 
    function Is_Mothership (Ship : Performance_Type) return Boolean
    is (Ship.Carries_Drones);

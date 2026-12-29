@@ -159,8 +159,7 @@ procedure Flock.Driver is
    is (Is_On ("--shields", Shields.all, Team, Default => False));
 
    function Flies_Modular_Ship (Team : Team_Id) return Boolean
-   is (Chosen_Ship (Team).Performance.Kind
-       in Flock.Builds.Modular.Modular_Kind);
+   is (Chosen_Ship (Team) in Flock.Builds.Modular.Modular_Build'Class);
 
    function Chosen_Flight (Team : Team_Id) return Flock.Boids.Flight_Model;
    --  Classic by default, unless there is gravity, which it ignores, or the
@@ -245,6 +244,16 @@ procedure Flock.Driver is
          (Character =>
             Flock.Scenarios.Ship_Character (Flock.Ships.Kind_Thargon),
           Flocking  => Thargons_Flock,
+          Planet    => Planet));
+
+   function Carried_Behaviours
+     (Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List
+   is (Flock.Scenarios.Carried_Behaviours
+         (Character =>
+            Flock.Scenarios.Ship_Character
+              (Chosen_Ship (Team).Fighter.Performance.Kind),
+          Flocking  => Chosen_Tactics (Team) /= Alone,
           Planet    => Planet));
 
    function No_Behaviours
@@ -588,6 +597,12 @@ procedure Flock.Driver is
             if Build in Flock.Builds.Modular.Modular_Build'Class then
                Put_Build (Flock.Builds.Modular.Modular_Build (Build));
             end if;
+            if Build.Fighters > 0 then
+               Put ("Carries",
+                    Ada.Strings.Fixed.Trim
+                      (Build.Fighters'Image, Ada.Strings.Both)
+                    & " of " & Build.Fighter.Name);
+            end if;
             Put ("Radius", Image (Ship.Radius) & " m");
             if Flock.Ships.Is_Large (Ship) then
                Put ("Large ship", "each gunner chooses a target");
@@ -916,6 +931,9 @@ procedure Flock.Driver is
             then World.Arrived.Last_Index'Image & " arrived," else "")
          & (if World.Launched_Count > 0
             then World.Launched_Count'Image & " thargons launched," else "")
+         & (if World.Has_Carriers
+            then World.Sortie_Count'Image & " fighters launched,"
+                 & World.Landing_Count'Image & " landed," else "")
          & World.Contact_Count'Image & " contacts");
       if World.Missile_Counts.Launched > 0 then
          Ada.Text_IO.Put_Line
@@ -964,6 +982,10 @@ procedure Flock.Driver is
             Teams.Set_Team (Boid.Team, Behaviours (Boid.Team));
             if World.Is_Fighter (Boid.Team) then
                Teams.Set_Drones (Boid.Team, Thargon_Behaviours (Boid.Team));
+               if Chosen_Ship (Boid.Team).Fighters > 0 then
+                  Teams.Set_Carried
+                    (Boid.Team, Carried_Behaviours (Boid.Team));
+               end if;
             end if;
          end if;
       end loop;

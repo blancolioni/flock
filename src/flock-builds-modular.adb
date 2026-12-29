@@ -267,6 +267,38 @@ package body Flock.Builds.Modular is
       return (if First <= Last then First else Real'Last);
    end Entry_Point;
 
+   -------------
+   -- Fighter --
+   -------------
+
+   overriding function Fighter
+     (Build : Modular_Build)
+      return Build_Interface'Class
+   is
+   begin
+      for Part of Build.Parts loop
+         if Part.Kind = Hangar then
+            return Design (Part.Carries);
+         end if;
+      end loop;
+      return Build;
+   end Fighter;
+
+   --------------
+   -- Fighters --
+   --------------
+
+   overriding function Fighters (Build : Modular_Build) return Natural is
+   begin
+      return Total : Natural := 0 do
+         for Part of Build.Parts loop
+            if Part.Kind = Hangar and then Works (Part) then
+               Total := @ + Part.Fighters;
+            end if;
+         end loop;
+      end return;
+   end Fighters;
+
    ----------
    -- Fuel --
    ----------
@@ -281,6 +313,25 @@ package body Flock.Builds.Modular is
          end loop;
       end return;
    end Fuel;
+
+   ----------------
+   -- Fuel_Share --
+   ----------------
+
+   overriding function Fuel_Share
+     (Build : Modular_Build)
+      return Flock.Ships.Condition_Type
+   is
+      Capacity : Non_Negative_Real := 0.0;
+   begin
+      for Part of Build.Parts loop
+         if Part.Kind = Fuel_Tank then
+            Capacity := @ + Part.Capacity;
+         end if;
+      end loop;
+      return (if Capacity = 0.0 then 0.0
+              else Real'Min (1.0, Build.Fuel / Capacity));
+   end Fuel_Share;
 
    -------------
    -- Inertia --
@@ -515,6 +566,10 @@ package body Flock.Builds.Modular is
                        (Part.Laser with delta
                           Interval => Part.Laser.Interval / Power,
                           Position => Part.Position);
+                  end if;
+               when Hangar    =>
+                  if Part.Fighters > 0 and then Works (Part) then
+                     Result.Hangar_Count := @ + 1;
                   end if;
                when others    =>
                   null;

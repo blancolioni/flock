@@ -42,7 +42,9 @@ package body Flock.Behaviours.Passing is
          --  of two ships that turn are forever somewhere else, and so is the
          --  best way around.
       begin
-         if not Flock.Ships.Gives_Way (Boid.Ship, Neighbour.Ship) then
+         if not Flock.Ships.Gives_Way (Boid.Ship, Neighbour.Ship)
+           or else Lands_On (Boid, Neighbour)
+         then
             return;
          end if;
          Acceleration := @

@@ -341,6 +341,29 @@ wide and high. Smaller ships count as spheres. Large ones differ in these ways:
 
 A blast covers only a part of a large ship.
 
+## Carriers
+
+`ships/carrier.ship` is a capital ship with fewer turrets, and two hangars with eight light
+fighters each:
+
+    bin/flock-driver --scenario=battle --ships=ships/carrier.ship,light-fighter --boids=1,30
+    bin/flock-driver --scenario=convoy --ships=trader,light-fighter,ships/carrier.ship --boids=6,24,1
+
+- A carrier launches its fighters when it has a target, one from each hangar every 1.5 seconds. They
+  leave on the side that is furthest from the target, where the ship covers them. The carrier
+  stays 150 m from its target, and tries to keep that distance from large enemies.
+- Fighters only attack enemies within 200 m of their carrier.
+- They go back when they have lost half of their hull, have little fuel or no missiles left, or
+  have had no target for 5 seconds. To land, they have to slow down next to the carrier.
+- It takes 15 seconds to refuel and rearm a fighter, and up to 45 more to repair it. Then it can
+  go out again. The carrier has enough fuel, missiles and spare parts for all of them.
+- Fighters that are aboard are lost with their carrier. Those that are out look for another
+  carrier of their team with room, or fight on without one.
+- A hangar that is broken cannot launch fighters or take them.
+
+A battle stops soon after the last enemy is gone, so fighters may still be out then. In a convoy
+you see all of them land.
+
 ## Your own designs
 
 A design is a text file whose name ends in `.ship`. Use it wherever `--ships` takes the name
@@ -351,7 +374,7 @@ of a ship:
 
 `--describe` says what each ship can do, and does not run anything. The folder `ships` has
 our three designs, to copy and change, a gunboat with thick front armour, two turrets and
-shields, and a [cruiser](#capital-ships).
+shields, a [cruiser](#capital-ships) and a [carrier](#carriers).
 
 A file starts with the name of the ship, followed by its parts. Each property of a part has
 a line of its own, and `#` starts a comment. Order and indentation do not matter within a
@@ -406,6 +429,7 @@ Some have more, which cannot be left out unless the table says so:
 | `missile-rack` | `missiles` | How many it holds |
 | `sensors` | `sight` | How far the pilot sees, in metres |
 | `shield-generator` | `shield`, `recharge` | Damage that the shield at each end can take, and what it gains per second |
+| `hangar` | `fighters`, `carries` | How many fighters it holds, and which: `light-fighter` or `scout`. All hangars of a ship carry the same. Its mass includes them |
 
 A ship can have any number of most parts, but at most 16 weapons and one shield generator.
 A ship with a generator always has shields, also with `--shields=off`. `--shields=on` does not
@@ -451,7 +475,7 @@ One JSON document, with one frame per line:
                     "atmosphere": {"surface_density", "scale_height",
                                    "height"} or null}],
      "frames": [
-       {"step", "time", "lost", "caught", "destroyed", "arrived",
+       {"step", "time", "lost", "caught", "destroyed", "arrived", "aboard",
         "missiles": [{"id", "team", "position", "velocity"}],
         "blasts": [{"kind", "time", "position", "radius"}],
         "contacts",
@@ -459,7 +483,7 @@ One JSON document, with one frame per line:
         "goals": [{"team", "position", "radius", "reached", "haven"}],
         "boids": [{"id", "team", "position", "velocity",
                    "radius", "engine", "forward", "up", "alarm",
-                   "ship", "inert",
+                   "ship", "inert", "returning",
                    "energy", "target", "shot": {"end", "hit", "shielded", "from"},
                    "more_shots": [{"end", "hit", "shielded", "from"}],
                    "shields": [front, back], "parts": [...]}]}
@@ -488,7 +512,9 @@ others in `more_shots`. `from` is where the weapon is on a ship made from parts,
 ships that have them, and `shielded` is true for a shot that one of them stopped. `parts` has the condition of each part of a damaged ship, from 0
 for a broken one to 1, in the same order as in `designs`. A thargon also has `ship`, because it differs
 from that of its team, and `inert`, which is true once it has gone dead. Thargons
-appear in `boids` when they are launched, with new ids.
+appear in `boids` when they are launched, with new ids. So do the fighters of a carrier,
+which have `ship` too, and `returning` when they are on their way back. `aboard` lists those
+that have landed. They are not in `boids` until they go out again, with the same id.
 
 `designs` has the ships made from parts, if there are any. Each part is a box:
 `position` is its centre and `extent` how far it goes from there each way, in metres,
@@ -528,7 +554,8 @@ when they go dead. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md). Ships made
 from parts are drawn from the parts in the file. Damaged parts get darker, and broken ones
 are black. The panel lists what the ship that you follow has lost, and shows its shields.
-Waypoints are only shown if nobody fights. In a convoy you see where the traders are going.
+Fighters that are back in their carrier are listed as aboard. Waypoints are only shown if nobody
+fights. In a convoy you see where the traders are going.
 Engines glow when a ship gains speed or, with Newtonian flight, when they fire. For boids that do not fly a ship, they glow
 with thrust, which the viewer works out from the change in velocity that gravity
 does not explain.

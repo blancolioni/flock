@@ -1,0 +1,191 @@
+# A carrier: long and lightly armed, with two hangars full of light fighters.
+# It stays away from the enemy. Its fighters come back to it for fuel and repairs.
+
+ship Carrier
+flown-like capital-ship
+
+hull                        # the middle
+  mass       2200
+  position   0 0 0
+  size       30 6 9
+  strength   5000
+
+hull                        # the bow
+  mass       500
+  position   20 0 0
+  size       10 3.6 6
+  strength   800
+
+hull                        # the stern
+  mass       800
+  position   -19 0 0
+  size       8 5 7
+  strength   1000
+
+hangar                      # on the left
+  mass       300
+  position   5 -1 -2.2
+  size       16 3.4 3.8
+  strength   500
+  needs      20
+  fighters   8
+  carries    light-fighter
+
+hangar                      # on the right
+  mass       300
+  position   5 -1 2.2
+  size       16 3.4 3.8
+  strength   500
+  needs      20
+  fighters   8
+  carries    light-fighter
+
+drive
+  mass       350
+  position   -23.4 0 2
+  size       2.8 3 3
+  strength   500
+  needs      150
+  thrust     4500
+
+drive
+  mass       350
+  position   -23.4 0 -2
+  size       2.8 3 3
+  strength   500
+  needs      150
+  thrust     4500
+
+thrusters
+  mass       300
+  position   -16 0 0
+  size       1 5.6 7.6
+  strength   300
+  needs      80
+  torque     400000
+
+power-plant
+  mass       400
+  position   -11 0 0
+  size       4 2.4 3
+  strength   400
+  output     300
+
+power-plant
+  mass       400
+  position   -6 1 0
+  size       4 2.4 3
+  strength   400
+  output     300
+
+fuel-tank
+  mass       60
+  position   0 1.6 0
+  size       7 2 5
+  strength   200
+  capacity   500
+
+shield-generator
+  mass       100
+  position   15.5 0 0
+  size       2 2 3
+  strength   200
+  needs      40
+  shield     1000
+  recharge   20
+
+sensors
+  mass       10
+  position   -2 4 0
+  size       3 2 2
+  strength   80
+  needs      5
+  sight      500
+
+weapon
+  mass       12
+  position   10 3.5 0
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     up
+
+weapon
+  mass       12
+  position   10 -3.5 0
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     down
+
+weapon
+  mass       12
+  position   10 0 -5
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     left
+
+weapon
+  mass       12
+  position   10 0 5
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     right
+
+weapon
+  mass       12
+  position   -10 3.5 0
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     up
+
+weapon
+  mass       12
+  position   -10 -3.5 0
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     down
+
+weapon
+  mass       12
+  position   -10 0 -5
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     left
+
+weapon
+  mass       12
+  position   -10 0 5
+  size       1.6 1 1.6
+  strength   80
+  needs      12
+  damage     12
+  reach      180
+  interval   0.5
+  turret     right

@@ -12,6 +12,7 @@ with Flock.Builds.Elite;
 package body Flock.Builds.Modular.Files is
 
    use Ada.Strings.Unbounded;
+   use type Flock.Ships.Ship_Kind;
 
    Blanks : constant Ada.Strings.Maps.Character_Set :=
               Ada.Strings.Maps.To_Set
@@ -56,7 +57,8 @@ package body Flock.Builds.Modular.Files is
           when Weapon           => "damage reach interval turret",
           when Missile_Rack     => "missiles",
           when Sensors          => "sight",
-          when Shield_Generator => "shield recharge");
+          when Shield_Generator => "shield recharge",
+          when Hangar           => "fighters carries");
    --  The properties that only this kind of part has
 
    function Contains_Word (List, Word : String) return Boolean
@@ -107,6 +109,9 @@ package body Flock.Builds.Modular.Files is
       procedure Finish_Part;
       --  Add the part that has been read, if there is one
 
+      function Carried return Modular_Kind;
+      --  The design of the fighters in a hangar
+
       function New_Part return Part_Type;
       --  From Properties
 
@@ -126,11 +131,34 @@ package body Flock.Builds.Modular.Files is
 
       function Percentage (Key : String) return Share_Type;
 
+      function Whole_Number (Key : String) return Natural;
+
       function Vector (Key : String) return Flock.Vectors.Vector_3;
       --  Three numbers
 
       function Mount return Flock.Vectors.Vector_3;
       --  Which way a turret sticks out
+
+      -------------
+      -- Carried --
+      -------------
+
+      function Carried return Modular_Kind is
+         Value : constant String :=
+                   (if Properties.Contains ("carries")
+                    then To_String (Properties ("carries").Value) else "");
+      begin
+         if Value = "" then
+            Fail ("hangar has no carries", Part_Line);
+         elsif Value = "light-fighter" then
+            return Flock.Ships.Kind_Light_Fighter;
+         elsif Value = "scout" then
+            return Flock.Ships.Kind_Scout;
+         else
+            Fail ("carries must be light-fighter or scout",
+                  Properties ("carries").Line);
+         end if;
+      end Carried;
 
       ----------
       -- Fail --
@@ -237,15 +265,7 @@ package body Flock.Builds.Modular.Files is
                      Part.Laser.Mount := Mount;
                   end if;
                when Missile_Rack     =>
-                  declare
-                     Value : constant Real := Property ("missiles");
-                  begin
-                     if Value /= Real'Floor (Value) then
-                        Fail ("missiles must be a whole number",
-                              Properties ("missiles").Line);
-                     end if;
-                     Part.Missiles := Natural (Value);
-                  end;
+                  Part.Missiles := Whole_Number ("missiles");
                when Sensors          =>
                   Part.Sight := Property ("sight");
                when Shield_Generator =>
@@ -253,6 +273,9 @@ package body Flock.Builds.Modular.Files is
                     Flock.Builds.Shields.Full
                       (Strength      => Positive_Property ("shield"),
                        Recharge_Rate => Property ("recharge"));
+               when Hangar           =>
+                  Part.Fighters := Whole_Number ("fighters");
+                  Part.Carries := Carried;
             end case;
          end return;
       end New_Part;
@@ -463,6 +486,19 @@ package body Flock.Builds.Modular.Files is
          return (Values (1), Values (2), Values (3));
       end Vector;
 
+      ------------------
+      -- Whole_Number --
+      ------------------
+
+      function Whole_Number (Key : String) return Natural is
+         Value : constant Real := Property (Key);
+      begin
+         if Value /= Real'Floor (Value) then
+            Fail (Key & " must be a whole number", Properties (Key).Line);
+         end if;
+         return Natural (Value);
+      end Whole_Number;
+
       First : Positive :=
                 (if Ada.Strings.Fixed.Head (Text, 3) = Byte_Order_Mark
                  then Text'First + 3 else Text'First);
@@ -510,6 +546,13 @@ package body Flock.Builds.Modular.Files is
             Fail ("a ship can have at most 16 weapons", 0);
          elsif Fitted (Shield_Generator) > 1 then
             Fail ("a ship can have only one shield generator", 0);
+         elsif (for some Part of Parts =>
+                  Part.Kind = Hangar
+                  and then (for some Other of Parts =>
+                              Other.Kind = Hangar
+                              and then Other.Carries /= Part.Carries))
+         then
+            Fail ("all hangars of a ship must carry the same fighters", 0);
          end if;
          return Build;
       end;

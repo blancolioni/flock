@@ -55,7 +55,8 @@ that measure whether the flock does what it should.
 - Milestone 16, pilots who know their best side (`--best-side`)
 - Milestone 17, shields (`--shields`)
 - Milestone 18, designs in a file (`--ships=ships/gunboat.ship`, `--describe`)
-- Milestone 19, capital ships (`--ships=ships/cruiser.ship`), but not carriers yet
+- Milestone 19, capital ships and carriers (`--ships=ships/cruiser.ship`,
+  `--ships=ships/carrier.ship`)
 
 ## Milestones
 
@@ -429,13 +430,13 @@ with Newtonian flight:
 - Nothing limits a design yet, so the best one is simply the one with the largest numbers. A
   price or a maximum mass would make designs comparable.
 
-### 19. Capital ships and carriers (capital ships done)
+### 19. Capital ships and carriers (done)
 
 Ships that are much larger than those we have. A capital ship is slow and tough, and has
 many turrets that each choose their own target. A carrier launches fighters, as a Thargoid
 does with thargons, but with pilots who can come back to land, refuel and rearm.
 
-Capital ships are done, with a cruiser as the first design. A ship used to count as a sphere
+The first capital ship is a cruiser. A ship used to count as a sphere
 that just holds it, and small ones still do. A large ship is built around a line from bow to
 stern, for collisions as well as for shots, and pilots attack the part that is nearest. A ship can
 have up to 16 weapons instead of four. What we found, from 24 battles of each kind with
@@ -443,7 +444,8 @@ Newtonian flight, and 32 convoys:
 
 - One cruiser destroys 20 light fighters every time, and 25 in 19 of 24 battles. Against 30 it
   still destroys them 9 times and is destroyed twice, and 13 battles are not decided in time: one to
-  three fighters are left by then, far away, and more than half of those are fleeing. 35 are too many: it is destroyed 10 times and wins 5.
+  three fighters are left by then, far away, and more than half of those are fleeing. 35 are too
+  many: it is destroyed 10 times and wins 5.
 - It beats 25 Vipers every time, and 12 traders and 15 scouts 21 times each. 5 Thargoids never beat
   it, but in 16 battles some of their ships are left at the end.
 - An escort has to be in front. Raiders attack what they meet first, so a cruiser that flies 60 m
@@ -468,7 +470,34 @@ Newtonian flight, and 32 convoys:
 - It does not pay to chase small ships. A cruiser that tried to match the speed of each fighter was
   busy turning: against 25 Vipers it won 14 of 24 battles and lost 2, instead of winning all.
 
-Carriers are next. Only Thargoids can launch others so far.
+The first carrier has 8 turrets instead of 12, and 16 light fighters. Its fighters have a pilot
+who can land, and a new part, the hangar, says which fighters a ship carries. What we found, from
+32 battles of each kind with Newtonian flight, and 32 convoys:
+
+- It is much better than a cruiser against many small ships. It destroys 30 light fighters every
+  time, and nearly all of its own survive. Against 40 it wins 20 battles and is destroyed 6 times. A
+  cruiser wins none of those, and is destroyed 24 times. 25 Vipers never win either.
+- It is worse against a large ship: a cruiser destroys it in 25 battles, and never loses.
+- Fighters have to gather before they fight. They leave on the side of the carrier that is
+  furthest from the enemy, where its hull covers them. When they left towards the enemy, they were
+  destroyed one by one: with 35 light fighters against it, the carrier won 7 battles instead of 29.
+- For the same reason it does not help to launch early, as soon as the sensors see someone: against
+  40 light fighters, the carrier then wins 2 battles.
+- Fighters stay within 200 m of their carrier. With 100 m they have too little room, and the
+  carrier wins 7 of those battles. From 150 m on it hardly matters.
+- Fighters rarely come back because of damage. One that gets hit is usually destroyed within a
+  second or two, and it hardly matters at what damage they turn back. They do come back when there is
+  nobody left to fight nearby, and then go out again.
+- In a convoy with a carrier in front, 5.9 of 6 traders arrive against 24 raiders, as with a
+  cruiser. Against 32 it is 4.3, and 5.9 with a cruiser: an escort has to take fire, and a cruiser
+  can take more.
+- Landing takes care. Pilots who braked as late as their engine allows forgot the time that it takes
+  to turn around, and hit the carrier. Now they slow down early. Fighters still bump into each
+  other when all of them are out, about 7 times in a battle.
+- Two carriers that meet do not decide it within three minutes. They keep their distance, and send
+  their fighters out again and again.
+
+A carrier cannot repair itself, and carries only one kind of fighter. Its supplies never run out.
 
 ### 20. Ships of the wall
 

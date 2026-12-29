@@ -57,6 +57,13 @@ package Flock.Behaviours is
    --  Whether Boid is a large ship that escorts Team, and some of that team
    --  is left. It does not leave them to chase an enemy.
 
+   function Lands_On
+     (Boid, Carrier : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Boid.Returning and then Boid.Home = Carrier.Id);
+   --  Whether Boid is a fighter that goes back to Carrier, and so should not
+   --  keep away from it
+
    type Behaviour_List is tagged private;
    --  Behaviours and their weights. A default-initialised list is empty.
 
@@ -95,6 +102,12 @@ package Flock.Behaviours is
    --  Give the thargons of Team their own list. Otherwise they behave like
    --  the rest of the team.
 
+   procedure Set_Carried
+     (Teams : in out Team_Behaviours;
+      Team  : Team_Id;
+      List  : Behaviour_List'Class);
+   --  Give the fighters that carriers of Team launch their own list
+
    function Has_Team
      (Teams : Team_Behaviours;
       Team  : Team_Id)
@@ -107,6 +120,7 @@ package Flock.Behaviours is
       World   : Flock.Worlds.World_Type'Class)
       return Flock.Vectors.Vector_3;
    --  The total force from the list of the boid's team, or of its thargons
+   --  or carried fighters
 
 private
 
@@ -133,8 +147,9 @@ private
 
    type Team_Behaviours is tagged
       record
-         Lists  : Team_Maps.Map;
-         Drones : Team_Maps.Map;
+         Lists   : Team_Maps.Map;
+         Drones  : Team_Maps.Map;
+         Carried : Team_Maps.Map;
       end record;
 
    function Has_Team

@@ -290,6 +290,24 @@ test('reads thargons that are launched and go dead', () => {
   assert.equal(r.bounds.max[0], 6); // does not follow the one that drifts away
 });
 
+test('reads fighters that land and are launched again', () => {
+  const carrier = { ...boid(1, [0, 0, 0], [0, 0, 0]), energy: 1 };
+  const fighter = (x) => ({ ...boid(2, [x, 0, 0], [1, 0, 0]), ship: 'light_fighter', energy: 1 });
+  const r = parseRecording(file([
+    { destroyed: [], aboard: [], boids: [carrier, fighter(5)] },
+    { destroyed: [], aboard: [2], boids: [carrier] },
+    { destroyed: [], aboard: [], boids: [carrier, fighter(7)] },
+    { destroyed: [], aboard: [2], boids: [carrier] },
+    { destroyed: [1, 2], aboard: [], boids: [] },
+  ]));
+  assert.deepEqual([0, 2, 4, 6].map((t) => sample(r, 1, t).present), [true, false, true, false]);
+  assert.deepEqual(sample(r, 1, 1).position, [6, 0, 0]); // not halfway to nowhere
+  assert.deepEqual(sample(r, 1, 3).position, [5, 0, 0]); // where it was last seen
+  assert.equal(r.boids[1].name, 'Light fighter 1');
+  assert.deepEqual(findExplosions(r).map((e) => e.position[0]), [0]); // only the carrier
+  assert.equal(r.bounds.max[0], 7);
+});
+
 test('reads missiles and blasts', () => {
   const boids = [boid(1, [0, 0, 0], [0, 0, 0])];
   const missile = { id: 1, team: 2, position: [30, 0, 0], velocity: [-30, 0, 0] };

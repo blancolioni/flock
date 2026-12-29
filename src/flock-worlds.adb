@@ -33,6 +33,23 @@ package body Flock.Worlds is
    procedure Update_Journeys (World : in out World_Type'Class);
    --  Give a new goal to each team that has reached its present one
 
+   ------------
+   -- Aboard --
+   ------------
+
+   function Aboard (World : World_Type) return Boid_Id_Vectors.Vector is
+   begin
+      return Result : Boid_Id_Vectors.Vector do
+         for Deck of World.Decks loop
+            for Berth of Deck loop
+               if Berth.Id > 0 then
+                  Result.Append (Berth.Id);
+               end if;
+            end loop;
+         end loop;
+      end return;
+   end Aboard;
+
    --------------
    -- Add_Boid --
    --------------
@@ -61,6 +78,7 @@ package body Flock.Worlds is
       Flock.Boids.Update_Ship (Crewed, Build);
       World.Add_Boid (Crewed);
       World.Builds.Insert (Boid.Id, Build);
+      Fill_Decks (World, Boid.Id, Build);
    end Add_Boid;
 
    ------------------
@@ -247,6 +265,26 @@ package body Flock.Worlds is
          World.Gravity := Gravity_Holders.To_Holder (Gravity);
       end return;
    end Create;
+
+   ----------------
+   -- Fill_Decks --
+   ----------------
+
+   procedure Fill_Decks
+     (World : in out World_Type'Class;
+      Id    : Boid_Id;
+      Build : Flock.Builds.Build_Interface'Class)
+   is
+      Deck : Berth_Vectors.Vector;
+   begin
+      for I in 1 .. Build.Fighters loop
+         Deck.Append (Berth_Type'(others => <>));
+      end loop;
+      World.Decks.Exclude (Id);
+      if not Deck.Is_Empty then
+         World.Decks.Insert (Id, Deck);
+      end if;
+   end Fill_Decks;
 
    ----------
    -- Find --
@@ -524,8 +562,21 @@ package body Flock.Worlds is
      (World : in out World_Type'Class;
       Index : Positive)
    is
+      Id : constant Boid_Id := World.Boids (Index).Id;
    begin
-      World.Builds.Exclude (World.Boids (Index).Id);
+      if World.Decks.Contains (Id) then
+         for Berth of World.Decks (Id) loop
+            if Berth.Id = 0 then
+               null;
+            elsif World.Arrived.Contains (Id) then
+               World.Arrived.Append (Berth.Id);
+            else
+               World.Destroyed.Append (Berth.Id);
+            end if;
+         end loop;
+         World.Decks.Delete (Id);
+      end if;
+      World.Builds.Exclude (Id);
       World.Boids.Delete (Index);
    end Remove_Boid;
 
@@ -624,6 +675,7 @@ package body Flock.Worlds is
          if Boid.Team = Team then
             Flock.Boids.Board (Boid, Build, Flight);
             World.Builds.Include (Boid.Id, Build);
+            Fill_Decks (World, Boid.Id, Build);
             World.Largest := Real'Max (@, Boid.Radius);
          end if;
       end loop;

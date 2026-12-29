@@ -96,6 +96,11 @@ package Flock.Boids is
          Drones     : Natural           := 0;
          Launch_In  : Non_Negative_Real := 0.0;
          --  Thargons that it can still launch, and seconds until the next
+         Home       : Boid_Id'Base      := 0;
+         Returning  : Boolean           := False;
+         Idle       : Non_Negative_Real := 0.0;
+         --  The carrier of a fighter that was launched from one, whether it
+         --  is on its way back there, and seconds since it had a target
          Missiles   : Natural           := 0;
          Missile_In : Non_Negative_Real := 0.0;
          ECM_In     : Non_Negative_Real := 0.0;

@@ -15,6 +15,18 @@ package body Flock.Behaviours.Attacking is
    --  A ship has passed its target if the cosine of the angle from its nose
    --  to the target is less than this
 
+   Carrier_Distance : constant := 150.0;
+   --  A carrier stays this far from its target instead of at Stand_Off, and
+   --  leaves the rest to its fighters
+
+   function Threat_To_Carrier
+     (Boid  : Flock.Boids.Boid_Type;
+      World : Flock.Worlds.World_Type'Class)
+      return Positive
+   with Pre => World.Find (Boid.Target) > 0;
+   --  The nearest large enemy that a carrier can see, or its target if there
+   --  is none. It keeps away from large ships, whatever its turrets do.
+
    -----------
    -- Force --
    -----------
@@ -29,7 +41,11 @@ package body Flock.Behaviours.Attacking is
       use Flock.Vectors;
       use type Flock.Boids.Flight_Model;
 
-      Index : constant Natural := World.Find (Boid.Target);
+      Index : constant Natural :=
+                (if Boid.Ship.Hangar_Count > 0
+                   and then World.Find (Boid.Target) > 0
+                 then Threat_To_Carrier (Boid, World)
+                 else World.Find (Boid.Target));
    begin
       if Boid.Retreating or else Stays_With (Boid, Behaviour.Escorts, World)
       then
@@ -50,14 +66,17 @@ package body Flock.Behaviours.Attacking is
                       Norm (Offset) - Flock.Boids.Girth (Target)
                       - Flock.Boids.Girth (Boid);
          Large    : constant Boolean := Flock.Ships.Is_Large (Boid.Ship);
+         Keep_Off : constant Real :=
+                      (if Boid.Ship.Hangar_Count > 0 then Carrier_Distance
+                       else Behaviour.Stand_Off);
          Match    : constant Vector_3 :=
                       (if Flock.Ships.Gives_Way (Boid.Ship, Target.Ship)
                        then Target.Velocity else Zero);
          --  A large ship cannot keep up with a small one that darts about
          Stop_At  : constant Real :=
-                      (if Large then Behaviour.Stand_Off else 0.0);
+                      (if Large then Keep_Off else 0.0);
          Slow_At  : constant Real :=
-                      Behaviour.Stand_Off
+                      Keep_Off
                       + (if Large
                          then Speed * Flock.Ships.Time_To_Turn
                                         (Boid.Ship, Half_Circle)
@@ -66,7 +85,10 @@ package body Flock.Behaviours.Attacking is
          --  come closer than it has to
          Share    : constant Real :=
                       (if Gap >= Slow_At then 1.0
-                       elsif Gap <= Stop_At then 0.0
+                       elsif Gap <= Stop_At
+                       then (if Boid.Ship.Hangar_Count > 0
+                               and then Flock.Ships.Is_Large (Target.Ship)
+                             then -1.0 else 0.0)
                        else (Gap - Stop_At) / (Slow_At - Stop_At));
          In_Reach : constant Boolean := Gap <= Flock.Ships.Reach (Boid.Ship);
          Lead     : constant Vector_3 :=
@@ -96,5 +118,36 @@ package body Flock.Behaviours.Attacking is
          end if;
       end;
    end Force;
+
+   -----------------------
+   -- Threat_To_Carrier --
+   -----------------------
+
+   function Threat_To_Carrier
+     (Boid  : Flock.Boids.Boid_Type;
+      World : Flock.Worlds.World_Type'Class)
+      return Positive
+   is
+      use Flock.Vectors;
+      Nearest : Real := Boid.Ship.Sight;
+   begin
+      return Index : Positive := World.Find (Boid.Target) do
+         for I in 1 .. World.Boid_Count loop
+            declare
+               Other : constant Flock.Boids.Boid_Type := World.Boid (I);
+               Gap   : constant Real := Norm (Other.Position - Boid.Position);
+            begin
+               if Flock.Ships.Is_Large (Other.Ship)
+                 and then World.Is_Fighter (Other.Team)
+                 and then not World.Are_Friends (Boid.Team, Other.Team)
+                 and then Gap < Nearest
+               then
+                  Nearest := Gap;
+                  Index := I;
+               end if;
+            end;
+         end loop;
+      end return;
+   end Threat_To_Carrier;
 
 end Flock.Behaviours.Attacking;

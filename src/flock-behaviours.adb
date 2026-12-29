@@ -71,6 +71,19 @@ package body Flock.Behaviours is
             Priority  => Priority));
    end Append;
 
+   -----------------
+   -- Set_Carried --
+   -----------------
+
+   procedure Set_Carried
+     (Teams : in out Team_Behaviours;
+      Team  : Team_Id;
+      List  : Behaviour_List'Class)
+   is
+   begin
+      Teams.Carried.Include (Team, Behaviour_List (List));
+   end Set_Carried;
+
    ----------------
    -- Set_Drones --
    ----------------
@@ -149,6 +162,9 @@ package body Flock.Behaviours is
          and then Flock.Ships.Is_Drone (Boid.Ship)
          and then Teams.Drones.Contains (Boid.Team)
        then Teams.Drones.Constant_Reference (Boid.Team)
+              .Total_Force (Boid, Gravity, World)
+       elsif Boid.Home > 0 and then Teams.Carried.Contains (Boid.Team)
+       then Teams.Carried.Constant_Reference (Boid.Team)
               .Total_Force (Boid, Gravity, World)
        elsif Teams.Lists.Contains (Boid.Team)
        then Teams.Lists.Constant_Reference (Boid.Team)

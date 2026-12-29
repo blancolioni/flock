@@ -1,7 +1,7 @@
 with Ada.Numerics.Generic_Elementary_Functions;
 
-with Flock.Builds.Elite;
 with Flock.Ships;
+with Flock.Worlds.Launching;
 with Flock.Worlds.Missile_Combat;
 
 package body Flock.Worlds.Combat is
@@ -20,6 +20,10 @@ package body Flock.Worlds.Combat is
    Keep_Target : constant := 0.7;
    --  A pilot only changes to a target that is nearer than this share of the
    --  distance to the present one
+
+   Carrier_Range : constant := 200.0;
+   --  Fighters of a carrier only attack enemies within this distance of it,
+   --  so that its turrets can help and they can get back
 
    Memory : constant := 5.0;
    --  A pilot knows where a ship that hit it is, seen or not, for this many
@@ -72,10 +76,6 @@ package body Flock.Worlds.Combat is
    --  Damage
 
    procedure Choose_Targets (World : in out World_Type'Class);
-
-   procedure Launch_Drones
-     (World     : in out World_Type'Class;
-      Time_Step : Positive_Real);
 
    procedure Stop_Drones (World : in out World_Type'Class);
    --  Thargons go dead if their team has no mothership left
@@ -205,6 +205,8 @@ package body Flock.Worlds.Combat is
                       and then (for some Other of World.Boids =>
                                   Other.Team = Habits.Protects);
 
+         Home   : constant Natural := World.Find (Boid.Home);
+
          procedure Ask
            (Neighbour : Flock.Boids.Boid_Type;
             Offset    : Vector_3;
@@ -273,6 +275,10 @@ package body Flock.Worlds.Combat is
                              (World, Boid, Neighbour.Position)
               and then (not Guards
                         or else Danger (Neighbour) <= Habits.Guard_Range)
+              and then (Home = 0
+                        or else Norm (Neighbour.Position
+                                      - World.Boids (Home).Position)
+                                <= Carrier_Range)
             then
                if Guards then
                   Cost := @ + Danger (Neighbour);
@@ -436,83 +442,15 @@ package body Flock.Worlds.Combat is
          end if;
       end loop;
       Stop_Drones (World);
-      Launch_Drones (World, Time_Step);
+      Launching.Launch_Drones (World, Time_Step);
+      if World.Has_Carriers then
+         Launching.Recall (World, Time_Step);
+         Launching.Land (World);
+         Launching.Launch_Fighters (World);
+      end if;
       Choose_Targets (World);
       Missile_Combat.Launch (World, Time_Step);
    end Fight;
-
-   -------------------
-   -- Launch_Drones --
-   -------------------
-
-   procedure Launch_Drones
-     (World     : in out World_Type'Class;
-      Time_Step : Positive_Real)
-   is
-      Room  : constant := 1.0;
-      --  Metres between the hulls of a ship and the thargon it launches
-      Speed : constant := 3.0;
-      --  At which a thargon leaves its mothership
-
-      Build : Flock.Builds.Elite.Elite_Build renames
-                Flock.Builds.Elite.Thargon;
-      Size  : constant Positive_Real := Build.Performance.Radius;
-
-      function Is_Clear
-        (Position : Vector_3;
-         Radius   : Non_Negative_Real)
-         return Boolean
-      is ((for all Other of World.Boids =>
-             Norm (Flock.Boids.Nearest_Point (Other, Position) - Position)
-             > Flock.Boids.Girth (Other) + Radius)
-          and then
-            (for all Obstacle of World.Obstacles =>
-               Norm (Obstacle.Position - Position)
-               > Obstacle.Radius + Radius));
-
-   begin
-      for I in 1 .. World.Boids.Last_Index loop
-         World.Boids (I).Launch_In := Real'Max (0.0, @ - Time_Step);
-         if World.Boids (I).Drones > 0
-           and then World.Boids (I).Launch_In < 1.0E-9
-           and then World.Boids (I).Target > 0
-           and then Is_Armed (World, World.Boids (I))
-           and then World.Fighters (World.Boids (I).Team).Launches
-         then
-            declare
-               Mother : constant Flock.Boids.Boid_Type := World.Boids (I);
-               Down   : constant Vector_3 := -Mother.Attitude.Up;
-               Drone  : Flock.Boids.Boid_Type :=
-                          (Id        => World.Highest_Id + 1,
-                           Team      => Mother.Team,
-                           Mass      => Mother.Mass,
-                           Drag_Area => Mother.Drag_Area,
-                           Senses    => Mother.Senses,
-                           Position  =>
-                             Mother.Position
-                             + Down
-                               * (Flock.Boids.Girth (Mother) + Size + Room),
-                           Velocity  => Mother.Velocity,
-                           others    => <>);
-            begin
-               if Is_Clear (Drone.Position, Size) then
-                  Flock.Boids.Board (Drone, Build, Mother.Flight);
-                  Drone.Attitude :=
-                    (Forward => Mother.Attitude.Forward,
-                     Up      => Mother.Attitude.Up,
-                     others  => <>);
-                  if Mother.Flight = Flock.Boids.Newtonian then
-                     Drone.Velocity := @ + Down * Speed;
-                  end if;
-                  World.Add_Boid (Drone, Build);
-                  World.Launched := @ + 1;
-                  World.Boids.Reference (I).Drones := @ - 1;
-                  World.Boids (I).Launch_In := Flock.Ships.Launch_Interval;
-               end if;
-            end;
-         end if;
-      end loop;
-   end Launch_Drones;
 
    -----------------
    -- Place_Along --

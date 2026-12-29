@@ -109,6 +109,21 @@ package Flock.Builds is
    function Missiles (Build : Build_Interface) return Natural is abstract;
    --  How many thargons and missiles the ship starts with
 
+   function Fuel_Share
+     (Build : Build_Interface)
+      return Flock.Ships.Condition_Type
+      is abstract;
+   --  How full its tanks are, or one if it does not need fuel
+
+   function Fighters (Build : Build_Interface) return Natural is abstract;
+   --  How many fighters with a pilot its hangars have room for. Hangars that
+   --  are broken do not count.
+
+   function Fighter (Build : Build_Interface) return Build_Interface'Class
+      is abstract;
+   --  What these fighters are, as good as new. This is the ship itself if it
+   --  has no hangars.
+
    function Has_ECM
      (Build : Build_Interface;
       Id    : Boid_Id)
