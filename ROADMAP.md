@@ -197,7 +197,9 @@ option. What we found, from 60 fights between equal teams of 20 Cobras unless no
 - They are of little use against Thargoids, whose turrets shoot nearly all of them
   down.
 - ECM can cancel them out. In 40 battles of each kind, Vipers beat Fers-de-Lance in 30
-  without missiles and 2 with them, and in 19 if both also have ECM.
+  without missiles and 2 with them, and in 19 if both also have ECM. An energy cost
+  for ECM, and pilots who try their laser first, make them use it on fewer missiles,
+  but do not change who wins.
 
 ### 11. Limited fuel
 

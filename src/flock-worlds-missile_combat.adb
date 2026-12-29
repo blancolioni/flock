@@ -25,6 +25,21 @@ package body Flock.Worlds.Missile_Combat is
    ECM_Radius   : constant := 150.0;
    ECM_Interval : constant := 2.0;
 
+   ECM_Cost     : constant := 50.0;
+   --  Energy that using it takes. This is what it costs the player in
+   --  Oolite: 20 per second for 2.5 seconds. A ship needs more than this
+   --  left to use it.
+
+   Last_Resort  : constant := 30.0;
+   --  A pilot who can shoot at a missile only uses ECM when it is this
+   --  close, in metres. That is about a second before it hits.
+
+   function Needs_ECM
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether a missile chases Boid that it cannot stop with its laser
+
    procedure Remove
      (World : in out World_Type'Class;
       Index : Positive;
@@ -240,7 +255,8 @@ package body Flock.Worlds.Missile_Combat is
             Boid.ECM_In := Real'Max (0.0, @ - Time_Step);
             if Boid.ECM_In < 1.0E-9
               and then not Boid.Inert
-              and then World.Incoming_Missile (Boid) > 0
+              and then Boid.Energy > ECM_Cost
+              and then Needs_ECM (World, Boid)
             then
                Remove_Near
                  (World, Boid.Position, ECM_Radius,
@@ -248,6 +264,7 @@ package body Flock.Worlds.Missile_Combat is
                World.Blasts.Append
                  (Blast_Type'(Pulse, World.Time, Boid.Position, ECM_Radius));
                Boid.ECM_In := ECM_Interval;
+               Boid.Energy := @ - ECM_Cost;
             end if;
          end if;
       end loop;
@@ -327,6 +344,24 @@ package body Flock.Worlds.Missile_Combat is
          end if;
       end loop;
    end Launch;
+
+   ---------------
+   -- Needs_ECM --
+   ---------------
+
+   function Needs_ECM
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is
+      Threat : constant Natural := World.Incoming_Missile (Boid);
+   begin
+      return Threat > 0
+        and then
+          (not World.Can_Shoot_Down (Boid, Threat)
+           or else Norm (World.Missiles (Threat).Position - Boid.Position)
+                   <= Last_Resort);
+   end Needs_ECM;
 
    ------------
    -- Remove --

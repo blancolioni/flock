@@ -1856,6 +1856,10 @@ procedure Flock_Tests is
       --  team 2 at Distance along +X that has none. Facing is 1.0 if that
       --  one flies away, and -1.0 if it comes closer.
 
+      function Hurt_Cobra (Energy : Real) return World_Type;
+      --  The same, where the target has ECM and little energy left. It flies
+      --  past, so that its own laser does not point at the missile.
+
       procedure Pass_Time
         (World : in out World_Type;
          Steps : Positive);
@@ -1863,6 +1867,25 @@ procedure Flock_Tests is
 
       function Damage_At (Gap : Real) return Real
       is (Flock.Missiles.Damage (Gap, Closing => 0.0));
+
+      ----------------
+      -- Hurt_Cobra --
+      ----------------
+
+      function Hurt_Cobra (Energy : Real) return World_Type is
+         Target : Flock.Boids.Boid_Type :=
+                    New_Boid (2, (200.0, 60.0, 0.0), (-1.0, 0.0, 0.0), 2);
+      begin
+         Flock.Boids.Board (Target, Flock.Ships.Cobra_Mark_III);
+         Target.Energy := Energy;
+         return World : World_Type := Empty_World do
+            World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+            World.Set_Ship (1, Flock.Ships.Cobra_Mark_III);
+            World.Add_Boid (Target);
+            World.Set_Fighters (1, (Missiles => Fire_Early, others => <>));
+            World.Set_Fighters (2, (ECM => True, others => <>));
+         end return;
+      end Hurt_Cobra;
 
       ---------------
       -- New_World --
@@ -1951,13 +1974,30 @@ procedure Flock_Tests is
              World.Missile_Counts.Launched > 0
              and then World.Missile_Counts.Hit = 0
              and then World.Missile_Counts.Shot_Down > 0);
-      World := New_World (Flock.Ships.Viper, ECM => True);
-      Pass_Time (World, 60);
+
+      --  A ship that retreats does not shoot, so only ECM can save it
+      World := Hurt_Cobra (Energy => 58.0);
+      Pass_Time (World, 90);
       Check ("missiles: ECM destroys them",
              World.Missile_Counts.Jammed = 1
              and then World.Missile_Counts.Hit = 0);
       Check ("missiles: ECM leaves a pulse",
              (for some Blast of World.Blasts => Blast.Kind = Pulse));
+      Check ("missiles: ECM costs 50 energy",
+             World.Boid_Count = 2
+             and then Close (World.Boid (2).Energy, 58.0 + 36.0 - 50.0, 1.0));
+      World := Hurt_Cobra (Energy => 1.0);
+      Pass_Time (World, 90);
+      Check ("missiles: no ECM without enough energy",
+             World.Missile_Counts.Jammed = 0
+             and then World.Missile_Counts.Hit = 1);
+
+      --  With its laser on the missile, a pilot saves the energy
+      World := New_World (Flock.Ships.Thargoid, ECM => True);
+      Pass_Time (World, 90);
+      Check ("missiles: no ECM if shooting works",
+             World.Missile_Counts.Shot_Down > 0
+             and then World.Missile_Counts.Jammed = 0);
 
       --  A rock in between
       World := New_World;

@@ -176,8 +176,10 @@ shoot at it if it is in front of them.
   `early`, and `none` leaves them out. A list gives each team its own.
 - `--no-missiles` leaves them out for everyone.
 - `--ecm` lets ships use ECM when a missile chases them. It destroys every missile
-  within 150 m, friend or enemy, and works once every 2 seconds. As in Oolite, all
-  ships have it except most Cobras: only 3 in 20 do.
+  within 150 m, friend or enemy, and works once every 2 seconds. Each use costs 50
+  energy, as it does for the player in Oolite, and a ship needs more than that left.
+  A pilot who can shoot at the missile tries that first, and uses ECM once it is
+  within 30 m. As in Oolite, all ships have ECM except most Cobras: only 3 in 20 do.
 
 Each Thargoid carries five thargons, small robot ships. It launches one every 1.5
 seconds once it has a target. Thargons attack whatever is nearest, each for

@@ -94,7 +94,8 @@ package Flock.Worlds is
          Missiles            : Missile_Use := No_Missiles;
          ECM                 : Boolean := False;
          --  Whether ships that have ECM use it against missiles that chase
-         --  them. It destroys all missiles near the ship, of any team.
+         --  them. It destroys all missiles near the ship, of any team, and
+         --  costs energy. A pilot tries to shoot a missile down first.
       end record;
 
    procedure Set_Fighters
