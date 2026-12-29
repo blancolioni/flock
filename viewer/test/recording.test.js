@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  brokenParts, findExplosions, frameAt, nearestFrame, parseRecording, sampleTrack, stepAt, strengthName,
+  brokenParts, findBolts, findExplosions, frameAt, parseRecording, sampleTrack, stepAt, strengthName,
 } from '../src/recording.js';
 
 const boid = (id, position, velocity, team = 1) => ({ id, team, position, velocity });
@@ -284,7 +284,20 @@ test('has no battle in other files', () => {
   assert.deepEqual(findExplosions(r), []);
 });
 
-test('finds the nearest frame', () => {
-  const times = [0, 2, 4];
-  assert.deepEqual([-1, 0.9, 1.1, 3.5, 9].map((t) => nearestFrame(times, t)), [0, 0, 1, 2, 2]);
+test('turns shots into bolts that arrive before the frame that has them', () => {
+  const ships = [boid(1, [0, 0, 0], [0, 0, 0]), boid(2, [60, 0, 0], [0, 0, 0], 2)];
+  const firing = [
+    { ...ships[0], shot: { end: [60, 0, 0], hit: 2 }, more_shots: [{ end: [0, 120, 0] }] },
+    { ...ships[1], shot: { end: [0, 0, 0], hit: 1 } },
+  ];
+  const bolts = findBolts(parseRecording(file([{ boids: ships }, { boids: firing }, { boids: firing }])));
+  assert.equal(bolts.length, 6);
+  for (const [i, bolt] of bolts.entries()) {
+    const frame = i < 3 ? 1 : 2;
+    assert.ok(bolt.arrives > 2 * (frame - 1) && bolt.arrives <= 2 * frame);
+    assert.ok(Math.abs(bolt.arrives - bolt.fired - (bolt.end[1] ? 0.2 : 0.1)) < 1e-6);
+    if (i) assert.ok(bolt.arrives > bolts[i - 1].arrives);
+    if (i > 2) assert.ok(Math.abs(bolt.arrives - bolts[i - 3].arrives - 2) < 1e-6);
+  }
+  assert.deepEqual(findBolts(parseRecording(file([{ boids: ships }]))), []);
 });

@@ -293,20 +293,37 @@ export function findExplosions({ boids, times, destroyed }) {
     });
 }
 
+const BOLT_SPEED = 600; // m/s
+const GOLDEN = 0.618034;
+
+// The laser shots as bolts that fly from the weapon to where they hit, in order of
+// arrival. The file only says between which frames a ship fired. A bolt arrives between
+// those frames, so before the explosion that it causes. When exactly differs from weapon
+// to weapon, but stays the same for each, so that a weapon fires at a steady rhythm.
+export function findBolts({ boids, times, shots }) {
+  const byId = new Map(boids.map((boid) => [boid.id, boid]));
+  const bolts = shots.flatMap((list, frame) => {
+    const weapons = new Map(); // how many shots of each ship came before in the list
+    return list.map((shot) => {
+      const weapon = weapons.get(shot.by) ?? 0;
+      weapons.set(shot.by, weapon + 1);
+      const { states } = byId.get(shot.by);
+      const length = Math.hypot(...shot.end.map((x, i) => x - states[frame * STRIDE + i]));
+      const share = (shot.by * GOLDEN + weapon / 2) % 1;
+      const before = times[Math.max(frame - 1, 0)];
+      const arrives = times[frame] - share * (times[frame] - before);
+      return { ...shot, fired: arrives - length / BOLT_SPEED, arrives };
+    });
+  });
+  return bolts.sort((a, b) => a.arrives - b.arrives);
+}
+
 // The simulator's step at this time. There can be several between two frames.
 export function stepAt({ times, steps }, time) {
   const frame = frameAt(times, time);
   if (frame + 1 === times.length || time <= times[frame]) return steps[frame];
   const share = (time - times[frame]) / (times[frame + 1] - times[frame]);
   return Math.floor(steps[frame] + share * (steps[frame + 1] - steps[frame]) + 1e-6);
-}
-
-// The frame whose time is closest.
-export function nearestFrame(times, time) {
-  const frame = frameAt(times, time);
-  return frame + 1 < times.length && times[frame + 1] - time < time - times[frame]
-    ? frame + 1
-    : frame;
 }
 
 // The last frame at or before the time.

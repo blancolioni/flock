@@ -1,15 +1,21 @@
 import * as THREE from 'three';
-import { findExplosions, nearestFrame, sampleTrack } from './recording.js';
+import { findBolts, findExplosions, sampleTrack } from './recording.js';
 import { enlargement } from './ships.js';
 
-const BEAM_RADIUS = 0.06; // metres
-const MIN_BEAM_PIXELS = 1.5; // width of distant beams
+const BOLT_LENGTH = 9; // metres
+const BOLT_RADIUS = 0.15;
+const MIN_BOLT_PIXELS = 4; // width of distant bolts
+const FLASH_TIME = 0.2; // seconds that a hit lights up
+const FLASH_SIZE = 1.5; // metres
+const MIN_FLASH_PIXELS = 26;
+const WHITE = new THREE.Color('#ffffff');
+const CORE = new THREE.Color(0.25, 0.25, 0.25); // added to the colour of the team
 const EXPLOSION_TIME = 1.5; // seconds
 const MIN_EXPLOSION_PIXELS = 30;
 const BLAST_SIZES = { explosion: 2, puff: 0.4 }; // compared with a ship that explodes
 const PULSE_TIME = 1; // seconds that ECM takes to spread
 
-const beamMaterial = () =>
+const boltMaterial = () =>
   new THREE.MeshBasicMaterial({
     transparent: true,
     depthWrite: false,
@@ -50,7 +56,7 @@ const fireMaterial = () =>
       }`,
   });
 
-// Laser beams and explosions. Does nothing for a recording without a battle.
+// Laser bolts and explosions. Does nothing for a recording without a battle.
 export class Fight {
   constructor(recording) {
     this.recording = recording;
@@ -63,10 +69,19 @@ export class Fight {
     }
     this.pulses = recording.blasts.filter((blast) => blast.kind === 'ecm');
 
-    const most = Math.max(1, ...recording.shots.map((shots) => shots.length));
-    const beam = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
-    beam.translate(0, 0.5, 0).rotateX(Math.PI / 2); // from the origin to +z
-    this.beams = this.instances(beam, beamMaterial(), most);
+    this.bolts = findBolts(recording);
+    this.longest = Math.max(0, ...this.bolts.map((bolt) => bolt.arrives - bolt.fired));
+    // Those that arrive within any time as long as a flight and a flash together
+    let most = 1;
+    for (let first = 0, last = 0; last < this.bolts.length; last++) {
+      const since = this.bolts[last].arrives - this.longest - FLASH_TIME;
+      while (this.bolts[first].arrives < since) first++;
+      most = Math.max(most, last - first + 1);
+    }
+    const bolt = new THREE.CylinderGeometry(1, 1, 1, 8, 1);
+    bolt.translate(0, 0.5, 0).rotateX(Math.PI / 2); // from the origin to +z
+    this.streaks = this.instances(bolt, boltMaterial(), 2 * most); // a glow and a core
+    this.flashes = this.instances(new THREE.SphereGeometry(1, 16, 10), fireMaterial(), most);
     this.fireballs = this.instances(
       new THREE.SphereGeometry(1, 20, 14), fireMaterial(),
       Math.max(1, this.explosions.length),
@@ -79,7 +94,7 @@ export class Fight {
       }),
       Math.max(1, this.pulses.length),
     );
-    this.meshes = [this.beams, this.fireballs, this.rings];
+    this.meshes = [this.streaks, this.flashes, this.fireballs, this.rings];
     this.state = { position: [0, 0, 0], velocity: [0, 0, 0], forward: [0, 0, 1], up: [0, 1, 0] };
     this.colours = new Map(); // of each team
   }
@@ -94,7 +109,7 @@ export class Fight {
   setTeamColours(colours) {
     for (const [team, colour] of Object.entries(colours)) {
       this.colours.set(
-        Number(team), new THREE.Color(colour).lerp(new THREE.Color('#ffffff'), 0.25),
+        Number(team), new THREE.Color(colour).lerp(WHITE, 0.05),
       );
     }
   }
@@ -123,7 +138,7 @@ export class Fight {
   }
 
   update(time, camera, metresPerPixel) {
-    this.updateBeams(time, camera, metresPerPixel);
+    this.updateBolts(time, camera, metresPerPixel);
     this.updateFireballs(time, camera, metresPerPixel);
     this.updatePulses(time);
     for (const mesh of this.meshes) {
@@ -132,32 +147,84 @@ export class Fight {
     }
   }
 
-  // Each beam starts at the weapon that fires it, or at the centre of the ship if the
-  // file does not say where that is. It ends at the ship it hits.
-  updateBeams(time, camera, metresPerPixel) {
+  // A bolt flies in a straight line from the weapon that fired it, or from the centre of
+  // the ship if the file does not say where that is, to the ship it hits.
+  updateBolts(time, camera, metresPerPixel) {
     const object = new THREE.Object3D();
-    let count = 0;
-    for (const shot of this.recording.shots[nearestFrame(this.recording.times, time)]) {
-      const centre = this.locate(shot.by, time);
+    const colour = new THREE.Color();
+    let pieces = 0;
+    let flashes = 0;
+    for (let i = this.firstBolt(time - FLASH_TIME); i < this.bolts.length; i++) {
+      const bolt = this.bolts[i];
+      if (bolt.arrives > time + this.longest) break;
+      if (bolt.fired > time) continue;
+      const landed = time >= bolt.arrives;
+      if (landed && bolt.hit === undefined) continue;
+      const centre = this.locate(bolt.by, bolt.fired);
       if (!centre) continue;
-      const start = shot.from
-        ? this.mount(shot.by, centre, shot.from, camera, metresPerPixel) : centre;
-      const end = this.locate(shot.hit, time) ?? new THREE.Vector3(...shot.end);
-      const nearest = new THREE.Line3(start, end)
-        .closestPointToPoint(camera.position, true, new THREE.Vector3());
+      const start = bolt.from
+        ? this.mount(bolt.by, centre, bolt.from, camera, metresPerPixel) : centre;
+      const teamColour = this.colours.get(this.boids.get(bolt.by).team);
+
+      if (landed) {
+        // On the side of the hull that the bolt came from, and moving with the ship
+        const target = this.locate(bolt.hit, time);
+        const place = target ?? new THREE.Vector3(...bolt.end);
+        const distance = place.distanceTo(camera.position);
+        if (target) {
+          const boid = this.boids.get(bolt.hit);
+          place.addScaledVector(
+            start.clone().sub(target).normalize(),
+            0.5 * (boid.radius ?? 1) * enlargement(boid, distance, metresPerPixel),
+          );
+        }
+        const left = 1 - (time - bolt.arrives) / FLASH_TIME;
+        const size = Math.max(FLASH_SIZE, (MIN_FLASH_PIXELS / 2) * metresPerPixel * distance);
+        object.position.copy(place);
+        object.scale.setScalar(size * (1.3 - 0.6 * left));
+        object.updateMatrix();
+        this.flashes.setMatrixAt(flashes, object.matrix);
+        this.flashes.setColorAt(
+          flashes++, colour.copy(teamColour).lerp(WHITE, 0.2).multiplyScalar(0.9 * left),
+        );
+        continue;
+      }
+
+      const end = this.locate(bolt.hit, bolt.arrives) ?? new THREE.Vector3(...bolt.end);
+      const length = Math.max(start.distanceTo(end), 1e-3);
+      const ahead = length * (time - bolt.fired) / (bolt.arrives - bolt.fired);
+      const course = end.clone().sub(start).divideScalar(length);
+      const tip = start.clone().addScaledVector(course, ahead);
       const width = Math.max(
-        BEAM_RADIUS,
-        (MIN_BEAM_PIXELS / 2) * metresPerPixel * nearest.distanceTo(camera.position),
+        BOLT_RADIUS,
+        (MIN_BOLT_PIXELS / 2) * metresPerPixel * tip.distanceTo(camera.position),
       );
-      object.position.copy(start);
+      // Distant bolts are longer too, or they would look like dots
+      const behind = Math.max(ahead - Math.max(BOLT_LENGTH, 5 * width), 0);
+      object.position.copy(start).addScaledVector(course, behind);
       object.lookAt(end);
-      object.scale.set(width, width, Math.max(start.distanceTo(end), 1e-3));
-      object.updateMatrix();
-      this.beams.setMatrixAt(count, object.matrix);
-      this.beams.setColorAt(count, this.colours.get(this.boids.get(shot.by).team));
-      count++;
+      for (const core of [false, true]) {
+        const across = core ? 0.3 * width : width;
+        object.scale.set(across, across, Math.max(ahead - behind, 1e-3));
+        object.updateMatrix();
+        this.streaks.setMatrixAt(pieces, object.matrix);
+        this.streaks.setColorAt(pieces++, core ? CORE : teamColour);
+      }
     }
-    this.beams.count = count;
+    this.streaks.count = pieces;
+    this.flashes.count = flashes;
+  }
+
+  // The first bolt that arrives at or after this time.
+  firstBolt(time) {
+    let low = 0;
+    let high = this.bolts.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.bolts[middle].arrives < time) low = middle + 1;
+      else high = middle;
+    }
+    return low;
   }
 
   updateFireballs(time, camera, metresPerPixel) {

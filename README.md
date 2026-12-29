@@ -378,8 +378,9 @@ with the Cobra. Each ship has its own team colour, unless two teams fly the same
 one. Ships are drawn
 at their real size, except that distant ones are enlarged so that you can see
 them. Each ship's edges are lit in its team's colour, which
-turns to red when it is alarmed. In a battle, laser beams have the colour of the
-team that fires, and the panel shows the energy of each ship, or
+turns to red when it is alarmed. In a battle, lasers fire bolts in the colour of the
+team, which light up what they hit. A recording has at most one shot of each weapon per
+frame; record with `--frame-every=1` to see them all. The panel shows the energy of each ship, or
 the hull of those made from parts. Energy comes back, and a hull does not. Thargons go dark
 when they go dead. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md). Ships made
