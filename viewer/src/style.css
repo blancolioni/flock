@@ -78,6 +78,7 @@ button:hover, .button:hover { background: #283145; }
 .boids .choice:focus-visible { outline-offset: -2px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .lost { margin-left: auto; color: #ff9b8f; }
+.broken { margin: 6px 0; font-size: 12px; color: #ff9b8a; }
 .energy { margin-left: auto; width: 60px; height: 10px; }
 
 .controls {
@@ -91,6 +92,7 @@ button:hover, .button:hover { background: #283145; }
 .controls button { width: 72px; }
 .controls input { flex: 1; min-width: 0; }
 .controls output { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.controls output small { display: inline-block; min-width: 70px; margin-left: 8px; color: #8fa3bf; }
 
 .drop-hint {
   position: fixed;

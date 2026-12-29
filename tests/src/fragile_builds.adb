@@ -5,10 +5,10 @@ package body Fragile_Builds is
    -----------------
 
    overriding procedure Take_Damage
-     (Build  : in out Fragile_Build;
-      Damage : Non_Negative_Real)
+     (Build : in out Fragile_Build;
+      Hits  : Flock.Builds.Hit_Array)
    is
-      pragma Unreferenced (Damage);
+      pragma Unreferenced (Hits);
    begin
       Build.Hits := @ + 1;
    end Take_Damage;

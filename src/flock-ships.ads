@@ -31,6 +31,14 @@ package Flock.Ships is
          --  Seconds between shots
          Turret   : Boolean           := False;
          --  Whether it fires in any direction, and not only forwards
+         Mount    : Flock.Vectors.Vector_3;
+         --  Which way a turret sticks out of the ship, as a unit vector with
+         --  forward as X, up as Y and right as Z. The ship is in the way of
+         --  shots to the other side. If this is Zero, it never is.
+         Position : Flock.Vectors.Vector_3;
+         --  Where it is, in the same directions, from the centre of the
+         --  ship. This is only for show: ships are so small compared with
+         --  the reach of a laser that aim is taken from the centre.
       end record;
 
    Max_Weapons : constant := 4;
@@ -117,6 +125,33 @@ package Flock.Ships is
      (Attitude : Attitude_Type)
       return Flock.Vectors.Vector_3
    is (Flock.Vectors.Cross (Attitude.Forward, Attitude.Up));
+
+   function To_Ship
+     (Attitude : Attitude_Type;
+      V        : Flock.Vectors.Vector_3)
+      return Flock.Vectors.Vector_3
+   is (Flock.Vectors.Dot (V, Attitude.Forward),
+       Flock.Vectors.Dot (V, Attitude.Up),
+       Flock.Vectors.Dot (V, Right (Attitude)));
+   --  V in the directions of the ship, with forward as X, up as Y and right
+   --  as Z
+
+   function Turret_Covers
+     (Laser     : Laser_Type;
+      Attitude  : Attitude_Type;
+      Direction : Flock.Vectors.Vector_3)
+      return Boolean;
+   --  Whether Laser is a turret that can fire in Direction, a unit vector.
+   --  A turret with a Mount covers its own half of the sky, and a little
+   --  more.
+
+   function Has_Turret_On
+     (Ship      : Performance_Type;
+      Attitude  : Attitude_Type;
+      Direction : Flock.Vectors.Vector_3)
+      return Boolean
+   is (for some I in 1 .. Ship.Weapon_Count =>
+         Turret_Covers (Ship.Weapons (I), Attitude, Direction));
 
    function Time_To_Turn
      (Ship  : Performance_Type;

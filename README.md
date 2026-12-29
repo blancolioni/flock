@@ -159,7 +159,7 @@ divided by 100 and not by 25, or they would reach across the whole battle:
 | Thargoid | 600 | 4.0 per second | turret | 12.5 every second | 175 m |
 | Thargon | 150 | 3.0 per second | pulse | 15 every 0.5 s | 125 m |
 
-A turret fires in any direction, so a Thargoid does not have to aim. Shields, and
+The turret of a Thargoid fires in any direction, so it does not have to aim. Shields, and
 the heat and energy that lasers cost in Oolite, are left out.
 
 Choose how teams fight with `--tactics`, one for all or a list with one for each:
@@ -218,21 +218,38 @@ built from parts: a hull, armour, drives, thrusters, a power plant, fuel tanks, 
 missile racks, sensors and cargo. What a ship can do follows from the mass of its parts
 and where they are:
 
-| Ship | Mass | Acceleration | Pitch | Yaw | Hull | Armour stops | Weapons | Missiles | Sees |
+| Ship | Mass | Acceleration | Pitch | Yaw | Hull | Front armour stops | Weapons | Missiles | Sees |
 |---|---|---|---|---|---|---|---|---|---|
-| Light fighter | 10 t | 8.0 m/s^2 | 1.8 rad/s | 1.6 rad/s | 130 | 10% | fixed laser, 10 every 0.2 s | none | 200 m |
-| Scout | 100 t | 4.5 m/s^2 | 0.9 rad/s | 0.8 rad/s | 260 | 15% | 2 turrets, each 10 every 0.5 s | 3 | 250 m |
-| Trader | 200 t | 2.5 m/s^2 | 0.7 rad/s | 0.7 rad/s | 420 | 5% | 2 turrets, each 10 every 0.5 s | none | 220 m |
+| Light fighter | 10 t | 8.0 m/s^2 | 1.8 rad/s | 1.6 rad/s | 130 | 20% | fixed laser, 10 every 0.2 s | none | 200 m |
+| Scout | 100 t | 4.5 m/s^2 | 0.9 rad/s | 0.8 rad/s | 260 | 25% | 2 turrets, each 10 every 0.5 s | 3 | 250 m |
+| Trader | 200 t | 2.5 m/s^2 | 0.7 rad/s | 0.7 rad/s | 420 | 10% | 2 turrets, each 10 every 0.5 s | none | 220 m |
 
 They all roll at 4 rad/s, and all their lasers reach 150 m. Mass includes full fuel tanks.
 Drives burn fuel, which makes a ship lighter and quicker. Flat out, a light fighter has
 enough for about 10 minutes, a scout for 11 and a trader for 33. Without fuel a ship can
 still turn and fire, but not accelerate.
 
-Hits wear down the hull, which does not recover, and these ships have no ECM. They fly
-with Newtonian flight unless `--flight` says otherwise. Against ships from Elite, use
-`--flight=newtonian` for a fair fight, because those still fly classic by default. With classic flight they do not
-use fuel, and their top speed is the one from which they could brake within 15 m.
+A laser beam damages the parts that it meets on its way through the ship. Each takes half
+of the damage that is left, and the hull takes the rest. If the beam misses the hull, the
+parts outside it take all that they can. Armour takes its share first, but only if the beam
+meets it before the hull. A missile's blast is spread over the side that faces it, and does
+not get through the hull. Where a shot hits is chance, but the same seed always gives the
+same run.
+
+Damaged drives, thrusters, power plants and armour do less. Other parts work until they
+break. Without enough power everything gets slower, a broken tank loses its fuel, a broken
+rack loses its missiles, and without sensors a pilot sees only 50 m. A ship is destroyed
+when its hull is gone, and flees when it has less than 25% of it left or nothing to fight
+with. Nothing is repaired during a battle, and these ships have no ECM.
+
+A turret covers its own half of the sky, above or below the ship, and 10 degrees more. If
+it cannot fire at the ship's target, it fires at the nearest enemy that it can hit. If no
+turret can fire at the target, the pilot turns the ship.
+
+These ships fly with Newtonian flight unless `--flight` says otherwise. Against ships
+from Elite, use `--flight=newtonian` for a fair fight, because those still fly classic
+by default. With classic flight they do not use fuel, and their top speed is the one
+from which they could brake within 15 m.
 
 To add a design, list its parts in `Flock.Builds.Modular`. For ships that work in
 another way altogether, implement `Flock.Builds.Build_Interface`.
@@ -275,8 +292,9 @@ One JSON document, with one frame per line:
         "boids": [{"id", "team", "position", "velocity",
                    "radius", "engine", "forward", "up", "alarm",
                    "ship", "inert",
-                   "energy", "target", "shot": {"end", "hit"},
-                   "more_shots": [{"end", "hit"}]}]}
+                   "energy", "target", "shot": {"end", "hit", "from"},
+                   "more_shots": [{"end", "hit", "from"}],
+                   "parts": [...]}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
@@ -294,7 +312,9 @@ of the ships destroyed so far, and these fields of a boid: `energy`, as a share
 of its maximum, `target`, the id of the ship that it attacks, and `shot`, if it
 has fired since the previous frame. `end` is where that shot ended, and `hit` the
 id of the ship that it hit, if any. A ship that has fired several weapons has the
-others in `more_shots`. A thargon also has `ship`, because it differs
+others in `more_shots`. `from` is where the weapon is on a ship made from parts, as
+`[forward, up, right]` from its centre. `parts` has the condition of each part of a damaged ship, from 0
+for a broken one to 1, in the same order as in `designs`. A thargon also has `ship`, because it differs
 from that of its team, and `inert`, which is true once it has gone dead. Thargons
 appear in `boids` when they are launched, with new ids.
 
@@ -316,7 +336,8 @@ A web page that animates the JSON output. It needs Node.js 18 or later.
 
 Open the address it prints, and drag a JSON file onto the page. The camera
 starts on the maximum z side, looking at everything; drag to turn it and scroll
-to zoom. Choose a boid in the panel to follow it.
+to zoom. Choose a boid in the panel to follow it. Next to the time is the step of the
+simulator, to point at an exact moment.
 
 Team 1 flies the Cobra Mark III, team 2 the Fer-de-Lance, team 3 the Viper and
 team 4 the Thargoid, unless the file says otherwise. Further teams start again
@@ -328,7 +349,8 @@ turns to red when it is alarmed. In a battle, laser beams have the colour of the
 team that fires, and the panel shows the energy of each ship. Thargons go dark
 when they go dead. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md). Ships made
-from parts are drawn from the parts in the file.
+from parts are drawn from the parts in the file. Damaged parts get darker, and broken ones
+are black. The panel lists what the ship that you follow has lost.
 Engines glow when a ship gains speed or, with Newtonian flight, when they fire. For boids that do not fly a ship, they glow
 with thrust, which the viewer works out from the change in velocity that gravity
 does not explain.

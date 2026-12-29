@@ -47,9 +47,15 @@ package Flock.Builds.Elite is
 
    overriding function Is_Destroyed (Build : Elite_Build) return Boolean;
 
+   overriding function Part_Conditions
+     (Build : Elite_Build)
+      return Condition_Array
+   is ([]);
+
    overriding procedure Take_Damage
-     (Build  : in out Elite_Build;
-      Damage : Non_Negative_Real);
+     (Build : in out Elite_Build;
+      Hits  : Hit_Array);
+   --  It does not matter where they come from
 
    overriding procedure Recover
      (Build     : in out Elite_Build;
@@ -100,17 +106,18 @@ private
                       (Reach    => 15_000.0 / Flock.Ships.Laser_Scale,
                        Damage   => 6.0,
                        Interval => 0.1,
-                       Turret   => False);
+                       others   => <>);
    Pulse_Laser    : constant Flock.Ships.Laser_Type :=
                       (Reach    => 12_500.0 / Flock.Ships.Laser_Scale,
                        Damage   => 15.0,
                        Interval => 0.5,
-                       Turret   => False);
+                       others   => <>);
    Thargoid_Laser : constant Flock.Ships.Laser_Type :=
                       (Reach    => 17_500.0 / Flock.Ships.Laser_Scale,
                        Damage   => 12.5,
                        Interval => 1.0,
-                       Turret   => True);
+                       Turret   => True,
+                       others   => <>);
 
    package Conversion is
 

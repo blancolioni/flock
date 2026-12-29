@@ -46,9 +46,10 @@ function shapeOf({ kind, extent: [length, height, width] }) {
 }
 
 // A ship made from parts, facing +z, with the distance from its centre to its
-// furthest corner, and the nozzles of its drives. All in metres.
+// furthest corner, and the nozzles of its drives. All in metres. The attribute
+// `part` says which part each corner belongs to.
 export function buildModularShip(parts) {
-  const shapes = parts.map((part) => {
+  const shapes = parts.map((part, index) => {
     const [forward, up, right] = part.position;
     const shape = shapeOf(part).toNonIndexed().translate(-right, up, forward);
     shape.deleteAttribute('uv');
@@ -57,15 +58,18 @@ export function buildModularShip(parts) {
     const count = shape.getAttribute('position').count;
     const colours = Float32Array.from({ length: 3 * count }, (_, i) => [r, g, b][i % 3]);
     shape.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    shape.setAttribute('part', new THREE.BufferAttribute(new Float32Array(count).fill(index), 1));
     return shape;
   });
   return {
     geometry: mergeGeometries(shapes),
     reach: Math.max(...parts.map(({ position, extent }) =>
       Math.hypot(...position.map((value, i) => Math.abs(value) + extent[i])))),
-    exhausts: parts.filter((part) => part.kind === 'drive')
-      .map(({ position: [forward, up, right], extent: [length, height, width] }) => ({
-        position: [-right, up, forward - length], radius: [0.8 * width, 0.8 * height],
-      })),
+    exhausts: parts.flatMap(
+      ({ kind, position: [forward, up, right], extent: [length, height, width] }, part) =>
+        (kind === 'drive' ? [{
+          position: [-right, up, forward - length], radius: [0.8 * width, 0.8 * height], part,
+        }] : []),
+    ),
   };
 }

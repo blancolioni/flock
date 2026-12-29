@@ -1,9 +1,15 @@
+with Ada.Containers.Vectors;
+
 private package Flock.Worlds.Missile_Combat is
 
    --  The missiles of World's fighters
 
-   type Damage_Array is array (Positive range <>) of Non_Negative_Real;
-   --  What each boid suffers in one step
+   package Hit_Vectors is
+     new Ada.Containers.Vectors (Positive, Flock.Builds.Hit_Type,
+                                 "=" => Flock.Builds."=");
+
+   type Damage_Array is array (Positive range <>) of Hit_Vectors.Vector;
+   --  What hits each boid in one step
 
    Notice_Range : constant := 100.0;
    --  A pilot notices a missile that chases its ship within this distance

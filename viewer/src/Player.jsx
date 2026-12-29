@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { teamColours } from './colours.js';
-import { frameAt } from './recording.js';
+import { brokenParts, frameAt, stepAt } from './recording.js';
 import { FlockScene } from './scene.js';
 import { shipName } from './ships.js';
 
@@ -34,6 +34,9 @@ export default function Player({ recording, name }) {
   const left = (team, ship) =>
     present.filter((b) => b.team === team && b.ship === ship && !isDead(b, frame)).length;
   const hasThargons = (team) => boids.some((b) => b.team === team && b.ship === 'thargon');
+  const followed = attached === null ? null : boids[attached];
+  const broken = followed && present.includes(followed)
+    ? brokenParts(recording, followed, frame) : [];
   const goals = new Map(recording.goals[frame].map((g) => [g.team, g.reached]));
   return (
     <div className="player">
@@ -86,6 +89,9 @@ export default function Player({ recording, name }) {
         >
           Overview
         </button>
+        {broken.length > 0 && (
+          <p className="broken">{followed.name} has lost: {broken.join(', ')}</p>
+        )}
         <BoidList
           boids={boids}
           frame={frame}
@@ -112,6 +118,7 @@ export default function Player({ recording, name }) {
         />
         <output>
           {time.toFixed(1)} / {times[times.length - 1].toFixed(1)} s
+          <small>step {stepAt(recording, time)}</small>
         </output>
         <select
           aria-label="Speed"

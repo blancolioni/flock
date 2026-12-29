@@ -98,6 +98,23 @@ export const shipName = (team, id) => MODULAR_NAMES[id] ?? shipOf(team, id).name
 // `highlight` is the team's colour: change it to repaint the whole team.
 // `reach` is the distance from its centre to its furthest point. `designs` has
 // the parts of each ship that is made from them.
+export const FREE_SIZE = 2; // metres, along the longest side, for boids without a ship
+const TYPICAL_SHIP_SIZE = 4;
+const TYPICAL_MISSILE_SIZE = 1.6; // so that distant ones look smaller than ships
+// Distant boids are enlarged to stay visible. One of typical size gets this many
+// pixels, and others keep their size relative to it.
+const MIN_BOID_PIXELS = 14;
+
+// How much larger than it is to draw a boid at this distance from the camera.
+export function enlargement(boid, distance, metresPerPixel) {
+  const typical = boid.ship === 'missile' ? TYPICAL_MISSILE_SIZE
+    : boid.radius ? TYPICAL_SHIP_SIZE : FREE_SIZE;
+  return Math.max(1, (MIN_BOID_PIXELS * metresPerPixel * distance) / typical);
+}
+
+// How many parts of a ship can look damaged: four for each attribute.
+export const MAX_PARTS = 16;
+
 export function createShip(team, id, designs) {
   if (designs.has(id)) return createModularShip(designs.get(id));
   const ship = shipOf(team, id);
@@ -142,10 +159,12 @@ function createModularShip(parts) {
   const highlight = new THREE.Color();
   return {
     geometry,
+    partCount: Math.min(parts.length, MAX_PARTS),
     reach: reach * scale,
     highlight,
     materials: [paint({}, highlight)],
-    nozzles: exhausts.map(({ position, radius }) => ({
+    nozzles: exhausts.map(({ position, radius, part }) => ({
+      part,
       position: position.map((value) => value * scale),
       radius: radius.map((value) => value * scale),
     })),
@@ -156,7 +175,9 @@ function createModularShip(parts) {
 // colour. Ships too far away to see any detail get more of that colour. The
 // colour turns to red when a ship is alarmed, which needs the attribute `alarm`:
 // from 0 to 1, or -1 to turn off all lights of a dead ship. Without a texture,
-// the paint is in the geometry's colours.
+// the ship is made from parts, and the paint is in the geometry's colours. Its
+// attributes `conditions0` to `conditions3` have the condition of each part, from 0
+// to 1. Damaged parts get darker, and broken ones are black and smoulder.
 function paint({ texture, lights = [0, 0, 0] }, highlight) {
   let map = null;
   if (texture) {
@@ -166,15 +187,25 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
     map.anisotropy = 8;
   }
   const material = new THREE.MeshStandardMaterial({ map, vertexColors: !map, roughness: 0.6 });
+  const inParts = !map;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.highlight = { value: highlight };
     shader.uniforms.lights = { value: new THREE.Color(...lights) };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float alarm;\nvarying float vFar;\nvarying float vAlarm;')
+      .replace('#include <common>', '#include <common>\nattribute float alarm;\nvarying float vFar;\nvarying float vAlarm;'
+        + (inParts ? `
+        attribute float part;
+        attribute vec4 conditions0, conditions1, conditions2, conditions3;
+        varying float vCondition;` : ''))
       .replace(
         '#include <fog_vertex>',
         `#include <fog_vertex>
         vAlarm = alarm;
+        ${inParts ? `
+        int index = int(part + 0.5);
+        vec4 four = index < 4 ? conditions0 : index < 8 ? conditions1
+          : index < 12 ? conditions2 : conditions3;
+        vCondition = index < ${MAX_PARTS} ? four[index % 4] : 1.0;` : ''}
         // The ship's size over its distance
         vFar = 1.0 - smoothstep(
           0.025, 0.1, length(instanceMatrix[0].xyz) / max(-mvPosition.z, 1e-6));`,
@@ -186,13 +217,15 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
         uniform vec3 highlight;
         uniform vec3 lights;
         varying float vFar;
-        varying float vAlarm;`,
+        varying float vAlarm;
+        ${inParts ? 'varying float vCondition;' : 'const float vCondition = 1.0;'}`,
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
         float lit = diffuseColor.a;
-        ${map ? 'diffuseColor.rgb *= 2.0; // made for brighter light than ours' : ''}`,
+        ${map ? 'diffuseColor.rgb *= 2.0; // made for brighter light than ours' : ''}
+        diffuseColor.rgb *= 0.1 + 0.9 * vCondition;`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -202,7 +235,10 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
         totalEmissiveRadiance += vAlarm < -0.5 ? vec3(0.1 * vFar)
           : 0.4 * lights * lit // leaves room for the exhausts
             + mix(highlight, vec3(1.0, 0.05, 0.03), alarmed)
-              * (0.9 * pow(edge, 5.0 - 3.0 * alarmed) + (0.4 + 0.4 * alarmed) * vFar);`,
+              * (0.9 * pow(edge, 5.0 - 3.0 * alarmed) + (0.4 + 0.4 * alarmed) * vFar);
+        if (vCondition < 0.001) {
+          totalEmissiveRadiance = mix(vec3(0.035, 0.006, 0.0), totalEmissiveRadiance, vFar);
+        }`,
       );
   };
   return material;

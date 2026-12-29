@@ -22,5 +22,6 @@ test('builds one shape from all parts, with forward along +z', () => {
 test('finds its furthest corner and its nozzles', () => {
   const { reach, exhausts } = buildModularShip(parts);
   assert.ok(Math.abs(reach - Math.hypot(2.5, 0.2, 0.7)) < 1e-9);
+  assert.deepEqual(exhausts.map((e) => e.part), [1]);
   assert.deepEqual(exhausts.map((e) => e.position), [[-0.5, 0, -2.5]]); // right is -x
 });

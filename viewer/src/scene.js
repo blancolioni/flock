@@ -3,14 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Exhausts } from './exhaust.js';
 import { Fight } from './fight.js';
 import { frameAt, sampleTrack } from './recording.js';
-import { createShip } from './ships.js';
-
-const FREE_SIZE = 2; // metres, along the longest side, for boids without a ship
-const TYPICAL_SHIP_SIZE = 4;
-const TYPICAL_MISSILE_SIZE = 1.6; // so that distant ones look smaller than ships
-// Distant boids are enlarged to stay visible. One of typical size gets this many
-// pixels, and others keep their size relative to it.
-const MIN_BOID_PIXELS = 14;
+import { createShip, enlargement, FREE_SIZE } from './ships.js';
 
 // Draws one recording, and owns the playback clock and the camera.
 export class FlockScene {
@@ -95,7 +88,7 @@ export class FlockScene {
       const boids = [...this.recording.boids, ...missiles].filter(
         (boid) => boid.team === team && boid.ship === ship,
       );
-      const { geometry, reach, materials, nozzles, highlight } = createShip(
+      const { geometry, reach, materials, nozzles, highlight, partCount } = createShip(
         team, ship ?? this.recording.ships.get(team), this.recording.designs,
       );
       for (const boid of boids) {
@@ -104,11 +97,20 @@ export class FlockScene {
       const alarm = new THREE.InstancedBufferAttribute(new Float32Array(boids.length), 1);
       alarm.setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('alarm', alarm);
+      // The condition of the parts of ships that are made from them
+      const conditions = partCount ? [0, 1, 2, 3].map((i) => {
+        const four = new THREE.InstancedBufferAttribute(
+          new Float32Array(4 * boids.length).fill(1), 4,
+        );
+        four.setUsage(THREE.DynamicDrawUsage);
+        geometry.setAttribute(`conditions${i}`, four);
+        return four;
+      }) : [];
       const mesh = new THREE.InstancedMesh(geometry, materials, boids.length);
       mesh.frustumCulled = false;
       const exhausts = new Exhausts(nozzles, boids.length);
       this.scene.add(mesh, exhausts.mesh);
-      return { team, boids, mesh, exhausts, highlight, alarm };
+      return { team, boids, mesh, exhausts, highlight, alarm, conditions, partCount };
     });
   }
 
@@ -303,33 +305,35 @@ export class FlockScene {
 
   updateBoids() {
     const { times } = this.recording;
+    const frame = frameAt(times, this.time);
     const metresPerPixel = this.metresPerPixel();
     const matrix = new THREE.Matrix4();
     const position = new THREE.Vector3();
     const scale = new THREE.Vector3();
-    for (const { boids, mesh, exhausts, alarm } of this.fleets) {
+    for (const { boids, mesh, exhausts, alarm, conditions, partCount } of this.fleets) {
       boids.forEach((boid, index) => {
         const present = sampleTrack(boid, times, this.time, this.state);
         position.fromArray(this.state.position);
         this.findAxes();
         const distance = position.distanceTo(this.camera.position);
-        const typical = boid.ship === 'missile' ? TYPICAL_MISSILE_SIZE
-          : boid.radius ? TYPICAL_SHIP_SIZE : FREE_SIZE;
-        const enlarge = Math.max(
-          1, (MIN_BOID_PIXELS * metresPerPixel * distance) / typical,
-        );
+        const enlarge = enlargement(boid, distance, metresPerPixel);
         scale.setScalar(present ? this.sizes.get(boid) * enlarge : 0);
         matrix
           .makeBasis(this.right, this.up, this.forward)
           .scale(scale)
           .setPosition(position);
         mesh.setMatrixAt(index, matrix);
-        exhausts.set(index, matrix, this.state.thrust);
+        const parts = boid.parts?.[frame];
+        for (let i = 0; i < (partCount ?? 0); i++) {
+          conditions[i >> 2].setComponent(index, i % 4, parts?.[i] ?? 1);
+        }
+        exhausts.set(index, matrix, this.state.thrust, parts);
         const dead = this.time >= times[boid.deadFrom ?? times.length];
         alarm.setX(index, dead ? -1 : this.state.alarm);
       });
       mesh.instanceMatrix.needsUpdate = true;
       alarm.needsUpdate = true;
+      for (const four of conditions) four.needsUpdate = true;
       exhausts.update();
     }
   }

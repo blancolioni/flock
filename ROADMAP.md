@@ -50,6 +50,7 @@ that measure whether the flock does what it should.
 - Milestone 11, builds (no options: nothing looks different yet)
 - Milestone 12, behaviours that know their ship (no options)
 - Milestone 13, ships made from parts (`--ships=light-fighter,scout,trader`)
+- Milestone 14, damage to parts (no options)
 
 ## Milestones
 
@@ -265,11 +266,42 @@ What we found, from 16 battles of each kind with Newtonian flight:
 - Some battles are never decided, because a hull does not recover, and a ship that is
   badly damaged flees for good.
 
-### 14. Damage to parts
+These numbers are from before parts could be damaged.
 
-Each part has a place in the ship. A shot damages the parts that it meets on its way
-through the hull, so it matters from which side it comes, and a blast damages those that
-face it. The viewer shows what is broken.
+### 14. Damage to parts (done)
+
+A shot damages the parts that it meets on its way through the ship, so it matters from
+which side it comes. Each part takes half of what is left of the shot, and the hull takes
+the rest. Armour only helps if the shot meets it before the hull, so the armour of our
+ships, which is at the front, does nothing against an attack from behind. A blast damages
+what faces it. Drives, thrusters, power plants and armour get weaker, and other parts work
+until they break. The viewer shows what is broken.
+
+Turrets no longer fire through their own ship. One on top covers the upper half of the
+sky and one below the lower half, each with 10 degrees to spare. If a turret cannot fire at
+what the pilot attacks, it fires at the nearest enemy that it can hit. If no turret can,
+the pilot turns the ship. What we found, from 24 battles of each kind with Newtonian
+flight unless noted:
+
+- Blind spots alone are a disaster for ships with turrets, and gunners who choose their own
+  targets more than make up for them:
+
+  | | No blind spots | Blind spots | And gunners who choose |
+  |---|---|---|---|
+  | 6 traders beat 12 light fighters | 12 | 2 | 21 |
+  | 8 scouts beat 15 light fighters | 8 | 0 | 11 |
+  | 5 traders beat 10 Vipers | 2 | 0 | 8 |
+  | 10 scouts beat 15 Vipers | 18 | 6 | 22 |
+
+- Parts protect the hull, so ships made from parts last longer than before. 15 light
+  fighters now win 6 of 16 battles against 15 Vipers, instead of none.
+- Fuel tanks and thrusters are what a ship loses most, and a trader or scout has only one
+  tank. When it breaks, the ship drifts, but its turrets still fire. Of the traders that
+  were destroyed, about 4 in 10 had lost each of their turrets.
+- A turret was almost never hit at first. It took larger turrets, and shots that miss the
+  hull and do all their damage to what sticks out of it.
+- Around a planet, light fighters now crash: about one in each battle of 20 against 5
+  Thargoids. None did before.
 
 ## Also worth doing
 

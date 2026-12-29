@@ -103,6 +103,8 @@ procedure Flock_Tests is
    procedure Test_Modular_Battle;
    procedure Test_Fighter_Behaviours;
    procedure Test_Pace;
+   procedure Test_Part_Damage;
+   procedure Test_Turrets;
    procedure Test_Battle;
    procedure Test_Battle_Of_Models;
    procedure Test_Battle_Of_Tactics;
@@ -688,7 +690,7 @@ procedure Flock_Tests is
    begin
       Check ("builds: a new ship is in top condition",
              Cobra.Condition = 1.0 and then not Cobra.Is_Destroyed);
-      Cobra.Take_Damage (192.0);
+      Cobra.Take_Damage ([(Damage => 192.0, others => <>)]);
       Check ("builds: damage lowers the condition of an Elite ship",
              Close (Cobra.Condition, 0.25));
       Check ("builds: but not what it can do",
@@ -699,7 +701,7 @@ procedure Flock_Tests is
       Check ("builds: energy comes back", Close (Cobra.Condition, 0.28125));
       Cobra.Recover (1_000.0);
       Check ("builds: up to the maximum", Cobra.Condition = 1.0);
-      Cobra.Take_Damage (256.0);
+      Cobra.Take_Damage ([(Damage => 256.0, others => <>)]);
       Check ("builds: a ship without energy is destroyed",
              Cobra.Is_Destroyed and then Cobra.Condition = 0.0);
 
@@ -1997,7 +1999,10 @@ procedure Flock_Tests is
       Check ("modular battle: engines use fuel",
              (for all Boid of World.Boids =>
                 Boid.Ship.Acceleration
-                > Ship (Boid.Team).Performance.Acceleration));
+                > Ship (Boid.Team).Performance.Acceleration
+                or else (for some Condition of
+                           World.Part_Conditions (Boid.Id) =>
+                             Condition < 1.0)));
    end Test_Modular_Battle;
 
    ------------------------
@@ -2010,7 +2015,7 @@ procedure Flock_Tests is
 
       Beam  : constant Laser_Type :=
                 (Reach => 100.0, Damage => 5.0, Interval => 0.5,
-                 Turret => True);
+                 Turret => True, others => <>);
       Frame : constant Part_Type :=
                 (Kind => Hull, Mass => 6.0, Extent => (1.0, 1.0, 1.0),
                  Strength => 100.0, others => <>);
@@ -2083,7 +2088,7 @@ procedure Flock_Tests is
                 Dark.Acceleration = 0.0
                 and then Dark.Pitch_Acceleration = 0.0
                 and then Dark.Weapon_Count = 0
-                and then Dark.Sight = 0.0);
+                and then Dark.Sight = Naked_Eye);
       end;
 
       Check ("modular: no thrust without fuel",
@@ -2100,15 +2105,17 @@ procedure Flock_Tests is
       declare
          Hit : Modular_Build :=
                  Build ([Frame, (Kind => Armour, Mass => 1.0,
+                                 Extent => (1.1, 1.1, 1.1),
+                                 Strength => 1.0E6,
                                  Protection => 0.5, others => <>)]);
       begin
-         Hit.Take_Damage (50.0);
+         Hit.Take_Damage ([(Damage => 50.0, others => <>)]);
          Check ("modular: armour stops its share of the damage",
                 Close (Hit.Condition, 0.75));
          Hit.Recover (100.0);
          Check ("modular: a hull does not recover",
                 Close (Hit.Condition, 0.75));
-         Hit.Take_Damage (150.0);
+         Hit.Take_Damage ([(Damage => 150.0, others => <>)]);
          Check ("modular: a ship without a hull left is destroyed",
                 Hit.Is_Destroyed);
       end;
@@ -2641,6 +2648,161 @@ procedure Flock_Tests is
       Check ("pace: half the engine power makes a ship slower",
              Close (Flee (Damaged) ** 2, Flee (Whole) ** 2 / 2.0));
    end Test_Pace;
+
+   ----------------------
+   -- Test_Part_Damage --
+   ----------------------
+
+   procedure Test_Part_Damage is
+      use Flock.Builds;
+      use Flock.Builds.Modular;
+      use Flock.Ships;
+
+      Small  : constant Vector_3 := (0.2, 0.2, 0.2);
+      Middle : constant Vector_3 := (0.5, 0.5, 0.5);
+      Ahead  : constant Vector_3 := (1.0, 0.0, 0.0);
+
+      --  A ship of 4 m long, with a drive at the back, armour at the front,
+      --  a turret on top and a missile rack below
+
+      Parts  : constant Part_Array :=
+                 [(Kind => Hull, Mass => 6.0, Extent => (2.0, 1.0, 1.0),
+                   Strength => 100.0, others => <>),
+                  (Kind => Drive, Mass => 2.0, Position => (-2.0, 0.0, 0.0),
+                   Extent => Small, Strength => 20.0, Thrust => 50.0,
+                   others => <>),
+                  (Kind => Armour, Mass => 1.0, Position => (1.5, 0.0, 0.0),
+                   Extent => (0.7, 1.0, 1.0), Strength => 80.0,
+                   Protection => 0.5, others => <>),
+                  (Kind => Weapon, Mass => 1.0, Position => (0.0, 1.5, 0.0),
+                   Extent => (0.5, 0.5, 0.5), Strength => 20.0,
+                   Needs => 1.0, others => <>),
+                  (Kind => Missile_Rack, Mass => 1.0,
+                   Position => (0.0, -1.5, 0.0), Extent => (0.5, 0.5, 0.5),
+                   Strength => 20.0, Missiles => 2, others => <>),
+                  (Kind => Fuel_Tank, Mass => 1.0,
+                   Position => (0.0, 0.0, 0.8), Extent => Small,
+                   Strength => 20.0, Capacity => 1.0, Fuel => 1.0,
+                   others => <>),
+                  (Kind => Sensors, Mass => 1.0,
+                   Position => (0.0, 0.0, -0.8), Extent => Small,
+                   Strength => 20.0, Sight => 200.0, others => <>),
+                  (Kind => Power_Plant, Mass => 1.0,
+                   Position => (-1.0, 0.0, 0.0), Extent => Small,
+                   Strength => 20.0, Output => 2.0, others => <>)];
+
+      function Shot
+        (Damage    : Real;
+         Direction : Vector_3;
+         Place     : Vector_3 := Middle;
+         Kind      : Hit_Kind := Beam)
+         return Modular_Build;
+      --  The ship after one hit
+
+      function Left
+        (Build : Modular_Build;
+         Kind  : Part_Kind)
+         return Real;
+      --  The condition of the part of this kind
+
+      ----------
+      -- Left --
+      ----------
+
+      function Left
+        (Build : Modular_Build;
+         Kind  : Part_Kind)
+         return Real
+      is
+      begin
+         for I in Parts'Range loop
+            if Parts (I).Kind = Kind then
+               return Build.Part_Conditions (I);
+            end if;
+         end loop;
+         raise Program_Error;
+      end Left;
+
+      ----------
+      -- Shot --
+      ----------
+
+      function Shot
+        (Damage    : Real;
+         Direction : Vector_3;
+         Place     : Vector_3 := Middle;
+         Kind      : Hit_Kind := Beam)
+         return Modular_Build
+      is
+      begin
+         return Build : Modular_Build := Create (Kind_Scout, Parts) do
+            Build.Take_Damage ([(Kind, Damage, Direction, Place)]);
+         end return;
+      end Shot;
+
+      Top    : constant Vector_3 := (0.5, 0.875, 0.5);
+      Bottom : constant Vector_3 := (0.5, 0.125, 0.5);
+      Right  : constant Vector_3 := (0.0, 0.0, 1.0);
+      Hit    : Modular_Build;
+   begin
+      Hit := Shot (8.0, Ahead);
+      Check ("damage: a beam from behind goes through drive, plant and hull",
+             Close (Left (Hit, Drive), 0.8)
+             and then Close (Left (Hit, Power_Plant), 0.9)
+             and then Close (Left (Hit, Hull), 0.98)
+             and then Left (Hit, Weapon) = 1.0);
+      Check ("damage: armour does not help against that",
+             Left (Hit, Armour) = 1.0);
+      Check ("damage: a damaged drive pushes less hard",
+             Close (Hit.Performance.Acceleration,
+                    0.8 * Create (Kind_Scout, Parts)
+                          .Performance.Acceleration));
+      Hit := Shot (8.0, -Ahead);
+      Check ("damage: from the front, armour stops its share first",
+             Close (Left (Hit, Armour), 0.95)
+             and then Close (Left (Hit, Power_Plant), 0.9)
+             and then Close (Left (Hit, Drive), 0.95)
+             and then Close (Left (Hit, Hull), 0.99));
+      Hit := Shot (100.0, Ahead);
+      Check ("damage: a broken part takes no more than it can",
+             Left (Hit, Drive) = 0.0
+             and then Close (Left (Hit, Hull), 0.4));
+      Check ("damage: and does not work",
+             Hit.Performance.Acceleration = 0.0
+             and then Hit.Performance.Weapon_Count = 0);
+
+      Hit := Shot (10.0, Right, Top);
+      Check ("damage: a turret takes all of a shot that misses the hull",
+             Close (Left (Hit, Weapon), 0.5) and then Hit.Condition = 1.0
+             and then Hit.Performance.Weapon_Count = 1);
+      Hit := Shot (30.0, Right, Top);
+      Check ("damage: and can be shot off",
+             Hit.Performance.Weapon_Count = 0
+             and then Close (Hit.Condition, 0.9));
+      Check ("damage: a broken rack loses its missiles",
+             Shot (10.0, Right, Bottom).Missiles = 2
+             and then Shot (20.0, Right, Bottom).Missiles = 0);
+
+      Hit := Shot (100.0, Right);
+      Check ("damage: from the side, it breaks the tank and the sensors",
+             Left (Hit, Fuel_Tank) = 0.0 and then Left (Hit, Sensors) = 0.0
+             and then Left (Hit, Drive) = 1.0);
+      Check ("damage: a broken tank loses its fuel", Hit.Fuel = 0.0);
+      Check ("damage: without sensors a pilot sees less far",
+             Hit.Performance.Sight = Naked_Eye);
+      Check ("damage: a shot past everything grazes the hull",
+             Close (Shot (10.0, Ahead, (0.5, 0.99, 0.01)).Condition, 0.9));
+
+      Hit := Shot (40.0, (0.0, -1.0, 0.0), Kind => Blast);
+      Check ("damage: a blast from above only hurts what faces it",
+             Left (Hit, Weapon) < 1.0 and then Left (Hit, Hull) < 1.0
+             and then Left (Hit, Missile_Rack) = 1.0
+             and then Left (Hit, Fuel_Tank) = 1.0
+             and then Left (Hit, Power_Plant) = 1.0);
+      Hit := Shot (1_000.0, Ahead);
+      Check ("damage: too much of it destroys the ship",
+             Hit.Is_Destroyed and then Hit.Condition = 0.0);
+   end Test_Part_Damage;
 
    ---------------------------
    -- Test_Planet_Encounter --
@@ -3387,6 +3549,112 @@ procedure Flock_Tests is
                       /= (-2.0, 0.0, 0.0));
    end Test_Simultaneous_Update;
 
+   ------------------
+   -- Test_Turrets --
+   ------------------
+
+   procedure Test_Turrets is
+      use Flock.Builds.Modular;
+      use Flock.Ships;
+
+      Ahead : constant Vector_3 := (1.0, 0.0, 0.0);
+      Up    : constant Vector_3 := (0.0, 1.0, 0.0);
+
+      function Turret (Mount : Vector_3) return Laser_Type
+      is (Reach => 100.0, Damage => 1.0, Interval => 0.1, Turret => True,
+          Mount => Mount, others => <>);
+
+      function Gun (Mount : Vector_3) return Part_Type
+      is (Kind => Weapon, Mass => 1.0, Position => Mount,
+          Laser => Turret (Mount),
+          others => <>);
+
+      Frame : constant Part_Array :=
+                [(Kind => Hull, Mass => 6.0, Extent => (2.0, 1.0, 1.0),
+                  Strength => 1.0E6, others => <>),
+                 (Kind => Thrusters, Mass => 1.0, Torque => 20.0,
+                  others => <>),
+                 (Kind => Power_Plant, Mass => 1.0, Output => 1.0,
+                  others => <>),
+                 (Kind => Sensors, Mass => 1.0, Sight => 200.0,
+                  others => <>)];
+
+      function New_World
+        (Guns  : Part_Array;
+         Below : Boolean)
+         return Flock.Worlds.World_Type;
+      --  A ship with these turrets, an unarmed enemy 50 m above it, and
+      --  another one 80 m below it if Below
+
+      ---------------
+      -- New_World --
+      ---------------
+
+      function New_World
+        (Guns  : Part_Array;
+         Below : Boolean)
+         return Flock.Worlds.World_Type
+      is
+      begin
+         return World : Flock.Worlds.World_Type := Empty_World do
+            World.Add_Boid (New_Boid (1, Zero));
+            World.Set_Ship
+              (1, Create (Kind_Trader, Frame & Guns), Flock.Boids.Newtonian);
+            World.Add_Boid (New_Boid (2, Up * 50.0, Team => 2));
+            if Below then
+               World.Add_Boid (New_Boid (3, Up * (-80.0), Team => 2));
+            end if;
+            World.Set_Ship
+              (2, Create (Kind_Trader, Frame), Flock.Boids.Newtonian);
+            World.Set_Fighters (1);
+            World.Set_Fighters (2);
+            for Step in 1 .. 2 loop
+               World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+            end loop;
+         end return;
+      end New_World;
+
+      Level : constant Attitude_Type := (others => <>);
+      Over  : constant Attitude_Type := (Up => -Up, others => <>);
+      World : Flock.Worlds.World_Type :=
+                New_World ([Gun (Up), Gun (-Up)], Below => True);
+   begin
+      Check ("turrets: one on top covers what is above and beside it",
+             Turret_Covers (Turret (Up), Level, Up)
+             and then Turret_Covers (Turret (Up), Level, Ahead)
+             and then not Turret_Covers (Turret (Up), Level, -Up));
+      Check ("turrets: it turns over with the ship",
+             Turret_Covers (Turret (Up), Over, -Up)
+             and then not Turret_Covers (Turret (Up), Over, Up));
+      Check ("turrets: one without a mount covers everything",
+             Turret_Covers (Turret (Zero), Level, Up)
+             and then Turret_Covers (Turret (Zero), Level, -Up));
+      Check ("turrets: a fixed laser is not a turret",
+             not Turret_Covers ((others => <>), Level, Ahead));
+
+      Check ("turrets: each fires at the enemy on its own side",
+             World.Boid (1).Target = 2
+             and then World.Boid (1).Shots (1).Hit = 2
+             and then World.Boid (1).Shots (2).Hit = 3);
+      Check ("turrets: each shot comes from its own turret",
+             World.Boid (1).Shots (1).From = Up
+             and then World.Boid (1).Shots (2).From = -Up);
+      World := New_World ([Gun (Up), Gun (-Up)], Below => False);
+      Check ("turrets: and not through its own ship",
+             World.Boid (1).Shots (1).Hit = 2
+             and then World.Boid (1).Shots (2).Hit = 0);
+
+      World := New_World ([Gun (-Up)], Below => False);
+      Check ("turrets: a ship with only a lower one cannot fire upwards",
+             World.Boid (1).Target = 2
+             and then World.Boid (1).Shots (1).Hit = 0);
+      for Step in 1 .. 100 loop
+         World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+      end loop;
+      Check ("turrets: so it turns until it can",
+             World.Boid (1).Shots (1).Hit = 2);
+   end Test_Turrets;
+
    -----------------
    -- Test_Update --
    -----------------
@@ -3736,6 +4004,12 @@ begin
    end if;
    if Chosen ("modular_ships") then
       Test_Modular_Ships;
+   end if;
+   if Chosen ("part_damage") then
+      Test_Part_Damage;
+   end if;
+   if Chosen ("turrets") then
+      Test_Turrets;
    end if;
    if Chosen ("modular_battle") then
       Test_Modular_Battle;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  findExplosions, frameAt, nearestFrame, parseRecording, sampleTrack,
+  brokenParts, findExplosions, frameAt, nearestFrame, parseRecording, sampleTrack, stepAt,
 } from '../src/recording.js';
 
 const boid = (id, position, velocity, team = 1) => ({ id, team, position, velocity });
@@ -208,6 +208,23 @@ test('reads several shots of one ship, and what ships are made of', () => {
   }));
   assert.deepEqual(r.shots, [[{ by: 1, end: [8, 0, 0] }, { by: 1, end: [0, 8, 0], hit: 2 }]]);
   assert.deepEqual(r.designs.get('scout'), parts);
+});
+
+test('counts the steps of the simulator, also between frames', () => {
+  const r = { times: [0, 0.5, 1], steps: [0, 5, 10] };
+  assert.deepEqual([0, 0.1, 0.49, 0.5, 0.75, 1].map((t) => stepAt(r, t)), [0, 1, 4, 5, 7, 10]);
+});
+
+test('says which parts a ship has lost, and when', () => {
+  const part = (kind) => ({ kind, position: [0, 0, 0], extent: [1, 1, 1] });
+  const ship = { ...boid(1, [0, 0, 0], [0, 0, 0]), energy: 1 };
+  const r = parseRecording(JSON.stringify({
+    ...JSON.parse(file([{ boids: [ship] }, { boids: [{ ...ship, parts: [0.5, 0, 0.01] }] }])),
+    teams: [{ team: 1, ship: 'scout' }],
+    designs: [{ ship: 'scout', parts: [part('hull'), part('fuel_tank'), part('drive')] }],
+  }));
+  assert.deepEqual(brokenParts(r, r.boids[0], 0), []);
+  assert.deepEqual(brokenParts(r, r.boids[0], 1), ['fuel tank']);
 });
 
 test('finds where and when ships explode, but not those lost otherwise', () => {

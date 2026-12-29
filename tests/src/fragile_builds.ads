@@ -27,9 +27,14 @@ package Fragile_Builds is
    overriding function Is_Destroyed (Build : Fragile_Build) return Boolean
    is (Build.Hits >= 2);
 
+   overriding function Part_Conditions
+     (Build : Fragile_Build)
+      return Flock.Builds.Condition_Array
+   is ([]);
+
    overriding procedure Take_Damage
-     (Build  : in out Fragile_Build;
-      Damage : Non_Negative_Real);
+     (Build : in out Fragile_Build;
+      Hits  : Flock.Builds.Hit_Array);
 
    overriding procedure Recover
      (Build     : in out Fragile_Build;

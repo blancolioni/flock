@@ -30,11 +30,15 @@ package body Flock.Builds.Elite is
    -----------------
 
    overriding procedure Take_Damage
-     (Build  : in out Elite_Build;
-      Damage : Non_Negative_Real)
+     (Build : in out Elite_Build;
+      Hits  : Hit_Array)
    is
+      Total : Non_Negative_Real := 0.0;
    begin
-      Build.Energy := @ - Damage;
+      for Hit of Hits loop
+         Total := @ + Hit.Damage;
+      end loop;
+      Build.Energy := @ - Total;
    end Take_Damage;
 
 end Flock.Builds.Elite;

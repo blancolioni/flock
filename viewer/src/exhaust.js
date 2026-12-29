@@ -23,14 +23,16 @@ export class Exhausts {
     this.local = new THREE.Matrix4();
   }
 
-  // Place the exhausts of one ship, given its matrix and forward thrust.
-  set(ship, shipMatrix, thrust) {
+  // Place the exhausts of one ship, given its matrix and forward thrust, and
+  // the condition of its parts if it is damaged. Broken drives do not glow.
+  set(ship, shipMatrix, thrust, conditions) {
     // Most thrust is gentle, and the square root keeps it visible
     const power = Math.sqrt(Math.min(thrust / FULL_THRUST, 1));
-    this.nozzles.forEach(({ position, radius }, i) => {
+    this.nozzles.forEach(({ position, radius, part }, i) => {
       const index = ship * this.nozzles.length + i;
+      const size = conditions?.[part] === 0 ? 0 : 1;
       this.local
-        .makeScale(radius[0], radius[1], radius[0] * (1 + 5 * power))
+        .makeScale(size * radius[0], size * radius[1], size * radius[0] * (1 + 5 * power))
         .setPosition(...position);
       this.mesh.setMatrixAt(index, this.matrix.multiplyMatrices(shipMatrix, this.local));
       this.glow.setX(index, IDLE + (1 - IDLE) * power);

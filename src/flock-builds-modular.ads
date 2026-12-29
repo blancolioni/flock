@@ -26,13 +26,16 @@ package Flock.Builds.Modular is
          --  right as Z.
          Needs    : Non_Negative_Real := 0.0;
          --  Power that it takes, in the same units as Output
+         Strength : Positive_Real     := 10.0;
+         --  Damage that it can take before it is broken
+         Worn     : Non_Negative_Real := 0.0;
+         --  Damage that it has taken
          case Kind is
             when Hull         =>
-               Strength   : Non_Negative_Real;
-               --  Damage that it can take
+               null;
             when Armour       =>
                Protection : Share_Type;
-               --  The share of all damage that it stops
+               --  The share of the damage of a hit that it stops
             when Drive        =>
                Thrust     : Non_Negative_Real;
             when Thrusters    =>
@@ -56,6 +59,15 @@ package Flock.Builds.Modular is
 
    type Part_Array is array (Positive range <>) of Part_Type;
 
+   function Health (Part : Part_Type) return Share_Type
+   is (Real'Max (0.0, 1.0 - Part.Worn / Part.Strength));
+   --  From zero for a broken part to one for one that is as good as new
+
+   function Works (Part : Part_Type) return Boolean
+   is (Health (Part) > 0.0);
+   --  Drives, thrusters, power plants and armour get weaker as they are
+   --  damaged. The other parts work until they are broken.
+
    function Count
      (Parts : Part_Array;
       Kind  : Part_Kind)
@@ -65,14 +77,16 @@ package Flock.Builds.Modular is
    Fuel_Per_Impulse : constant := 2.0E-5;
    --  Tonnes of fuel that a drive burns to give 1 kN for a second
 
+   Naked_Eye : constant := 50.0;
+   --  How far a pilot can find a target without any sensors, in metres
+
    type Modular_Build is new Build_Interface with private;
 
    function Create
      (Kind  : Flock.Ships.Ship_Kind;
       Parts : Part_Array)
       return Modular_Build
-   with Pre => (for some Part of Parts =>
-                  Part.Kind = Hull and then Part.Strength > 0.0)
+   with Pre => (for some Part of Parts => Part.Kind = Hull)
      and then (for all Part of Parts => Part.Mass > 0.0)
      and then Count (Parts, Weapon) <= Flock.Ships.Max_Weapons;
    --  A ship as good as new. Kind only says what it looks like.
@@ -101,8 +115,8 @@ package Flock.Builds.Modular is
 
    function Power (Build : Modular_Build) return Share_Type;
    --  The share of the power that its parts need that the ship can give
-   --  them. With less, drives and thrusters push less hard, and weapons take
-   --  longer to reload.
+   --  them. Broken parts do not need any. With less, drives and thrusters
+   --  push less hard, and weapons take longer to reload.
 
    overriding function Performance
      (Build : Modular_Build)
@@ -115,14 +129,26 @@ package Flock.Builds.Modular is
    overriding function Condition
      (Build : Modular_Build)
       return Flock.Ships.Condition_Type;
-   --  The share of the strength of its hull that is left
+   --  The share of the strength of its hull that is left. This says nothing
+   --  about the other parts.
 
    overriding function Is_Destroyed (Build : Modular_Build) return Boolean;
 
+   overriding function Part_Conditions
+     (Build : Modular_Build)
+      return Condition_Array;
+
    overriding procedure Take_Damage
-     (Build  : in out Modular_Build;
-      Damage : Non_Negative_Real);
-   --  Wear down the hull, after what the armour stops
+     (Build : in out Modular_Build;
+      Hits  : Hit_Array);
+   --  A beam goes through the whole ship. Each part that it meets takes half
+   --  of the damage that is left, or less if that breaks it, and the hull
+   --  takes the rest. If the beam does not meet the hull, the parts take all
+   --  that they can. A blast is many small hits, spread over the side of
+   --  the ship that faces it, and the first part that each one meets takes
+   --  all of it. Armour takes its share first, but only of what meets it
+   --  before the hull.
+   --  A fuel tank that breaks loses its fuel.
 
    overriding procedure Recover
      (Build     : in out Modular_Build;
@@ -164,8 +190,6 @@ private
       record
          Kind  : Flock.Ships.Ship_Kind := Flock.Ships.Kind_Scout;
          Parts : Part_Vectors.Vector;
-         Worn  : Non_Negative_Real     := 0.0;
-         --  Damage to the hull
       end record;
 
    function Parts (Build : Modular_Build) return Part_Array

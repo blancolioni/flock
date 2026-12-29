@@ -6,79 +6,84 @@ package body Flock.Builds.Modular is
                     (Reach    => 150.0,
                      Damage   => 10.0,
                      Interval => 0.2,
-                     Turret   => False);
+                     others   => <>);
    Turret_Laser : constant Flock.Ships.Laser_Type :=
                     (Reach    => 150.0,
                      Damage   => 10.0,
                      Interval => 0.5,
-                     Turret   => True);
+                     Turret   => True,
+                     Mount    => (0.0, 1.0, 0.0),
+                     others   => <>);
+   --  On top of the ship
+
+   Lower_Turret_Laser : constant Flock.Ships.Laser_Type :=
+                          (Turret_Laser with delta
+                             Mount => (0.0, -1.0, 0.0));
 
    Light_Fighter_Parts : constant Part_Array :=
-     [(Hull, 3.0, (0.0, 0.0, 0.0), (0.9, 0.2, 0.3), 0.0, Strength => 130.0),
-      (Armour, 1.0, (0.4, 0.0, 0.0), (0.45, 0.22, 0.32), 0.0,
-       Protection => 0.1),
-      (Drive, 1.5, (-0.95, 0.0, 0.0), (0.2, 0.18, 0.25), 6.0,
+     [(Hull, 3.0, (0.0, 0.0, 0.0), (0.9, 0.2, 0.3), 0.0, 130.0, 0.0),
+      (Armour, 1.0, (0.4, 0.0, 0.0), (0.45, 0.22, 0.32), 0.0, 50.0, 0.0,
+       Protection => 0.2),
+      (Drive, 1.5, (-0.95, 0.0, 0.0), (0.2, 0.18, 0.25), 6.0, 30.0, 0.0,
        Thrust => 80.0),
-      (Thrusters, 0.5, (-0.3, 0.0, 0.0), (0.1, 0.24, 0.38), 1.0,
+      (Thrusters, 0.5, (-0.3, 0.0, 0.0), (0.1, 0.24, 0.38), 1.0, 30.0, 0.0,
        Torque => 12.0),
-      (Power_Plant, 1.5, (-0.5, 0.0, 0.0), (0.2, 0.15, 0.2), 0.0,
+      (Power_Plant, 1.5, (-0.5, 0.0, 0.0), (0.2, 0.15, 0.2), 0.0, 30.0, 0.0,
        Output => 10.0),
-      (Fuel_Tank, 0.25, (-0.2, 0.0, 0.5), (0.35, 0.1, 0.12), 0.0,
+      (Fuel_Tank, 0.25, (-0.2, 0.0, 0.5), (0.35, 0.1, 0.12), 0.0, 10.0, 0.0,
        Capacity => 0.5, Fuel => 0.5),
-      (Fuel_Tank, 0.25, (-0.2, 0.0, -0.5), (0.35, 0.1, 0.12), 0.0,
+      (Fuel_Tank, 0.25, (-0.2, 0.0, -0.5), (0.35, 0.1, 0.12), 0.0, 10.0, 0.0,
        Capacity => 0.5, Fuel => 0.5),
-      (Weapon, 0.5, (0.9, -0.12, 0.0), (0.25, 0.05, 0.05), 2.5,
+      (Weapon, 0.5, (0.9, -0.12, 0.0), (0.25, 0.08, 0.08), 2.5, 15.0, 0.0,
        Laser => Nose_Laser),
-      (Sensors, 0.5, (0.45, 0.22, 0.0), (0.2, 0.08, 0.12), 0.5,
+      (Sensors, 0.5, (0.45, 0.22, 0.0), (0.2, 0.08, 0.12), 0.5, 10.0, 0.0,
        Sight => 200.0)];
 
    Scout_Parts : constant Part_Array :=
-     [(Hull, 45.0, (0.0, 0.0, 0.0), (1.6, 0.3, 0.7), 0.0,
-       Strength => 260.0),
-      (Armour, 15.0, (0.3, 0.0, 0.0), (1.1, 0.33, 0.72), 0.0,
-       Protection => 0.15),
-      (Drive, 5.0, (-1.6, 0.0, 0.4), (0.3, 0.22, 0.22), 15.0,
+     [(Hull, 45.0, (0.0, 0.0, 0.0), (1.6, 0.3, 0.7), 0.0, 260.0, 0.0),
+      (Armour, 15.0, (0.3, 0.0, 0.0), (1.1, 0.33, 0.72), 0.0, 150.0, 0.0,
+       Protection => 0.25),
+      (Drive, 5.0, (-1.6, 0.0, 0.4), (0.3, 0.22, 0.22), 15.0, 40.0, 0.0,
        Thrust => 225.0),
-      (Drive, 5.0, (-1.6, 0.0, -0.4), (0.3, 0.22, 0.22), 15.0,
+      (Drive, 5.0, (-1.6, 0.0, -0.4), (0.3, 0.22, 0.22), 15.0, 40.0, 0.0,
        Thrust => 225.0),
-      (Thrusters, 3.0, (-0.6, 0.0, 0.0), (0.1, 0.36, 0.8), 5.0,
+      (Thrusters, 3.0, (-0.6, 0.0, 0.0), (0.1, 0.36, 0.8), 5.0, 60.0, 0.0,
        Torque => 160.0),
-      (Power_Plant, 8.0, (-0.9, 0.0, 0.0), (0.3, 0.25, 0.3), 0.0,
+      (Power_Plant, 8.0, (-0.9, 0.0, 0.0), (0.3, 0.25, 0.3), 0.0, 60.0, 0.0,
        Output => 45.0),
-      (Fuel_Tank, 2.0, (0.0, -0.25, 0.0), (0.6, 0.12, 0.5), 0.0,
+      (Fuel_Tank, 2.0, (0.0, -0.25, 0.0), (0.6, 0.12, 0.5), 0.0, 30.0, 0.0,
        Capacity => 6.0, Fuel => 6.0),
-      (Weapon, 2.0, (0.1, 0.42, 0.0), (0.16, 0.12, 0.16), 4.0,
+      (Weapon, 2.0, (0.1, 0.47, 0.0), (0.25, 0.18, 0.25), 4.0, 20.0, 0.0,
        Laser => Turret_Laser),
-      (Weapon, 2.0, (-0.3, -0.44, 0.0), (0.16, 0.12, 0.16), 4.0,
-       Laser => Turret_Laser),
-      (Missile_Rack, 4.0, (0.7, -0.35, 0.0), (0.3, 0.1, 0.2), 0.0,
+      (Weapon, 2.0, (-0.3, -0.5, 0.0), (0.25, 0.18, 0.25), 4.0, 20.0, 0.0,
+       Laser => Lower_Turret_Laser),
+      (Missile_Rack, 4.0, (0.7, -0.35, 0.0), (0.3, 0.1, 0.2), 0.0, 20.0, 0.0,
        Missiles => 3),
-      (Sensors, 2.0, (1.2, 0.3, 0.0), (0.2, 0.08, 0.2), 2.0,
+      (Sensors, 2.0, (1.2, 0.3, 0.0), (0.2, 0.08, 0.2), 2.0, 20.0, 0.0,
        Sight => 250.0),
-      (Cargo, 1.0, (0.5, 0.0, 0.0), (0.4, 0.2, 0.5), 0.0)];
+      (Cargo, 1.0, (0.5, 0.0, 0.0), (0.4, 0.2, 0.5), 0.0, 10.0, 0.0)];
 
    Trader_Parts : constant Part_Array :=
-     [(Hull, 60.0, (0.0, 0.0, 0.0), (2.2, 0.5, 0.75), 0.0,
-       Strength => 420.0),
-      (Armour, 5.0, (1.6, 0.0, 0.0), (0.4, 0.52, 0.77), 0.0,
-       Protection => 0.05),
-      (Drive, 8.0, (-2.2, 0.0, 0.42), (0.35, 0.32, 0.3), 18.0,
+     [(Hull, 60.0, (0.0, 0.0, 0.0), (2.2, 0.5, 0.75), 0.0, 420.0, 0.0),
+      (Armour, 5.0, (1.6, 0.0, 0.0), (0.4, 0.52, 0.77), 0.0, 50.0, 0.0,
+       Protection => 0.1),
+      (Drive, 8.0, (-2.2, 0.0, 0.42), (0.35, 0.32, 0.3), 18.0, 50.0, 0.0,
        Thrust => 250.0),
-      (Drive, 8.0, (-2.2, 0.0, -0.42), (0.35, 0.32, 0.3), 18.0,
+      (Drive, 8.0, (-2.2, 0.0, -0.42), (0.35, 0.32, 0.3), 18.0, 50.0, 0.0,
        Thrust => 250.0),
-      (Thrusters, 6.0, (-1.0, 0.0, 0.0), (0.12, 0.56, 0.85), 6.0,
+      (Thrusters, 6.0, (-1.0, 0.0, 0.0), (0.12, 0.56, 0.85), 6.0, 80.0, 0.0,
        Torque => 400.0),
-      (Power_Plant, 14.0, (-1.5, 0.0, 0.0), (0.35, 0.35, 0.4), 0.0,
-       Output => 55.0),
-      (Fuel_Tank, 3.0, (-0.5, -0.4, 0.0), (0.7, 0.18, 0.6), 0.0,
+      (Power_Plant, 14.0, (-1.5, 0.0, 0.0), (0.35, 0.35, 0.4), 0.0, 80.0,
+       0.0, Output => 55.0),
+      (Fuel_Tank, 3.0, (-0.5, -0.4, 0.0), (0.7, 0.18, 0.6), 0.0, 40.0, 0.0,
        Capacity => 20.0, Fuel => 20.0),
-      (Weapon, 2.0, (0.2, 0.62, 0.0), (0.18, 0.13, 0.18), 4.0,
+      (Weapon, 2.0, (0.2, 0.67, 0.0), (0.28, 0.2, 0.28), 4.0, 25.0, 0.0,
        Laser => Turret_Laser),
-      (Weapon, 2.0, (0.2, -0.7, 0.0), (0.18, 0.13, 0.18), 4.0,
-       Laser => Turret_Laser),
-      (Sensors, 2.0, (1.8, 0.5, 0.0), (0.2, 0.1, 0.25), 2.0,
+      (Weapon, 2.0, (0.2, -0.75, 0.0), (0.28, 0.2, 0.28), 4.0, 25.0, 0.0,
+       Laser => Lower_Turret_Laser),
+      (Sensors, 2.0, (1.8, 0.5, 0.0), (0.2, 0.1, 0.25), 2.0, 20.0, 0.0,
        Sight => 220.0),
-      (Cargo, 70.0, (0.5, 0.0, 0.0), (0.9, 0.42, 0.65), 0.0)];
+      (Cargo, 70.0, (0.5, 0.0, 0.0), (0.9, 0.42, 0.65), 0.0, 100.0, 0.0)];
 
    Fastest_Turn : constant := 4.0;
    --  What a crew can take, in rad/s
@@ -90,6 +95,26 @@ package body Flock.Builds.Modular is
    --  Moments of inertia about each axis through the centre of mass, in
    --  t m^2
 
+   function Entry_Point
+     (Part             : Part_Type;
+      Point, Direction : Vector_3)
+      return Real;
+   --  Where the line through Point in this Direction enters the box of Part,
+   --  as a distance from Point, or Real'Last if it misses
+
+   procedure Damage_Part
+     (Part  : in out Part_Type;
+      Taken : Non_Negative_Real)
+   with Pre => Works (Part);
+
+   procedure Pass_Through
+     (Build     : in out Modular_Build;
+      Kind      : Hit_Kind;
+      Damage    : Non_Negative_Real;
+      Direction : Vector_3;
+      Place     : Vector_3);
+   --  Damage the parts that one ray meets
+
    ---------------
    -- Condition --
    ---------------
@@ -98,14 +123,15 @@ package body Flock.Builds.Modular is
      (Build : Modular_Build)
       return Flock.Ships.Condition_Type
    is
-      Strength : Non_Negative_Real := 0.0;
+      Left, Strength : Non_Negative_Real := 0.0;
    begin
       for Part of Build.Parts loop
          if Part.Kind = Hull then
+            Left := @ + Part.Strength * Health (Part);
             Strength := @ + Part.Strength;
          end if;
       end loop;
-      return Real'Max (0.0, 1.0 - Build.Worn / Strength);
+      return Left / Strength;
    end Condition;
 
    -----------
@@ -145,6 +171,21 @@ package body Flock.Builds.Modular is
       end return;
    end Create;
 
+   -----------------
+   -- Damage_Part --
+   -----------------
+
+   procedure Damage_Part
+     (Part  : in out Part_Type;
+      Taken : Non_Negative_Real)
+   is
+   begin
+      Part.Worn := Real'Min (@ + Taken, Part.Strength);
+      if Part.Kind = Fuel_Tank and then not Works (Part) then
+         Part.Fuel := 0.0;
+      end if;
+   end Damage_Part;
+
    ------------
    -- Design --
    ------------
@@ -156,6 +197,46 @@ package body Flock.Builds.Modular is
               when Flock.Ships.Kind_Light_Fighter => Light_Fighter_Parts,
               when Flock.Ships.Kind_Scout         => Scout_Parts,
               when Flock.Ships.Kind_Trader        => Trader_Parts)));
+
+   -----------------
+   -- Entry_Point --
+   -----------------
+
+   function Entry_Point
+     (Part             : Part_Type;
+      Point, Direction : Vector_3)
+      return Real
+   is
+      First : Real := Real'First;
+      Last  : Real := Real'Last;
+
+      procedure Look_Along (Offset, Slope, Extent : Real);
+      --  Keep the part of the line that is inside the box along one axis
+
+      ----------------
+      -- Look_Along --
+      ----------------
+
+      procedure Look_Along (Offset, Slope, Extent : Real) is
+         Near : constant Real := Real'Copy_Sign (Extent, Slope);
+      begin
+         if abs Slope < 1.0E-9 then
+            if abs Offset > Extent then
+               Last := Real'First;
+            end if;
+         else
+            First := Real'Max (@, (-Offset - Near) / Slope);
+            Last := Real'Min (@, (-Offset + Near) / Slope);
+         end if;
+      end Look_Along;
+
+      Offset : constant Vector_3 := Point - Part.Position;
+   begin
+      Look_Along (Offset.X, Direction.X, Part.Extent.X);
+      Look_Along (Offset.Y, Direction.Y, Part.Extent.Y);
+      Look_Along (Offset.Z, Direction.Z, Part.Extent.Z);
+      return (if First <= Last then First else Real'Last);
+   end Entry_Point;
 
    ----------
    -- Fuel --
@@ -227,12 +308,114 @@ package body Flock.Builds.Modular is
    begin
       return Total : Natural := 0 do
          for Part of Build.Parts loop
-            if Part.Kind = Missile_Rack then
+            if Part.Kind = Missile_Rack and then Works (Part) then
                Total := @ + Part.Missiles;
             end if;
          end loop;
       end return;
    end Missiles;
+
+   ---------------------
+   -- Part_Conditions --
+   ---------------------
+
+   overriding function Part_Conditions
+     (Build : Modular_Build)
+      return Condition_Array
+   is ([for I in 1 .. Build.Parts.Last_Index => Health (Build.Parts (I))]);
+
+   ------------------
+   -- Pass_Through --
+   ------------------
+
+   procedure Pass_Through
+     (Build     : in out Modular_Build;
+      Kind      : Hit_Kind;
+      Damage    : Non_Negative_Real;
+      Direction : Vector_3;
+      Place     : Vector_3)
+   is
+      Low, High : Vector_3 := Zero;
+      --  Corners of the box that holds the whole ship
+      Point     : Vector_3;
+      Entries   : array (1 .. Build.Parts.Last_Index) of Real;
+      Left      : Non_Negative_Real := Damage;
+      In_Hull   : Boolean := False;
+      Outside   : Boolean := True;
+      --  Whether the ray has met the hull, and whether it never will
+   begin
+      for Part of Build.Parts loop
+         Low :=
+           (Real'Min (Low.X, Part.Position.X - Part.Extent.X),
+            Real'Min (Low.Y, Part.Position.Y - Part.Extent.Y),
+            Real'Min (Low.Z, Part.Position.Z - Part.Extent.Z));
+         High :=
+           (Real'Max (High.X, Part.Position.X + Part.Extent.X),
+            Real'Max (High.Y, Part.Position.Y + Part.Extent.Y),
+            Real'Max (High.Z, Part.Position.Z + Part.Extent.Z));
+      end loop;
+      Point := (Low.X + Place.X * (High.X - Low.X),
+                Low.Y + Place.Y * (High.Y - Low.Y),
+                Low.Z + Place.Z * (High.Z - Low.Z));
+
+      for I in Entries'Range loop
+         Entries (I) :=
+           (if Works (Build.Parts (I))
+            then Entry_Point (Build.Parts (I), Point, Direction)
+            else Real'Last);
+         if Build.Parts (I).Kind = Hull and then Entries (I) < Real'Last then
+            Outside := False;
+         end if;
+      end loop;
+
+      --  Meet the parts one by one
+      for Count in Entries'Range loop
+         declare
+            Next : Positive := 1;
+         begin
+            for I in Entries'Range loop
+               if Entries (I) < Entries (Next) then
+                  Next := I;
+               end if;
+            end loop;
+            exit when Entries (Next) = Real'Last;
+            Entries (Next) := Real'Last;
+
+            declare
+               Part  : Part_Type renames Build.Parts (Next);
+               Share : constant Share_Type :=
+                         (case Part.Kind is
+                             when Hull   => 0.0,
+                             when Armour =>
+                               (if In_Hull then 0.0
+                                else Part.Protection * Health (Part)),
+                             when others =>
+                               (if Outside or else Kind = Blast then 1.0
+                                else 0.5));
+               Taken : constant Non_Negative_Real :=
+                         Real'Min (Left * Share, Part.Strength - Part.Worn);
+            begin
+               In_Hull := @ or else Part.Kind = Hull;
+               exit when In_Hull and then Kind = Blast;
+               Damage_Part (Part, Taken);
+               Left := Real'Max (0.0, @ - Taken);
+            end;
+         end;
+      end loop;
+
+      --  The hull takes what is left, also if the ray only grazed the ship
+      for Part of Build.Parts loop
+         if Part.Kind = Hull and then Works (Part) then
+            declare
+               Taken : constant Non_Negative_Real :=
+                         Real'Min (Left, Part.Strength - Part.Worn);
+            begin
+               Damage_Part (Part, Taken);
+               Left := Real'Max (0.0, @ - Taken);
+            end;
+         end if;
+      end loop;
+   end Pass_Through;
 
    -----------------
    -- Performance --
@@ -256,7 +439,7 @@ package body Flock.Builds.Modular is
 
    begin
       return Result : Flock.Ships.Performance_Type :=
-        (Kind => Build.Kind, Sight => 0.0, others => <>)
+        (Kind => Build.Kind, Sight => Naked_Eye, others => <>)
       do
          for Part of Build.Parts loop
             Reach :=
@@ -267,20 +450,22 @@ package body Flock.Builds.Modular is
                         abs Part.Position.Z + Part.Extent.Z)));
             case Part.Kind is
                when Drive     =>
-                  Thrust := @ + (if Has_Fuel then Part.Thrust * Power
-                                 else 0.0);
+                  if Has_Fuel then
+                     Thrust := @ + Part.Thrust * Health (Part) * Power;
+                  end if;
                when Thrusters =>
-                  Torque := @ + Part.Torque * Power;
+                  Torque := @ + Part.Torque * Health (Part) * Power;
                when Sensors   =>
-                  if Power > 0.0 then
+                  if Power > 0.0 and then Works (Part) then
                      Result.Sight := Real'Max (@, Part.Sight);
                   end if;
                when Weapon    =>
-                  if Power > 0.0 then
+                  if Power > 0.0 and then Works (Part) then
                      Result.Weapon_Count := @ + 1;
                      Result.Weapons (Result.Weapon_Count) :=
                        (Part.Laser with delta
-                          Interval => Part.Laser.Interval / Power);
+                          Interval => Part.Laser.Interval / Power,
+                          Position => Part.Position);
                   end if;
                when others    =>
                   null;
@@ -312,9 +497,9 @@ package body Flock.Builds.Modular is
       Needs  : Non_Negative_Real := 0.0;
    begin
       for Part of Build.Parts loop
-         Needs := @ + Part.Needs;
+         Needs := @ + (if Works (Part) then Part.Needs else 0.0);
          if Part.Kind = Power_Plant then
-            Output := @ + Part.Output;
+            Output := @ + Part.Output * Health (Part);
          end if;
       end loop;
       return (if Output >= Needs then 1.0 else Output / Needs);
@@ -325,17 +510,34 @@ package body Flock.Builds.Modular is
    -----------------
 
    overriding procedure Take_Damage
-     (Build  : in out Modular_Build;
-      Damage : Non_Negative_Real)
+     (Build : in out Modular_Build;
+      Hits  : Hit_Array)
    is
-      Let_Through : Share_Type := 1.0;
+      Rays : constant := 16;
+      --  A blast is this many small hits
+
+      function Fraction (Value : Real) return Real
+      is (Value - Real'Floor (Value));
+
+      function Spread (Ray : Positive) return Vector_3
+      is ((Fraction (Real (Ray) * 0.819_172_513_4),
+           Fraction (Real (Ray) * 0.671_043_606_7),
+           Fraction (Real (Ray) * 0.549_700_477_9)));
+      --  Places that are spread evenly over the ship
    begin
-      for Part of Build.Parts loop
-         if Part.Kind = Armour then
-            Let_Through := @ * (1.0 - Part.Protection);
-         end if;
+      for Hit of Hits loop
+         case Hit.Kind is
+            when Beam  =>
+               Pass_Through
+                 (Build, Beam, Hit.Damage, Hit.Direction, Hit.Place);
+            when Blast =>
+               for Ray in 1 .. Rays loop
+                  Pass_Through
+                    (Build, Blast, Hit.Damage / Real (Rays), Hit.Direction,
+                     Spread (Ray));
+               end loop;
+         end case;
       end loop;
-      Build.Worn := @ + Damage * Let_Through;
    end Take_Damage;
 
    ----------------

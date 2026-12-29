@@ -79,13 +79,22 @@ package body Flock.Worlds.Missile_Combat is
          declare
             Boid   : Flock.Boids.Boid_Type renames World.Boids (I);
             Offset : constant Vector_3 := Boid.Position - Missile.Position;
+            Away   : constant Vector_3 := Normalise (Offset);
+            Force  : constant Non_Negative_Real :=
+                       Flock.Missiles.Damage
+                         (Gap     => Norm (Offset) - Boid.Radius,
+                          Closing =>
+                            Dot (Flock.Missiles.Velocity (Missile)
+                                 - Boid.Velocity, Away));
          begin
-            Damage (I) := @
-              + Flock.Missiles.Damage
-                  (Gap     => Norm (Offset) - Boid.Radius,
-                   Closing =>
-                     Dot (Flock.Missiles.Velocity (Missile) - Boid.Velocity,
-                          Normalise (Offset)));
+            if Force > 0.0 then
+               Damage (I).Append
+                 (Flock.Builds.Hit_Type'
+                    (Kind      => Flock.Builds.Blast,
+                     Damage    => Force,
+                     Direction => Flock.Ships.To_Ship (Boid.Attitude, Away),
+                     others    => <>));
+            end if;
          end;
       end loop;
       Remove_Near

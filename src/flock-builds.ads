@@ -1,10 +1,32 @@
 with Flock.Ships;
+with Flock.Vectors;
 
 package Flock.Builds is
 
    --  What a ship is made of. A build works out the performance of its ship,
    --  and takes the damage. Only the world has the builds of its ships:
    --  behaviours and flight code see their performance and condition.
+
+   type Hit_Kind is (Beam, Blast);
+
+   type Hit_Type is
+      record
+         Kind      : Hit_Kind          := Beam;
+         Damage    : Non_Negative_Real := 0.0;
+         --  In the units of Laser_Type.Damage
+         Direction : Flock.Vectors.Vector_3 := (1.0, 0.0, 0.0);
+         --  The way that the beam or blast goes, as a unit vector in the
+         --  directions of the ship (see Flock.Ships.To_Ship)
+         Place     : Flock.Vectors.Vector_3 := (0.5, 0.5, 0.5);
+         --  Where a beam goes through the ship, from the back, bottom and
+         --  left at zero to the front, top and right at one. Pilots aim at
+         --  the whole ship, and the rest is chance.
+      end record;
+
+   type Hit_Array is array (Positive range <>) of Hit_Type;
+
+   type Condition_Array is
+     array (Positive range <>) of Flock.Ships.Condition_Type;
 
    type Build_Interface is interface;
 
@@ -23,11 +45,15 @@ package Flock.Builds is
    function Is_Destroyed (Build : Build_Interface) return Boolean
       is abstract;
 
-   procedure Take_Damage
-     (Build  : in out Build_Interface;
-      Damage : Non_Negative_Real)
+   function Part_Conditions (Build : Build_Interface) return Condition_Array
       is abstract;
-   --  Take all hits of one time step, in the units of Laser_Type.Damage
+   --  How well each part of the ship is, or nothing if it has no parts
+
+   procedure Take_Damage
+     (Build : in out Build_Interface;
+      Hits  : Hit_Array)
+      is abstract;
+   --  Take all hits of one time step
 
    procedure Recover
      (Build     : in out Build_Interface;

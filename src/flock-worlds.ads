@@ -274,6 +274,13 @@ package Flock.Worlds is
    --  The index of the nearest missile that chases Boid and that it has
    --  noticed, or zero if there is none
 
+   function Part_Conditions
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Flock.Builds.Condition_Array;
+   --  How well each part of the ship of this boid is, or nothing if it is not
+   --  made from parts
+
    function Can_Shoot_Down
      (World : World_Type;
       Boid  : Flock.Boids.Boid_Type;
@@ -403,6 +410,13 @@ private
      (World : in out World_Type'Class;
       Index : Positive);
    --  Remove a boid and its ship
+
+   function Part_Conditions
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Flock.Builds.Condition_Array
+   is (if World.Builds.Contains (Id)
+       then World.Builds (Id).Part_Conditions else []);
 
    function Contains
      (World : World_Type;

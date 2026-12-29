@@ -29,6 +29,8 @@ package body Flock.Output.Json is
    type Unit_Component is delta 0.000_01 digits 6;
    --  Precise enough to draw a ship, and much shorter than a Real
 
+   type Part_Condition is delta 0.01 digits 3;
+
    function Direction_To_Json
      (Value : Flock.Vectors.Vector_3)
       return String
@@ -54,6 +56,8 @@ package body Flock.Output.Json is
    is ("{""end"": " & To_Json (Shot.Stop)
        & (if Shot.Hit = 0 then ""
           else ", ""hit"": " & Trim (Shot.Hit'Image))
+       & (if Flock.Vectors."=" (Shot.From, Flock.Vectors.Zero) then ""
+          else ", ""from"": " & Direction_To_Json (Shot.From))
        & "}");
 
    function Shots_To_Json
@@ -86,8 +90,14 @@ package body Flock.Output.Json is
        & Shots_To_Json (Boid, Since));
    --  Only includes shots fired at or after the time Since
 
+   function Conditions_To_Json
+     (Parts : Flock.Builds.Condition_Array)
+      return String;
+   --  Nothing if all parts are as good as new
+
    function To_Json
      (Boid   : Flock.Boids.Boid_Type;
+      Parts  : Flock.Builds.Condition_Array;
       Fights : Boolean;
       Since  : Real)
       return String
@@ -98,7 +108,9 @@ package body Flock.Output.Json is
        & Attitude_To_Json (Boid)
        & (if Boid.Alarm < 0.01 then ""
           else ", ""alarm"": " & Trim (Unit_Component (Boid.Alarm)'Image))
-       & (if Fights then Fight_To_Json (Boid, Since) else "")
+       & (if Fights
+          then Fight_To_Json (Boid, Since) & Conditions_To_Json (Parts)
+          else "")
        & "}");
 
    function To_Json (Obstacle : Flock.Obstacles.Obstacle_Type) return String
@@ -172,6 +184,30 @@ package body Flock.Output.Json is
    --  The ship of each team
 
    function To_Json (Ids : Flock.Worlds.Boid_Id_Vectors.Vector) return String;
+
+   ------------------------
+   -- Conditions_To_Json --
+   ------------------------
+
+   function Conditions_To_Json
+     (Parts : Flock.Builds.Condition_Array)
+      return String
+   is
+      use Ada.Strings.Unbounded;
+      Result : Unbounded_String;
+   begin
+      if (for all Condition of Parts => Condition = 1.0) then
+         return "";
+      end if;
+      for Condition of Parts loop
+         Append (Result,
+                 (if Result = "" then ", ""parts"": [" else ", ")
+                 & Trim (Part_Condition
+                            (if Condition = 0.0 then 0.0
+                             else Real'Max (Condition, 0.01))'Image));
+      end loop;
+      return To_String (Result) & "]";
+   end Conditions_To_Json;
 
    ------------
    -- Create --
@@ -428,6 +464,7 @@ package body Flock.Output.Json is
            (Writer.File,
             (if First then "" else ", ")
             & To_Json (Boid,
+                       Parts  => World.Part_Conditions (Boid.Id),
                        Fights => World.Is_Fighter (Boid.Team),
                        Since  => Writer.Last_Time));
          First := False;

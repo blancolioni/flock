@@ -1,3 +1,4 @@
+with Flock.Ships;
 with Flock.Worlds.Combat;
 with Flock.Worlds.Missile_Combat;
 
@@ -94,9 +95,12 @@ package body Flock.Worlds is
              Boid.Ship.Weapons (1 .. Boid.Ship.Weapon_Count) =>
                Norm (Offset) <= Weapon.Reach
                and then
-                 (Weapon.Turret
-                  or else Dot (Normalise (Offset), Boid.Attitude.Forward)
-                          > Wide_Angle));
+                 (Flock.Ships.Turret_Covers
+                    (Weapon, Boid.Attitude, Normalise (Offset))
+                  or else
+                    (not Weapon.Turret
+                     and then Dot (Normalise (Offset), Boid.Attitude.Forward)
+                              > Wide_Angle)));
    end Can_Shoot_Down;
 
    ----------------

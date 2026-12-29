@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { findExplosions, nearestFrame, sampleTrack } from './recording.js';
+import { enlargement } from './ships.js';
 
 const BEAM_RADIUS = 0.06; // metres
 const MIN_BEAM_PIXELS = 1.5; // width of distant beams
@@ -106,6 +107,21 @@ export class Fight {
       : null;
   }
 
+  // Where a weapon is on a ship at `centre`, which locate has just found. `from` is
+  // [forward, up, right] from the centre of the ship, as in the file.
+  mount(id, centre, [ahead, above, beside], camera, metresPerPixel) {
+    const scale = enlargement(
+      this.boids.get(id), centre.distanceTo(camera.position), metresPerPixel,
+    );
+    const forward = new THREE.Vector3(...this.state.forward).normalize();
+    const right = forward.clone().cross(new THREE.Vector3(...this.state.up)).normalize();
+    const up = right.clone().cross(forward);
+    return centre.clone()
+      .addScaledVector(forward, scale * ahead)
+      .addScaledVector(up, scale * above)
+      .addScaledVector(right, scale * beside);
+  }
+
   update(time, camera, metresPerPixel) {
     this.updateBeams(time, camera, metresPerPixel);
     this.updateFireballs(time, camera, metresPerPixel);
@@ -116,13 +132,16 @@ export class Fight {
     }
   }
 
-  // Each beam starts at the ship that fires it now, and ends at the ship it hits.
+  // Each beam starts at the weapon that fires it, or at the centre of the ship if the
+  // file does not say where that is. It ends at the ship it hits.
   updateBeams(time, camera, metresPerPixel) {
     const object = new THREE.Object3D();
     let count = 0;
     for (const shot of this.recording.shots[nearestFrame(this.recording.times, time)]) {
-      const start = this.locate(shot.by, time);
-      if (!start) continue;
+      const centre = this.locate(shot.by, time);
+      if (!centre) continue;
+      const start = shot.from
+        ? this.mount(shot.by, centre, shot.from, camera, metresPerPixel) : centre;
       const end = this.locate(shot.hit, time) ?? new THREE.Vector3(...shot.end);
       const nearest = new THREE.Line3(start, end)
         .closestPointToPoint(camera.position, true, new THREE.Vector3());

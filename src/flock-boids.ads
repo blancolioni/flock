@@ -41,6 +41,8 @@ package Flock.Boids is
          Hit  : Boid_Id'Base := 0;
          Stop : Flock.Vectors.Vector_3;
          --  When it was fired, which boid it hit, and how far it went
+         From : Flock.Vectors.Vector_3;
+         --  The Position of the weapon on the ship
       end record;
 
    type Shot_Array is array (Flock.Ships.Weapon_Index) of Shot_Type;

@@ -51,6 +51,7 @@ export function parseRecording(text) {
 
   const recording = {
     times,
+    steps: frames.map((frame, i) => frame.step ?? i), // of the simulator
     // Files written before goals were added do not have this field
     goals: frames.map((frame) => frame.goals ?? []),
     boids: boids.map((track) => ({
@@ -127,6 +128,10 @@ function buildTracks(frames, key) {
       if (item.energy !== undefined) {
         track.energies ??= new Float32Array(frames.length); // from 0 to 1
         track.energies[index] = item.energy;
+      }
+      if (item.parts) { // the condition of each part, if any is damaged
+        track.parts ??= [];
+        track.parts[index] = item.parts;
       }
       if (item.inert) track.deadFrom ??= index; // a thargon without a mothership
       if (item.engine !== undefined) {
@@ -252,6 +257,15 @@ function findBounds({ boids, obstacles, goals }) {
   return { min, max };
 }
 
+// What kinds of parts a boid's ship has lost, such as ['fuel tank'].
+export function brokenParts({ designs, ships }, boid, frame) {
+  const design = designs.get(boid.ship ?? ships.get(boid.team));
+  const conditions = boid.parts?.[frame];
+  if (!design || !conditions) return [];
+  return design.filter((_, i) => conditions[i] === 0)
+    .map(({ kind }) => kind.replaceAll('_', ' '));
+}
+
 // The boids that were destroyed, where, and when: at the first frame without them.
 export function findExplosions({ boids, times, destroyed }) {
   const ids = new Set(destroyed.at(-1) ?? []);
@@ -269,6 +283,14 @@ export function findExplosions({ boids, times, destroyed }) {
         ),
       };
     });
+}
+
+// The simulator's step at this time. There can be several between two frames.
+export function stepAt({ times, steps }, time) {
+  const frame = frameAt(times, time);
+  if (frame + 1 === times.length || time <= times[frame]) return steps[frame];
+  const share = (time - times[frame]) / (times[frame + 1] - times[frame]);
+  return Math.floor(steps[frame] + share * (steps[frame + 1] - steps[frame]) + 1e-6);
 }
 
 // The frame whose time is closest.
