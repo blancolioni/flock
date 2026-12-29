@@ -42,6 +42,12 @@ package Flock.Builds is
       is abstract;
    --  How well the ship is, from zero to one for a ship as good as new
 
+   function Toughness
+     (Build : Build_Interface)
+      return Flock.Ships.Toughness_Type
+      is abstract;
+   --  How much it can still take from each end
+
    function Is_Destroyed (Build : Build_Interface) return Boolean
       is abstract;
 

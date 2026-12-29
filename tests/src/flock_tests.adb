@@ -1,5 +1,5 @@
 with Ada.Command_Line;
-with Ada.Numerics;
+with Ada.Numerics.Generic_Elementary_Functions;
 with Ada.Text_IO;
 
 with Flock.Behaviours.Alignment;
@@ -107,6 +107,7 @@ procedure Flock_Tests is
    procedure Test_Pace;
    procedure Test_Part_Damage;
    procedure Test_Shields;
+   procedure Test_Best_Side;
    procedure Test_Turrets;
    procedure Test_Run_Length;
    procedure Test_Convoy;
@@ -2876,6 +2877,147 @@ procedure Flock_Tests is
              Close (Flee (Damaged) ** 2, Flee (Whole) ** 2 / 2.0));
    end Test_Pace;
 
+   --------------------
+   -- Test_Best_Side --
+   --------------------
+
+   procedure Test_Best_Side is
+      use Flock.Builds;
+      use Flock.Builds.Modular;
+      use Flock.Ships;
+
+      package Real_Functions is
+        new Ada.Numerics.Generic_Elementary_Functions (Real);
+
+      Scout  : constant Performance_Type := Design (Kind_Scout).Performance;
+      Level  : constant Attitude_Type := (others => <>);
+      Up     : constant Vector_3 := (0.0, 1.0, 0.0);
+
+      function Armour_Worn
+        (Kind      : Modular_Kind;
+         Direction : Vector_3)
+         return Real;
+      --  By a shot of 10 through the middle of a new ship
+
+      function After
+        (Shows : Boolean;
+         Kind  : Modular_Kind := Kind_Scout;
+         Keeps : Boolean := False)
+         return Flock.Boids.Boid_Type;
+      --  A ship at the origin, 2 seconds after it met an enemy straight
+      --  above it
+
+      function Turrets_On
+        (Attitude  : Attitude_Type;
+         Direction : Vector_3)
+         return Natural
+      is ([for I in 1 .. Scout.Weapon_Count =>
+             (if Turret_Covers (Scout.Weapons (I), Attitude, Direction)
+              then 1 else 0)]'Reduce ("+", 0));
+
+      -----------
+      -- After --
+      -----------
+
+      function After
+        (Shows : Boolean;
+         Kind  : Modular_Kind := Kind_Scout;
+         Keeps : Boolean := False)
+         return Flock.Boids.Boid_Type
+      is
+         World : Flock.Worlds.World_Type := Empty_World;
+      begin
+         World.Add_Boid (New_Boid (1, Zero, (0.1, 0.0, 0.0)));
+         World.Add_Boid (New_Boid (2, Up * 80.0, (0.1, 0.0, 0.0), 2));
+         World.Set_Ship (1, Design (Kind), Flock.Boids.Newtonian);
+         World.Set_Ship (2, Elite.Viper, Flock.Boids.Newtonian);
+         World.Set_Fighters
+           (1, (Shows_Best_Side => Shows, Keeps_Course => Keeps,
+                others          => <>));
+         World.Set_Fighters (2, (Keeps_Course => True, others => <>));
+         for Step in 1 .. 20 loop
+            World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+         end loop;
+         return World.Boid (1);
+      end After;
+
+      -----------------
+      -- Armour_Worn --
+      -----------------
+
+      function Armour_Worn
+        (Kind      : Modular_Kind;
+         Direction : Vector_3)
+         return Real
+      is
+         Build : Modular_Build := Design (Kind);
+      begin
+         Build.Take_Damage ([(Beam, 10.0, Direction, (0.5, 0.5, 0.4))]);
+         for Part of Build.Parts loop
+            if Part.Kind = Armour then
+               return Part.Worn;
+            end if;
+         end loop;
+         raise Program_Error;
+      end Armour_Worn;
+
+   begin
+      Check ("best side: armour meets shots from ahead before the hull",
+             Close (Armour_Worn (Kind_Light_Fighter, (-1.0, 0.0, 0.0)), 2.0)
+             and then Close (Armour_Worn (Kind_Scout, (-1.0, 0.0, 0.0)), 2.5)
+             and then Close
+                        (Armour_Worn (Kind_Trader, (-1.0, 0.0, 0.0)), 1.0));
+      Check ("best side: but not shots from behind",
+             (for all Kind in Modular_Kind =>
+                Armour_Worn (Kind, (1.0, 0.0, 0.0)) = 0.0));
+
+      Check ("best side: armour makes the front tougher",
+             Close (Design (Kind_Scout).Toughness (Front), 260.0 / 0.75)
+             and then Close (Design (Kind_Scout).Toughness (Back), 260.0));
+      declare
+         Hit : Modular_Build := Design (Kind_Scout).With_Shields;
+      begin
+         Hit.Take_Damage ([(Beam, 90.0, (-1.0, 0.0, 0.0), others => <>)]);
+         Check ("best side: a shield that is left can outdo that",
+                Close (Hit.Toughness (Front), 260.0 / 0.75)
+                and then Close (Hit.Toughness (Back), 350.0));
+      end;
+      Check ("best side: an Elite ship is the same all round",
+             Elite.Viper.Toughness (Front) = Elite.Viper.Toughness (Back));
+
+      declare
+         Angle  : constant Real := Roll_To_Fire (Scout, Level, Up);
+         Rolled : constant Attitude_Type :=
+                    (Level with delta
+                       Up => Up * Real_Functions.Cos (Angle)
+                         + Right (Level) * Real_Functions.Sin (Angle));
+      begin
+         Check ("best side: one turret bears on a target above",
+                Turrets_On (Level, Up) = 1);
+         Check ("best side: after a roll of less than a quarter turn both do",
+                Turrets_On (Rolled, Up) = 2 and then abs Angle < 1.571);
+      end;
+      Check ("best side: there is no need to roll if both already do",
+             Roll_To_Fire (Scout, Level, (1.0, 0.0, 0.0)) = 0.0
+             and then Roll_To_Fire (Scout, Level, Right (Level)) = 0.0);
+      Check ("best side: nor for a ship without turrets",
+             Roll_To_Fire (Design (Kind_Light_Fighter).Performance, Level, Up)
+             = 0.0);
+
+      Check ("best side: a pilot turns the armour to the enemy",
+             After (Shows => True).Attitude.Forward.Y > 0.7);
+      Check ("best side: only if that is its habit",
+             After (Shows => False).Attitude = Level);
+      declare
+         Trader : constant Flock.Boids.Boid_Type :=
+                    After (True, Kind_Trader, Keeps => True);
+      begin
+         Check ("best side: a trader keeps its course and rolls",
+                Trader.Attitude.Forward.X > 0.99
+                and then abs Trader.Attitude.Up.Y < 0.2);
+      end;
+   end Test_Best_Side;
+
    ------------------
    -- Test_Shields --
    ------------------
@@ -4476,6 +4618,9 @@ begin
    end if;
    if Chosen ("part_damage") then
       Test_Part_Damage;
+   end if;
+   if Chosen ("best_side") then
+      Test_Best_Side;
    end if;
    if Chosen ("shields") then
       Test_Shields;

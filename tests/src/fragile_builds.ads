@@ -24,6 +24,11 @@ package Fragile_Builds is
       return Flock.Ships.Condition_Type
    is (case Build.Hits is when 0 => 1.0, when 1 => 0.5, when others => 0.0);
 
+   overriding function Toughness
+     (Build : Fragile_Build)
+      return Flock.Ships.Toughness_Type
+   is ([others => Real (2 - Integer'Min (Build.Hits, 2))]);
+
    overriding function Is_Destroyed (Build : Fragile_Build) return Boolean
    is (Build.Hits >= 2);
 

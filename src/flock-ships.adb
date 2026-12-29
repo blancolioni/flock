@@ -111,6 +111,56 @@ package body Flock.Ships is
       end return;
    end Reach;
 
+   ------------------
+   -- Roll_To_Fire --
+   ------------------
+
+   function Roll_To_Fire
+     (Ship      : Performance_Type;
+      Attitude  : Attitude_Type;
+      Direction : Flock.Vectors.Vector_3)
+      return Real
+   is
+      Step  : constant := Ada.Numerics.Pi / 36.0;
+
+      type Real_Pair is array (1 .. 2) of Real;
+
+      function Bearing (Angle : Real) return Natural;
+      --  How many turrets bear after rolling through Angle
+
+      -------------
+      -- Bearing --
+      -------------
+
+      function Bearing (Angle : Real) return Natural is
+         Rolled : constant Attitude_Type :=
+                    (Attitude with delta
+                       Up => Attitude.Up * Real_Functions.Cos (Angle)
+                         + Right (Attitude) * Real_Functions.Sin (Angle));
+      begin
+         return Count : Natural := 0 do
+            for I in 1 .. Ship.Weapon_Count loop
+               if Turret_Covers (Ship.Weapons (I), Rolled, Direction) then
+                  Count := @ + 1;
+               end if;
+            end loop;
+         end return;
+      end Bearing;
+
+      Most : Natural := Bearing (0.0);
+   begin
+      return Best : Real := 0.0 do
+         for I in 1 .. 36 loop
+            for Angle of Real_Pair'(Real (I) * Step, -Real (I) * Step) loop
+               if Bearing (Angle) > Most then
+                  Most := Bearing (Angle);
+                  Best := Angle;
+               end if;
+            end loop;
+         end loop;
+      end return;
+   end Roll_To_Fire;
+
    -----------
    -- Steer --
    -----------

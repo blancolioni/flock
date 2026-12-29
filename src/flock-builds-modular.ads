@@ -141,6 +141,13 @@ package Flock.Builds.Modular is
    --  The share of the strength of its hull that is left. This says nothing
    --  about the other parts.
 
+   overriding function Toughness
+     (Build : Modular_Build)
+      return Flock.Ships.Toughness_Type;
+   --  Counts what is left of the hull and of the shields, and armour that is
+   --  in front of or behind the hull. Other parts give some protection too,
+   --  but that is much the same from both ends.
+
    overriding function Is_Destroyed (Build : Modular_Build) return Boolean;
 
    overriding function Part_Conditions

@@ -9,7 +9,16 @@ private package Flock.Worlds.Combat is
       return Flock.Vectors.Vector_3;
    --  The direction in which Boid should point its laser to hit its target
    --  at the end of the next step. Zero if it has no reason to aim: there is
-   --  no target near enough, it is retreating, or it has a turret.
+   --  no target near enough, it is retreating, or it has a turret. A pilot
+   --  who does not have to aim can turn the tougher end of the ship to the
+   --  target instead, which may be the back.
+
+   function Roll
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Real;
+   --  How far Boid should roll to bring more of its turrets to bear on its
+   --  target, if it is the pilot's habit to do so
 
    procedure Fight
      (World     : in out World_Type'Class;

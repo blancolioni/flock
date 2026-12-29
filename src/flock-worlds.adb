@@ -623,10 +623,12 @@ package body Flock.Worlds is
       use type Flock.Boids.Flight_Model;
       Starts : Flock.Vectors.Vector_Array (Forces'Range);
       Aims   : Flock.Vectors.Vector_Array (Forces'Range);
+      Rolls  : array (Forces'Range) of Real := [others => 0.0];
    begin
       if not World.Fighters.Is_Empty then
          for I in Aims'Range loop
             Aims (I) := Combat.Aim (World, World.Boids (I), Time_Step);
+            Rolls (I) := Combat.Roll (World, World.Boids (I));
          end loop;
       end if;
 
@@ -666,7 +668,8 @@ package body Flock.Worlds is
                      Force     => Forces (I),
                      Gravity   => World.Gravity_At (Boid.Position),
                      Time_Step => Time_Step,
-                     Aim       => Aims (I));
+                     Aim       => Aims (I),
+                     Roll      => Rolls (I));
                   if Boid.Engine > 0.0
                     and then World.Builds.Contains (Boid.Id)
                   then

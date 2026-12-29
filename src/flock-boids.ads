@@ -66,8 +66,9 @@ package Flock.Boids is
          --  What its ship can do. The world has the build of the ship.
          Condition  : Flock.Ships.Condition_Type := 0.0;
          --  How well the ship is
+         Toughness  : Flock.Ships.Toughness_Type := [others => 0.0];
          Attitude   : Flock.Ships.Attitude_Type;
-         --  These three are only used for Ship_Flight
+         --  These four are only used for Ship_Flight
          Engine     : Non_Negative_Real := 0.0;
          --  Acceleration from the main engine during the last step, in
          --  m/s^2, for Newtonian flight
@@ -171,9 +172,11 @@ package Flock.Boids is
       Force     : Flock.Vectors.Vector_3;
       Gravity   : Flock.Vectors.Vector_3;
       Time_Step : Positive_Real;
-      Aim       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
+      Aim       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
+      Roll      : Real := 0.0)
    with Pre => Boid.Flight = Newtonian;
-   --  The same for Newtonian flight, where gravity matters too
+   --  The same for Newtonian flight, where gravity matters too. Roll is how
+   --  far to roll, which does not get in the way of anything else.
 
    procedure Apply_Drag
      (Boid         : in out Boid_Type;

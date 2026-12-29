@@ -20,6 +20,7 @@ All quantities are in SI units.
     bin/flock-driver --scenario=battle --ships=viper,fer-de-lance --missiles=early,save --ecm
     bin/flock-driver --scenario=battle --ships=trader,light-fighter --boids=6,12
     bin/flock-driver --scenario=battle --ships=scout --boids=10,10 --shields=on,off
+    bin/flock-driver --scenario=battle --ships=scout --boids=10,10 --best-side=on,off
     bin/flock-driver --scenario=convoy
     bin/flock-driver --scenario=convoy --boids=6,12 --tactics=alone,flock
     bin/flock-driver --scenario=planet
@@ -241,8 +242,7 @@ generator breaks, the shields are gone. If power runs short, they recharge more 
 | Scout | 90 | 3 per second | 5 t | 90% |
 | Trader | 130 | 4 per second | 8 t | 95% |
 
-Pilots do not take shields into account yet: they flee when the ship itself is weak, and do
-not turn their stronger side to the enemy.
+Pilots flee when the ship itself is weak, however full its shields are.
 
 ## Convoys
 
@@ -275,9 +275,9 @@ and where they are:
 
 | Ship | Mass | Acceleration | Pitch | Yaw | Hull | Front armour stops | Weapons | Missiles | Sees |
 |---|---|---|---|---|---|---|---|---|---|
-| Light fighter | 10 t | 8.0 m/s^2 | 1.8 rad/s | 1.6 rad/s | 130 | 20% | fixed laser, 10 every 0.2 s | none | 200 m |
+| Light fighter | 10 t | 8.0 m/s^2 | 1.7 rad/s | 1.5 rad/s | 130 | 20% | fixed laser, 10 every 0.2 s | none | 200 m |
 | Scout | 100 t | 4.5 m/s^2 | 0.9 rad/s | 0.8 rad/s | 260 | 25% | 2 turrets, each 10 every 0.5 s | 3 | 250 m |
-| Trader | 200 t | 2.5 m/s^2 | 0.7 rad/s | 0.7 rad/s | 420 | 10% | 2 turrets, each 10 every 0.5 s | none | 220 m |
+| Trader | 200 t | 2.5 m/s^2 | 0.7 rad/s | 0.6 rad/s | 420 | 10% | 2 turrets, each 10 every 0.5 s | none | 220 m |
 
 They all roll at 4 rad/s, and all their lasers reach 150 m. Mass includes full fuel tanks.
 Drives burn fuel, which makes a ship lighter and quicker. Flat out, a light fighter has
@@ -300,6 +300,12 @@ with. Nothing is repaired during a battle, and these ships have no ECM.
 A turret covers its own half of the sky, above or below the ship, and 10 degrees more. If
 it cannot fire at the ship's target, it fires at the nearest enemy that it can hit. If no
 turret can fire at the target, the pilot turns the ship.
+
+With Newtonian flight, pilots show the enemy their best side. They roll so that both
+turrets can fire at the target, also while they keep a course. If one end of the ship can
+take at least 15% more than the other, because of armour or shields, a pilot who does not
+have to point the ship to fire turns that end to the target. `--best-side=off` stops both,
+and `--best-side=on,off` leaves them to team 1.
 
 These ships fly with Newtonian flight unless `--flight` says otherwise. Against ships
 from Elite, use `--flight=newtonian` for a fair fight, because those still fly classic

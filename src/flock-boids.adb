@@ -108,7 +108,8 @@ package body Flock.Boids is
       Force     : Flock.Vectors.Vector_3;
       Gravity   : Flock.Vectors.Vector_3;
       Time_Step : Positive_Real;
-      Aim       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
+      Aim       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
+      Roll      : Real := 0.0)
    is
       use Flock.Vectors;
    begin
@@ -121,7 +122,8 @@ package body Flock.Boids is
               Attitude     => Boid.Attitude,
               Acceleration => Clamp (Force, Boid.Max_Thrust) / Boid.Mass,
               Time_Step    => Time_Step,
-              Aim          => Aim),
+              Aim          => Aim,
+              Roll         => Roll),
          Thrust    => Boid.Engine,
          Time_Step => Time_Step);
       Update
@@ -181,6 +183,7 @@ package body Flock.Boids is
    begin
       Boid.Ship := Build.Performance;
       Boid.Condition := Build.Condition;
+      Boid.Toughness := Build.Toughness;
       Boid.Radius := Boid.Ship.Radius;
       Boid.Max_Thrust := Boid.Mass * Boid.Ship.Acceleration;
    end Update_Ship;

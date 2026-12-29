@@ -18,7 +18,8 @@ package Flock.Ships.Newtonian is
       Attitude     : Attitude_Type;
       Acceleration : Flock.Vectors.Vector_3;
       Time_Step    : Positive_Real;
-      Aim          : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
+      Aim          : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
+      Roll         : Real := 0.0)
       return Controls_Type;
    --  The controls that bring the ship as close as they can to the wanted
    --  Acceleration. It pitches and yaws until it points that way, and fires
@@ -26,7 +27,8 @@ package Flock.Ships.Newtonian is
    --  coasts if it wants very little.
    --  Aim is a unit vector in the direction to point at, or Zero. The ship
    --  points there, and only uses its engine as far as that helps, unless it
-   --  has a more urgent need to go elsewhere.
+   --  has a more urgent need to go elsewhere. Roll is the angle to roll
+   --  through at the same time, to the right if it is positive.
 
    procedure Fly
      (Ship      : Performance_Type;

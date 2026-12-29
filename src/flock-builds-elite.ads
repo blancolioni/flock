@@ -53,6 +53,10 @@ package Flock.Builds.Elite is
       return Flock.Ships.Condition_Type;
    --  The share of its energy that it has left
 
+   overriding function Toughness
+     (Build : Elite_Build)
+      return Flock.Ships.Toughness_Type;
+
    overriding function Is_Destroyed (Build : Elite_Build) return Boolean;
 
    overriding function Part_Conditions
@@ -261,6 +265,16 @@ private
      (Build : Elite_Build)
       return Flock.Ships.Condition_Type
    is (Real'Max (0.0, Build.Energy) / Build.Max_Energy);
+
+   overriding function Toughness
+     (Build : Elite_Build)
+      return Flock.Ships.Toughness_Type
+   is ([Flock.Ships.Front =>
+          Real'Max (0.0, Build.Energy)
+          + Build.Shield.Charge (Flock.Builds.Shields.Fore),
+        Flock.Ships.Back  =>
+          Real'Max (0.0, Build.Energy)
+          + Build.Shield.Charge (Flock.Builds.Shields.Aft)]);
 
    overriding function Is_Destroyed (Build : Elite_Build) return Boolean
    is (Build.Energy <= 0.0);

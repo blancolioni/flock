@@ -22,7 +22,7 @@ package body Flock.Builds.Modular is
 
    Light_Fighter_Parts : constant Part_Array :=
      [(Hull, 3.0, (0.0, 0.0, 0.0), (0.9, 0.2, 0.3), 0.0, 130.0, 0.0),
-      (Armour, 1.0, (0.4, 0.0, 0.0), (0.45, 0.22, 0.32), 0.0, 50.0, 0.0,
+      (Armour, 1.0, (0.47, 0.0, 0.0), (0.45, 0.22, 0.32), 0.0, 50.0, 0.0,
        Protection => 0.2),
       (Drive, 1.5, (-0.95, 0.0, 0.0), (0.2, 0.18, 0.25), 6.0, 30.0, 0.0,
        Thrust => 80.0),
@@ -41,7 +41,7 @@ package body Flock.Builds.Modular is
 
    Scout_Parts : constant Part_Array :=
      [(Hull, 45.0, (0.0, 0.0, 0.0), (1.6, 0.3, 0.7), 0.0, 260.0, 0.0),
-      (Armour, 15.0, (0.3, 0.0, 0.0), (1.1, 0.33, 0.72), 0.0, 150.0, 0.0,
+      (Armour, 15.0, (0.52, 0.0, 0.0), (1.1, 0.33, 0.72), 0.0, 150.0, 0.0,
        Protection => 0.25),
       (Drive, 5.0, (-1.6, 0.0, 0.4), (0.3, 0.22, 0.22), 15.0, 40.0, 0.0,
        Thrust => 225.0),
@@ -65,7 +65,7 @@ package body Flock.Builds.Modular is
 
    Trader_Parts : constant Part_Array :=
      [(Hull, 60.0, (0.0, 0.0, 0.0), (2.2, 0.5, 0.75), 0.0, 420.0, 0.0),
-      (Armour, 5.0, (1.6, 0.0, 0.0), (0.4, 0.52, 0.77), 0.0, 50.0, 0.0,
+      (Armour, 5.0, (1.82, 0.0, 0.0), (0.4, 0.52, 0.77), 0.0, 50.0, 0.0,
        Protection => 0.1),
       (Drive, 8.0, (-2.2, 0.0, 0.42), (0.35, 0.32, 0.3), 18.0, 50.0, 0.0,
        Thrust => 250.0),
@@ -602,6 +602,63 @@ package body Flock.Builds.Modular is
          end;
       end loop;
    end Take_Damage;
+
+   ---------------
+   -- Toughness --
+   ---------------
+
+   overriding function Toughness
+     (Build : Modular_Build)
+      return Flock.Ships.Toughness_Type
+   is
+      use Flock.Ships;
+
+      Low, High    : Real := 0.0;
+      --  Where the hull ends
+      Hull_Left    : Non_Negative_Real := 0.0;
+      Let_Through  : Toughness_Type := [others => 1.0];
+      --  The share of the damage that armour does not stop
+      Shield_Left  : Toughness_Type := [others => 0.0];
+
+      procedure Add_Armour (Side : Ship_End; Part : Part_Type);
+
+      ----------------
+      -- Add_Armour --
+      ----------------
+
+      procedure Add_Armour (Side : Ship_End; Part : Part_Type) is
+      begin
+         Let_Through (Side) := @ * (1.0 - Part.Protection * Health (Part));
+      end Add_Armour;
+
+   begin
+      for Part of Build.Parts loop
+         if Part.Kind = Hull then
+            Low := Real'Min (@, Part.Position.X - Part.Extent.X);
+            High := Real'Max (@, Part.Position.X + Part.Extent.X);
+            Hull_Left := @ + Part.Strength * Health (Part);
+         end if;
+      end loop;
+
+      for Part of Build.Parts loop
+         if Part.Kind = Armour then
+            if Part.Position.X + Part.Extent.X >= High then
+               Add_Armour (Front, Part);
+            end if;
+            if Part.Position.X - Part.Extent.X <= Low then
+               Add_Armour (Back, Part);
+            end if;
+         elsif Part.Kind = Shield_Generator and then Works (Part) then
+            Shield_Left (Front) :=
+              @ + Part.Shield.Charge (Flock.Builds.Shields.Fore);
+            Shield_Left (Back) :=
+              @ + Part.Shield.Charge (Flock.Builds.Shields.Aft);
+         end if;
+      end loop;
+      return [for Side in Ship_End =>
+                Shield_Left (Side)
+                + Hull_Left / Real'Max (0.01, Let_Through (Side))];
+   end Toughness;
 
    ----------------
    -- Use_Engine --

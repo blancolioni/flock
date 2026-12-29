@@ -78,6 +78,13 @@ package Flock.Ships is
    subtype Condition_Type is Real range 0.0 .. 1.0;
    --  From a wreck to a ship as good as new
 
+   type Ship_End is (Front, Back);
+
+   type Toughness_Type is array (Ship_End) of Non_Negative_Real;
+   --  About how much damage it takes to destroy a ship from each end, in the
+   --  units of Laser_Type.Damage. Shields and armour can make one end tougher
+   --  than the other.
+
    type Attitude_Type is
       record
          Forward    : Flock.Vectors.Vector_3 := (1.0, 0.0, 0.0);
@@ -152,6 +159,23 @@ package Flock.Ships is
       return Boolean
    is (for some I in 1 .. Ship.Weapon_Count =>
          Turret_Covers (Ship.Weapons (I), Attitude, Direction));
+
+   function End_Facing
+     (Attitude  : Attitude_Type;
+      Direction : Flock.Vectors.Vector_3)
+      return Ship_End
+   is (if Flock.Vectors.Dot (Attitude.Forward, Direction) >= 0.0
+       then Front else Back);
+
+   function Roll_To_Fire
+     (Ship      : Performance_Type;
+      Attitude  : Attitude_Type;
+      Direction : Flock.Vectors.Vector_3)
+      return Real;
+   --  How far to roll, to the right if positive, to bring as many turrets as
+   --  possible to bear in Direction, a unit vector. This is the smallest
+   --  angle that does so, to within a few degrees, and zero if it does not
+   --  help.
 
    function Time_To_Turn
      (Ship  : Performance_Type;

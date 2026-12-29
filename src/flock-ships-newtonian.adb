@@ -50,7 +50,8 @@ package body Flock.Ships.Newtonian is
       Attitude     : Attitude_Type;
       Acceleration : Flock.Vectors.Vector_3;
       Time_Step    : Positive_Real;
-      Aim          : Flock.Vectors.Vector_3 := Flock.Vectors.Zero)
+      Aim          : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
+      Roll         : Real := 0.0)
       return Controls_Type
    is
       Aiming : constant Boolean :=
@@ -73,7 +74,10 @@ package body Flock.Ships.Newtonian is
       --  Angles to turn through
    begin
       if not Aiming and then Norm (Acceleration) < Small_Push then
-         return (others => 0.0);
+         return
+           (Roll_Rate =>
+              Rate_To_Turn (Roll, Ship.Roll_Acceleration, Time_Step),
+            others    => 0.0);
       elsif Across > 0.0 then
          Off_Course := Real_Functions.Arctan (Y => Across, X => Ahead);
          Pitch := Off_Course * Above / Across;
@@ -88,7 +92,8 @@ package body Flock.Ships.Newtonian is
             elsif Aiming
             then Real'Max (0.0, Dot (Acceleration, Attitude.Forward))
             else Ahead),
-         Roll_Rate  => 0.0,
+         Roll_Rate  =>
+           Rate_To_Turn (Roll, Ship.Roll_Acceleration, Time_Step),
          Pitch_Rate =>
            Rate_To_Turn (Pitch, Ship.Pitch_Acceleration, Time_Step),
          Yaw_Rate   =>

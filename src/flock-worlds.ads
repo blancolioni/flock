@@ -117,6 +117,11 @@ package Flock.Worlds is
          --  Fighters that protect a team only attack enemies within this
          --  distance of one of its ships, and prefer those that are closest
          --  to one. When that team is gone, they attack anyone.
+         Shows_Best_Side     : Boolean := False;
+         --  Whether pilots with Newtonian flight roll to bring more turrets
+         --  to bear on their target. If they do not have to point the ship
+         --  to fire, and do not have to keep a course, they also turn its
+         --  tougher end to the target.
       end record;
 
    procedure Set_Fighters

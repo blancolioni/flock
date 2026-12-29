@@ -50,6 +50,18 @@ package body Flock.Worlds.Combat is
        and then not Boid.Inert
        and then Boid.Flight in Flock.Boids.Ship_Flight);
 
+   function Shows_Best_Side
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Is_Armed (World, Boid)
+       and then World.Fighters (Boid.Team).Shows_Best_Side
+       and then Boid.Flight = Flock.Boids.Newtonian);
+
+   Tougher : constant := 1.15;
+   --  A pilot turns one end to the enemy if it is this many times as tough
+   --  as the other
+
    procedure Shoot
      (World     : in out World_Type'Class;
       Index     : Positive;
@@ -110,6 +122,24 @@ package body Flock.Worlds.Combat is
                     World.Boids.Constant_Reference (Index);
          Offset : constant Vector_3 := Target.Position - Boid.Position;
       begin
+         if Shows_Best_Side (World, Boid)
+           and then not Flock.Ships.Must_Aim (Boid.Ship)
+           and then Norm (Offset) - Target.Radius
+             <= 1.2 * Flock.Ships.Reach (Boid.Ship)
+         then
+            --  The front is best unless the back is tougher. Turrets on
+            --  opposite sides can both fire straight ahead and behind.
+            if Boid.Toughness (Flock.Ships.Front)
+              > Tougher * Boid.Toughness (Flock.Ships.Back)
+            then
+               return Normalise (Offset);
+            elsif Boid.Toughness (Flock.Ships.Back)
+              > Tougher * Boid.Toughness (Flock.Ships.Front)
+            then
+               return Normalise (-Offset);
+            end if;
+         end if;
+
          --  A ship with only turrets turns if none of them can point at its
          --  target
          return
@@ -476,6 +506,26 @@ package body Flock.Worlds.Combat is
          end if;
       end loop;
    end Launch_Drones;
+
+   ----------
+   -- Roll --
+   ----------
+
+   function Roll
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Real
+   is
+      Index : constant Natural :=
+                (if Shows_Best_Side (World, Boid)
+                 then World.Find (Boid.Target) else 0);
+   begin
+      return
+        (if Index = 0 then 0.0
+         else Flock.Ships.Roll_To_Fire
+           (Boid.Ship, Boid.Attitude,
+            Normalise (World.Boids (Index).Position - Boid.Position)));
+   end Roll;
 
    -----------
    -- Shoot --

@@ -52,6 +52,7 @@ that measure whether the flock does what it should.
 - Milestone 13, ships made from parts (`--ships=light-fighter,scout,trader`)
 - Milestone 14, damage to parts (no options)
 - Milestone 15, convoys (`convoy`, `--fuel`, `--tactics=fight`)
+- Milestone 16, pilots who know their best side (`--best-side`)
 - Milestone 17, shields (`--shields`)
 
 ## Milestones
@@ -335,13 +336,53 @@ with 6 traders against 12 light fighters:
   trader's tank. With 1% in every tank, 0.8 of 6 traders that fly alone arrive instead
   of 2.1.
 
-### 16. Pilots who know about blind spots and armour
+### 16. Pilots who know about blind spots and armour (done)
 
 Attackers come from where no turret covers them, or from behind, where there is no armour.
 Ships with turrets roll to bring both of them to bear, or turn their armour or an
 undamaged side to the enemy. Behaviours only see the performance of a ship, so that has to
 say from which sides it is weak. The same goes for shields, which can be down on one side
 only.
+
+Defenders do this now. They roll to use all their turrets, and turn the end that can take
+more to the enemy. Attackers do not look for weak sides, because everything we tried made
+them worse.
+
+We also found a mistake from milestone 14: the armour of our ships started just behind the
+front of the hull, so that it did next to nothing against shots from straight ahead. It now
+sits in front. This helps light fighters most, because they always face their target. The
+numbers of milestones 14, 15 and 17 are from before that. What we found since, from 24
+battles of each kind and 32 convoys:
+
+- Knowing your best side decides a battle between equals. 10 scouts or 8 traders who do win
+  all 24 battles against as many who do not.
+- It also helps against other ships:
+
+  | | Best side off | On |
+  |---|---|---|
+  | 6 traders beat 12 light fighters | 18 | 23 |
+  | 8 scouts beat 15 light fighters | 5 | 15 |
+  | 10 scouts beat 15 Vipers | 22 | 24 |
+
+- Traders in a convoy can roll without leaving their course. Without an escort it helps most
+  to stay and fight or to fly alone:
+
+  | Traders that arrive, of 6 | No escort | 4 scouts |
+  |---|---|---|
+  | Fly as a flock | 0.6 | 3.1 |
+  | Fly alone | 2.5 | 3.6 |
+  | Turn to fight | 2.3 | 3.8 |
+
+- It does not pay to turn a trader for its thin armour. The 10% that it stops is less than
+  what is lost by not steering freely, so pilots only turn for a difference of 15%.
+- Attackers who circle to the weaker end of their target lose shots on the way. 12 light
+  fighters that do so never beat 6 traders, and shielded Vipers lose all 24 battles against
+  Vipers who fly straight in. If only those that the target is not fighting go around, it
+  still does not help.
+- It does not help either to choose targets by the side that they show, or to turn a tougher
+  front to the enemy while fleeing.
+- Shields still win between equals: 21 of 24 battles for scouts, and all for traders. Light
+  fighters are still better off without, with 4 of 24.
 
 ### 17. Shields (done)
 
@@ -368,8 +409,7 @@ is hit. What we found, from 24 battles of each kind and 32 convoys:
 - Shields help traders less than an escort does. In a flock, 1.4 of 6 arrive instead of 0.4,
   and with an escort 3.7 instead of 3.1.
 
-Pilots do not know about shields yet. Turning the stronger side to the enemy belongs with
-milestone 16.
+Milestone 16 lets pilots turn the stronger side to the enemy.
 
 ### 18. Designs in a file
 
@@ -388,12 +428,39 @@ some groundwork:
 - A ship has at most four weapons, and only Thargoids can launch others.
 - Fighters have to attack a part of a large ship, and not its centre.
 
-### 20. A faster neighbour search
+### 20. Ships of the wall
+
+Capital ships in the style of the Honorverse, with a drive that is also their best defence.
+The hull is long: thick in the middle, tapering to a narrow neck towards each end, and wider
+again at the very ends, like a hammerhead. Two bands of bent space, above and below the
+ship, come with the drive:
+
+- Nothing gets through the top and bottom, in either direction, as long as the drive works.
+- Sidewalls protect the left and right. They are strong, but enough hits get through or
+  wear them down.
+- The front and back are open. A shot straight down the length of the ship does the most
+  damage.
+
+Most of the missile launchers and beam weapons are along both sides and fire in broadsides,
+with only a few at each end. So a ship has to show its side to fight, and can roll to hide
+behind a band when it wants to survive. It cannot fire that way either. Missiles come in
+waves, to swamp the defences.
+
+What we want to see is whether a line of battle forms by itself, whether crossing in front
+of an enemy pays off, and when a pilot should roll away. It needs some groundwork:
+
+- The long hulls, and weapons that choose their own targets, from milestone 19. A ship also
+  needs many more than four weapons.
+- Protection for six sides, and not only the front and back.
+- Weapons that cover one side of the ship.
+- Missiles from many launchers at once, and defences against them.
+
+### 21. A faster neighbour search
 
 Every boid looks at every other boid, which limits runs to a few hundred boids. The results
 have to stay exactly the same.
 
-### 21. Saving fuel
+### 22. Saving fuel
 
 The second half of milestone 15. Pilots do not know yet that their fuel can run out. With
 little of it they should coast more, use gravity, slow down in an atmosphere, and turn back

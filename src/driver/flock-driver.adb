@@ -37,6 +37,7 @@ procedure Flock.Driver is
    Flight      : aliased GNAT.Strings.String_Access;
    Hunters     : aliased GNAT.Strings.String_Access;
    Shields     : aliased GNAT.Strings.String_Access;
+   Best_Side   : aliased GNAT.Strings.String_Access;
    Tactics     : aliased GNAT.Strings.String_Access;
    Ships       : aliased GNAT.Strings.String_Access;
    Fuel        : aliased GNAT.Strings.String_Access;
@@ -120,7 +121,16 @@ procedure Flock.Driver is
       return Flock.Builds.Modular.Modular_Build;
    --  A ship made from parts, with the chosen amount of fuel
 
-   function Has_Shields (Team : Team_Id) return Boolean;
+   function Is_On
+     (Switch  : String;
+      List    : String;
+      Team    : Team_Id;
+      Default : Boolean)
+      return Boolean;
+   --  What List, the value of Switch, says for Team
+
+   function Has_Shields (Team : Team_Id) return Boolean
+   is (Is_On ("--shields", Shields.all, Team, Default => False));
 
    function Flies_Modular_Ship (Team : Team_Id) return Boolean
    is (Chosen_Ship (Team).Performance.Kind
@@ -249,6 +259,7 @@ procedure Flock.Driver is
        Launches => not No_Thargons,
        Missiles => Chosen_Missiles (Team),
        ECM => ECM,
+       Shows_Best_Side => Is_On ("--best-side", Best_Side.all, Team, True),
        Mothership_Cost =>
          (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
        others => <>);
@@ -444,18 +455,24 @@ procedure Flock.Driver is
       end if;
    end Chosen_Tactics;
 
-   -----------------
-   -- Has_Shields --
-   -----------------
+   -----------
+   -- Is_On --
+   -----------
 
-   function Has_Shields (Team : Team_Id) return Boolean is
-      Choice : constant String := Item (Shields.all, Positive (Team));
+   function Is_On
+     (Switch  : String;
+      List    : String;
+      Team    : Team_Id;
+      Default : Boolean)
+      return Boolean
+   is
+      Choice : constant String := Item (List, Positive (Team));
    begin
       if Choice not in "" | "on" | "off" then
-         raise Usage_Error with "--shields must be on or off";
+         raise Usage_Error with Switch & " must be on or off";
       end if;
-      return Choice = "on";
-   end Has_Shields;
+      return (if Choice = "" then Default else Choice = "on");
+   end Is_On;
 
    ----------
    -- Item --
@@ -587,6 +604,14 @@ procedure Flock.Driver is
          Help        =>
            "How full the tanks of ships made from parts are (default 100)",
          Argument    => "PERCENT");
+      Define_Switch
+        (Config, Best_Side'Access,
+         Long_Switch => "--best-side=",
+         Help        =>
+           "on (default) or off: whether pilots roll to use all their turrets"
+           & " and turn their tougher end to the enemy, for battle and"
+           & " convoy. A,B gives each team its own.",
+         Argument    => "BEST");
       Define_Switch
         (Config, Shields'Access,
          Long_Switch => "--shields=",
@@ -805,6 +830,8 @@ begin
          raise Usage_Error with "--fuel is only for battle and convoy";
       elsif Shields.all /= "" then
          raise Usage_Error with "--shields is only for battle and convoy";
+      elsif Best_Side.all /= "" then
+         raise Usage_Error with "--best-side is only for battle and convoy";
       end if;
    end if;
 
