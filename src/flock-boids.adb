@@ -44,6 +44,7 @@ package body Flock.Boids is
       Boid.Ship := Ship;
       Boid.Radius := Ship.Radius;
       Boid.Energy := Ship.Max_Energy;
+      Boid.Drones := Ship.Drones;
       Boid.Max_Thrust := Boid.Mass * Ship.Acceleration;
       Boid.Attitude := Flock.Ships.Level (Boid.Velocity);
       if Flight = Classic then

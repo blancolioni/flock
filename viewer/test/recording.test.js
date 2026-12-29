@@ -205,6 +205,26 @@ test('finds where and when ships explode, but not those lost otherwise', () => {
   assert.deepEqual(findExplosions(r), [{ time: 2, size: 1, position: [2, 0, 0] }]);
 });
 
+test('reads thargons that are launched and go dead', () => {
+  const thargon = (x, extra) => ({ ...boid(9, [x, 0, 0], [0, 0, 0]), ship: 'thargon', energy: 1, ...extra });
+  const mother = { ...boid(1, [0, 0, 0], [0, 0, 0]), energy: 1 };
+  const r = parseRecording(file([
+    { destroyed: [], boids: [mother] },
+    { destroyed: [], boids: [mother, thargon(5)] },
+    { destroyed: [1], boids: [thargon(6, { inert: true })] },
+    { destroyed: [1], boids: [thargon(900, { inert: true })] },
+  ]));
+  assert.deepEqual(
+    r.boids.map(({ name, ship, first, deadFrom }) => ({ name, ship, first, deadFrom })),
+    [
+      { name: 'Boid 1', ship: undefined, first: 0, deadFrom: undefined },
+      { name: 'Thargon 9', ship: 'thargon', first: 1, deadFrom: 2 },
+    ],
+  );
+  assert.equal(sample(r, 1, 0).present, false);
+  assert.equal(r.bounds.max[0], 6); // does not follow the one that drifts away
+});
+
 test('has no battle in other files', () => {
   const r = parseRecording(file([{ boids: [boid(1, [0, 0, 0], [0, 0, 0])] }]));
   assert.deepEqual([r.destroyed, r.shots, r.ships.size], [[null], [[]], 0]);

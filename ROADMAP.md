@@ -41,6 +41,8 @@ that measure whether the flock does what it should.
 - Milestone 7, Newtonian flight (`--flight=newtonian`)
 - Milestone 8, attack (`battle`, `--tactics`, `--same-ships`, `--ships`,
   `--planet`)
+- Milestone 9, thargons (`--no-thargons`, `--thargons-flock`,
+  `--tactics=motherships`)
 
 ## Milestones
 
@@ -161,20 +163,21 @@ fights between equal teams of 20 Cobras:
   with classic flight, and lose to them with Newtonian flight. Thargoids
   usually beat everyone.
 
-### 9. Thargons
+### 9. Thargons (done)
 
-Thargoids launch thargons: small robot ships that attack on their own. In Oolite
-each Thargoid carries five, and can launch one every 1.5 seconds. A thargon has
-150 energy, a pulse laser that fires forwards, and flies almost as fast as its
-mothership. When there are no motherships left, thargons stop fighting and drift.
+Thargoids launch thargons: small robot ships that attack on their own. As in
+Oolite, each Thargoid carries five and can launch one every 1.5 seconds. When a
+team has no Thargoids left, its thargons go dead and drift. This was the first time
+that ships joined the world during a run, and that one team flew two kinds of
+ship. What we found, from 40 battles of each kind with 5 Thargoids:
 
-This is the first time that ships join the world during a run. Thargons are in
-the same team as their mothership, but fly and look different, so ships and
-behaviours have to belong to a boid and not to its team. Questions to answer:
-
-- How many Vipers are 5 Thargoids worth, with and without thargons?
-- Does it pay to go for the motherships first, or for whatever is nearest?
-- Do thargons that flock do better than thargons that each fight alone?
+- Thargons turn the battle around. Without them, 20 Vipers always win and lose
+  about one ship. With them, the Thargoids win about 9 in 10. It takes about 25
+  Vipers to make it an even match.
+- It pays to go for the motherships first. With classic flight, 20 Vipers then win
+  every battle, instead of none. With Newtonian flight they win about 9 in 10, or 8
+  in 10 around a planet.
+- It makes no difference whether thargons flock or fight each for itself.
 
 ### 10. Missiles
 

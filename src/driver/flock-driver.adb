@@ -42,6 +42,8 @@ procedure Flock.Driver is
    Teams_Alike : aliased Boolean := False;
    Same_Ships  : aliased Boolean := False;
    Planet      : aliased Boolean := False;
+   No_Thargons : aliased Boolean := False;
+   Thargons_Flock : aliased Boolean := False;
 
    procedure Load_Options;
 
@@ -146,7 +148,7 @@ procedure Flock.Driver is
               (Chosen_Reaction_Time (Team))
        else Flock.Scenarios.Prey_Behaviours (Chosen_Character (Team)));
 
-   type Tactics_Type is (Alone, Flock_Together, Focus, Spread);
+   type Tactics_Type is (Alone, Flock_Together, Focus, Motherships, Spread);
 
    function Chosen_Tactics (Team : Team_Id) return Tactics_Type;
 
@@ -156,6 +158,16 @@ procedure Flock.Driver is
    is (Flock.Scenarios.Fighter_Behaviours
          (Character => Chosen_Character (Team),
           Flocking  => Chosen_Tactics (Team) /= Alone,
+          Planet    => Planet));
+
+   function Thargon_Behaviours
+     (Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List
+   is (Flock.Scenarios.Fighter_Behaviours
+         (Character =>
+            (Flock.Scenarios.Ship_Character (Flock.Ships.Kind_Thargon)
+             with delta Reaction_Time => Chosen_Reaction_Time (Team)),
+          Flocking  => Thargons_Flock,
           Planet    => Planet));
 
    function No_Behaviours
@@ -286,13 +298,15 @@ procedure Flock.Driver is
          return Flock_Together;
       elsif Choice = "focus" then
          return Focus;
+      elsif Choice = "motherships" then
+         return Motherships;
       elsif Choice = "spread" then
          return Spread;
       elsif Choice = "alone" then
          return Alone;
       else
          raise Usage_Error with
-           "--tactics must be flock, spread, focus or alone";
+           "--tactics must be flock, spread, focus, alone or motherships";
       end if;
    end Chosen_Tactics;
 
@@ -406,8 +420,8 @@ procedure Flock.Driver is
         (Config, Tactics'Access,
          Long_Switch => "--tactics=",
          Help        =>
-           "flock (default), spread, focus or alone, for battle. For this and"
-           & " --flight, A,B gives each team its own.",
+           "flock (default), spread, focus, alone or motherships, for battle."
+           & " For this and --flight, A,B gives each team its own.",
          Argument    => "TACTICS");
       Define_Switch
         (Config, Ships'Access,
@@ -421,6 +435,15 @@ procedure Flock.Driver is
          Long_Switch => "--planet",
          Help        =>
            "Put a planet with gravity between the teams, for battle");
+      Define_Switch
+        (Config, No_Thargons'Access,
+         Long_Switch => "--no-thargons",
+         Help        => "Thargoids do not launch thargons, for battle");
+      Define_Switch
+        (Config, Thargons_Flock'Access,
+         Long_Switch => "--thargons-flock",
+         Help        =>
+           "Thargons fly as a flock, and not each for itself, for battle");
       Define_Switch
         (Config, Same_Ships'Access,
          Long_Switch => "--same-ships",
@@ -480,6 +503,8 @@ procedure Flock.Driver is
             then World.Caught.Last_Index'Image & " caught," else "")
          & (if World.Has_Fighters
             then World.Destroyed.Last_Index'Image & " destroyed," else "")
+         & (if World.Launched_Count > 0
+            then World.Launched_Count'Image & " thargons launched," else "")
          & World.Contact_Count'Image & " contacts");
    end Report;
 
@@ -517,6 +542,9 @@ procedure Flock.Driver is
       for Boid of World.Boids loop
          if not Teams.Has_Team (Boid.Team) then
             Teams.Set_Team (Boid.Team, Behaviours (Boid.Team));
+            if World.Is_Fighter (Boid.Team) then
+               Teams.Set_Drones (Boid.Team, Thargon_Behaviours (Boid.Team));
+            end if;
          end if;
       end loop;
       World.Set_Senses (Chosen_Senses (World.Boids.First_Element.Senses));
@@ -659,6 +687,9 @@ begin
                               when Spread => 1.3,
                               when others => 1.0),
                 Hidden_By_Obstacles => Planet,
+                Launches => not No_Thargons,
+                Mothership_Cost =>
+                  (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
                 others => <>));
          end loop;
          Run (World,

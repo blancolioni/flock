@@ -769,7 +769,7 @@ package body Flock.Scenarios is
           when Flock.Ships.Kind_Viper        =>
             (Real_Size => True, Gap => 6.0, Alignment => 2.0,
              Speed => 10.0, others => <>),
-          when Flock.Ships.Kind_Thargoid     =>
+          when Flock.Ships.Kind_Thargoid | Flock.Ships.Kind_Thargon =>
             (Real_Size => True, Gap => 6.0, Alignment => 0.5,
              Cohesion => 2.0, Speed => 12.0, others => <>));
 

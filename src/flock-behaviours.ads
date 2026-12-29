@@ -51,6 +51,13 @@ package Flock.Behaviours is
       List  : Behaviour_List'Class);
    --  Give Team its own list, in place of any earlier one
 
+   procedure Set_Drones
+     (Teams : in out Team_Behaviours;
+      Team  : Team_Id;
+      List  : Behaviour_List'Class);
+   --  Give the thargons of Team their own list. Otherwise they behave like
+   --  the rest of the team.
+
    function Has_Team
      (Teams : Team_Behaviours;
       Team  : Team_Id)
@@ -62,7 +69,7 @@ package Flock.Behaviours is
       Gravity : Flock.Vectors.Vector_3;
       World   : Flock.Worlds.World_Type'Class)
       return Flock.Vectors.Vector_3;
-   --  The total force from the list of the boid's team
+   --  The total force from the list of the boid's team, or of its thargons
 
 private
 
@@ -89,7 +96,8 @@ private
 
    type Team_Behaviours is tagged
       record
-         Lists : Team_Maps.Map;
+         Lists  : Team_Maps.Map;
+         Drones : Team_Maps.Map;
       end record;
 
    function Has_Team

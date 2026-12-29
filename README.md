@@ -16,6 +16,7 @@ All quantities are in SI units.
     bin/flock-driver --scenario=battle --same-ships --flight=classic,newtonian
     bin/flock-driver --scenario=battle --same-ships --tactics=spread,flock
     bin/flock-driver --scenario=battle --ships=viper,thargoid --boids=20,5 --planet
+    bin/flock-driver --scenario=battle --ships=viper,thargoid --boids=20,5 --planet --tactics=motherships
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=planet --flight=newtonian
     bin/flock-driver --scenario=orbit
@@ -143,6 +144,7 @@ divided by 100 and not by 25, or they would reach across the whole battle:
 | Fer-de-Lance | 150 | 4.5 per second | beam | 6 every 0.1 s | 150 m |
 | Viper | 180 | 4.0 per second | beam | 6 every 0.1 s | 150 m |
 | Thargoid | 600 | 4.0 per second | turret | 12.5 every second | 175 m |
+| Thargon | 150 | 3.0 per second | pulse | 15 every 0.5 s | 125 m |
 
 A turret fires in any direction, so a Thargoid does not have to aim. Shields,
 missiles, and the heat and energy that lasers cost in Oolite are left out.
@@ -153,6 +155,13 @@ Choose how teams fight with `--tactics`, one for all or a list with one for each
 - `spread`: the same, but prefer targets that no teammate attacks
 - `focus`: the same, but prefer targets that teammates attack
 - `alone`: do not align or group with teammates
+- `motherships`: stay together, and prefer Thargoids to their thargons
+
+Each Thargoid carries five thargons, small robot ships. It launches one every 1.5
+seconds once it has a target. Thargons attack whatever is nearest, each for
+itself, and never retreat. When their team has no Thargoids left they go dead:
+they drift, and nobody attacks them. `--no-thargons` keeps them aboard, and
+`--thargons-flock` makes them fly as a flock.
 
 `--ships` chooses the ship of each team: `cobra`, `fer-de-lance`, `viper` or
 `thargoid`. Each ship is flown in its own way, whatever team it is in.
@@ -199,6 +208,7 @@ One JSON document, with one frame per line:
         "goals": [{"team", "position", "radius", "reached"}],
         "boids": [{"id", "team", "position", "velocity",
                    "radius", "engine", "forward", "up", "alarm",
+                   "ship", "inert",
                    "energy", "target", "shot": {"end", "hit"}}]}
      ]}
 
@@ -216,7 +226,9 @@ Only a battle has `teams`, with the ship of each team, `destroyed`, with the ids
 of the ships destroyed so far, and these fields of a boid: `energy`, as a share
 of its maximum, `target`, the id of the ship that it attacks, and `shot`, if it
 has fired since the previous frame. `end` is where that shot ended, and `hit` the
-id of the ship that it hit, if any.
+id of the ship that it hit, if any. A thargon also has `ship`, because it differs
+from that of its team, and `inert`, which is true once it has gone dead. Thargons
+appear in `boids` when they are launched, with new ids.
 
 ## Viewer
 
@@ -237,7 +249,8 @@ one. Ships are drawn
 at their real size, except that distant ones are enlarged so that you can see
 them. Each ship's edges are lit in its team's colour, which
 turns to red when it is alarmed. In a battle, laser beams have the colour of the
-team that fires, and the panel shows the energy of each ship. The ships are from [Oolite](https://oolite.space),
+team that fires, and the panel shows the energy of each ship. Thargons go dark
+when they go dead. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md).
 Engines glow when a ship gains speed or, with Newtonian flight, when they fire. For boids that do not fly a ship, they glow
 with thrust, which the viewer works out from the change in velocity that gravity

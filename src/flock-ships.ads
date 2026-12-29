@@ -18,7 +18,8 @@ package Flock.Ships is
    --  600 m otherwise, across a whole battle.
 
    type Ship_Kind is
-     (Kind_Cobra, Kind_Fer_De_Lance, Kind_Viper, Kind_Thargoid);
+     (Kind_Cobra, Kind_Fer_De_Lance, Kind_Viper, Kind_Thargoid,
+      Kind_Thargon);
 
    type Laser_Type is
       record
@@ -37,6 +38,11 @@ package Flock.Ships is
                       (Reach    => 15_000.0 / Laser_Scale,
                        Damage   => 6.0,
                        Interval => 0.1,
+                       Turret   => False);
+   Pulse_Laser    : constant Laser_Type :=
+                      (Reach    => 12_500.0 / Laser_Scale,
+                       Damage   => 15.0,
+                       Interval => 0.5,
                        Turret   => False);
    Thargoid_Laser : constant Laser_Type :=
                       (Reach    => 17_500.0 / Laser_Scale,
@@ -63,6 +69,8 @@ package Flock.Ships is
          Recharge_Rate      : Non_Negative_Real;
          --  Energy that comes back each second
          Laser              : Laser_Type;
+         Drones             : Natural := 0;
+         --  How many thargons it carries
       end record;
    --  The limits of a ship, in metres, radians and seconds. It can roll and
    --  pitch equally well both ways, and slow down as hard as it speeds up.
@@ -90,6 +98,17 @@ package Flock.Ships is
    Fer_De_Lance   : constant Ship_Type;
    Viper          : constant Ship_Type;
    Thargoid       : constant Ship_Type;
+   Thargon        : constant Ship_Type;
+   --  A robot that a Thargoid launches
+
+   Launch_Interval : constant := 1.5;
+   --  Seconds between launches from one ship
+
+   function Is_Mothership (Ship : Ship_Type) return Boolean
+   is (Ship.Drones > 0);
+
+   function Is_Drone (Ship : Ship_Type) return Boolean
+   is (Ship.Kind = Kind_Thargon);
 
    function Ship (Kind : Ship_Kind) return Ship_Type;
 
@@ -136,7 +155,8 @@ private
      (Kind                              : Ship_Kind;
       Reach, Speed, Thrust, Roll, Pitch : Positive_Real;
       Energy, Recharge                  : Positive_Real;
-      Laser                             : Laser_Type)
+      Laser                             : Laser_Type;
+      Drones                            : Natural := 0)
       return Ship_Type
    is (Kind               => Kind,
        Radius             => Reach / Scale,
@@ -151,12 +171,13 @@ private
        Yaw_Acceleration   => 2.0 * Pitch,
        Max_Energy         => Energy,
        Recharge_Rate      => Recharge,
-       Laser              => Laser);
+       Laser              => Laser,
+       Drones             => Drones);
    --  Reach is the distance from the centre of Oolite's model to its furthest
    --  point. The other arguments are max_flight_speed, thrust,
-   --  max_flight_roll, max_flight_pitch, max_energy, energy_recharge_rate
-   --  and forward_weapon_type from Oolite's shipdata.plist. As
-   --  in Oolite, acceleration is five times thrust, and the player's ship
+   --  max_flight_roll, max_flight_pitch, max_energy, energy_recharge_rate,
+   --  forward_weapon_type and missiles from Oolite's shipdata.plist. As in
+   --  Oolite, acceleration is five times thrust, and the player's ship
    --  takes half a second to reach its full turn rate.
    --  None of these ships has its own limit for yaw, and Oolite then uses
    --  the one for pitch.
@@ -205,14 +226,19 @@ private
    Thargoid       : constant Ship_Type :=
                       From_Oolite
                         (Kind_Thargoid, 86.15, 500.0, 50.0, 2.0, 1.0,
-                         600.0, 4.0, Thargoid_Laser);
+                         600.0, 4.0, Thargoid_Laser, Drones => 5);
+   Thargon        : constant Ship_Type :=
+                      From_Oolite
+                        (Kind_Thargon, 22.18, 450.0, 40.0, 2.0, 1.0,
+                         150.0, 3.0, Pulse_Laser);
 
    function Ship (Kind : Ship_Kind) return Ship_Type
    is (case Kind is
           when Kind_Cobra        => Cobra_Mark_III,
           when Kind_Fer_De_Lance => Fer_De_Lance,
           when Kind_Viper        => Viper,
-          when Kind_Thargoid     => Thargoid);
+          when Kind_Thargoid     => Thargoid,
+          when Kind_Thargon      => Thargon);
 
    function Team_Ship (Team : Team_Id) return Ship_Type
    is (case Team mod 4 is

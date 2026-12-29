@@ -76,6 +76,13 @@ package Flock.Worlds is
          Hidden_By_Obstacles : Boolean := False;
          --  Whether it cannot see or shoot an enemy behind an obstacle. If
          --  not, it may waste shots on the obstacle.
+         Launches            : Boolean := False;
+         --  Whether ships that carry thargons launch them, one at a time,
+         --  as soon as they have a target. Thargons never retreat. They go
+         --  dead when the last mothership of their team is gone.
+         Mothership_Cost     : Positive_Real := 1.0;
+         --  A ship that carries thargons seems this many times as far away.
+         --  Less than one makes fighters go for those ships first.
       end record;
 
    procedure Set_Fighters
@@ -224,6 +231,10 @@ package Flock.Worlds is
    --  The ships that fighters have destroyed so far, in order. These are
    --  removed as well, and not counted as lost.
 
+   function Launched_Count (World : World_Type) return Natural;
+   --  Number of thargons that have joined the world. They get new ids, higher
+   --  than any before.
+
    function Contact_Count (World : World_Type) return Natural;
    --  Number of times that two boids have touched. A pair that stays in
    --  contact is counted once. Contact does not affect the boids.
@@ -296,6 +307,8 @@ private
          Touching   : Boid_Pair_Sets.Set;
          Largest    : Non_Negative_Real := 0.0;
          Lost       : Natural           := 0;
+         Launched   : Natural           := 0;
+         Highest_Id : Boid_Id'Base      := 0;
          Contacts   : Natural           := 0;
          Step_Count : Natural           := 0;
          Time       : Non_Negative_Real := 0.0;
@@ -384,6 +397,9 @@ private
 
    function Caught (World : World_Type) return Boid_Id_Vectors.Vector
    is (World.Caught);
+
+   function Launched_Count (World : World_Type) return Natural
+   is (World.Launched);
 
    function Contact_Count (World : World_Type) return Natural
    is (World.Contacts);

@@ -10,6 +10,8 @@ import viperModel from './assets/oolite/oolite_viper.dat?raw';
 import viperHull from './assets/oolite/oolite_viper_diffuse.png';
 import thargoidModel from './assets/oolite/oolite_thargoid.dat?raw';
 import thargoidHull from './assets/oolite/oolite_thargoid_diffuse.png';
+import thargonModel from './assets/oolite/oolite_thargon.dat?raw';
+import thargonHull from './assets/oolite/oolite_thargon_diffuse.png';
 
 const WARM = [0.9926, 0.9686, 0.7325];
 const COOL = [0.7325, 0.9686, 0.9926];
@@ -63,10 +65,19 @@ const SHIPS = [
   },
 ];
 
+// Launched during a battle, so no team starts with it.
+const THARGON = {
+  id: 'thargon',
+  name: 'Thargon',
+  model: thargonModel,
+  materials: { Hull: { texture: thargonHull, lights: [0.6, 0.9, 0.8] } },
+  exhausts: [],
+};
+
 // Unless the file names its ship, team 1 flies the first one, and so on. After
 // the last ship, start again.
 const shipOf = (team, id) =>
-  SHIPS.find((ship) => ship.id === id) ?? SHIPS[(team - 1) % SHIPS.length];
+  [...SHIPS, THARGON].find((ship) => ship.id === id) ?? SHIPS[(team - 1) % SHIPS.length];
 
 export const shipName = (team, id) => shipOf(team, id).name;
 
@@ -107,7 +118,8 @@ export function createShip(team, id) {
 
 // Oolite's own paint and lights, with the edges of the ship lit in the team's
 // colour. Ships too far away to see any detail get more of that colour. The
-// colour turns to red when a ship is alarmed, which needs the attribute `alarm`.
+// colour turns to red when a ship is alarmed, which needs the attribute `alarm`:
+// from 0 to 1, or -1 to turn off all lights of a dead ship.
 function paint({ texture, lights = [0, 0, 0] }, highlight) {
   const map = new THREE.TextureLoader().load(texture);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -146,9 +158,11 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         float edge = 1.0 - saturate(dot(normalize(vViewPosition), normal));
-        totalEmissiveRadiance += 0.4 * lights * lit // leaves room for the exhausts
-          + mix(highlight, vec3(1.0, 0.05, 0.03), vAlarm)
-            * (0.9 * pow(edge, 5.0 - 3.0 * vAlarm) + (0.4 + 0.4 * vAlarm) * vFar);`,
+        float alarmed = max(vAlarm, 0.0);
+        totalEmissiveRadiance += vAlarm < -0.5 ? vec3(0.1 * vFar)
+          : 0.4 * lights * lit // leaves room for the exhausts
+            + mix(highlight, vec3(1.0, 0.05, 0.03), alarmed)
+              * (0.9 * pow(edge, 5.0 - 3.0 * alarmed) + (0.4 + 0.4 * alarmed) * vFar);`,
       );
   };
   return material;

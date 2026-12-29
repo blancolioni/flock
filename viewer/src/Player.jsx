@@ -36,8 +36,10 @@ export default function Player({ recording, name }) {
   const frame = frameAt(times, time);
   const caught = recording.caught[frame];
   const destroyed = recording.destroyed[frame];
-  const left = (team) =>
-    boids.filter((b) => b.team === team && frame >= b.first && frame <= b.last).length;
+  const present = boids.filter((b) => frame >= b.first && frame <= b.last);
+  const left = (team, ship) =>
+    present.filter((b) => b.team === team && b.ship === ship && !isDead(b, frame)).length;
+  const hasThargons = (team) => boids.some((b) => b.team === team && b.ship === 'thargon');
   const goals = new Map(recording.goals[frame].map((g) => [g.team, g.reached]));
   return (
     <div className="player">
@@ -46,7 +48,7 @@ export default function Player({ recording, name }) {
       <aside className="panel">
         <h1 title={name}>{name}</h1>
         <dl>
-          <dt>Boids</dt><dd>{boids.length - recording.lost[frame] - (caught?.length ?? 0) - (destroyed?.length ?? 0)}</dd>
+          <dt>Boids</dt><dd>{present.length}</dd>
           <dt>Lost</dt><dd>{recording.lost[frame]}</dd>
           {caught && <><dt>Caught</dt><dd>{caught.length}</dd></>}
           {destroyed && <><dt>Destroyed</dt><dd>{destroyed.length}</dd></>}
@@ -69,7 +71,10 @@ export default function Player({ recording, name }) {
               <small>{shipName(team, recording.ships.get(team))}</small>
             </span>
             {destroyed ? (
-              <span className="reached">{left(team)} left</span>
+              <span className="reached">
+                {left(team)} left
+                {hasThargons(team) && <small>+ {left(team, 'thargon')} thargons</small>}
+              </span>
             ) : goals.has(team) && (
               <span className="reached">{goals.get(team)} reached</span>
             )}
@@ -126,6 +131,9 @@ export default function Player({ recording, name }) {
   );
 }
 
+// Whether a thargon has lost its last mothership.
+const isDead = (boid, frame) => frame >= (boid.deadFrom ?? Infinity);
+
 function Range({ axis, min, max }) {
   return (
     <>
@@ -148,7 +156,11 @@ const BoidList = memo(function BoidList({ boids, frame, caught, destroyed, colou
         >
           <span className="dot" style={{ background: colours[boid.team] }} />
           {boid.name}
-          {frame > boid.last ? (
+          {frame < boid.first ? (
+            <span className="lost">not launched</span>
+          ) : frame <= boid.last && isDead(boid, frame) ? (
+            <span className="lost">adrift</span>
+          ) : frame > boid.last ? (
             <span className="lost">
               {caught?.includes(boid.id) ? 'caught'
                 : destroyed?.includes(boid.id) ? 'destroyed' : 'lost'}

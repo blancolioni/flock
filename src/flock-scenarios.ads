@@ -75,6 +75,7 @@ package Flock.Scenarios is
    --  - Fers-de-Lance keep their distance.
    --  - Vipers fly fast in close formation.
    --  - Thargoids are the fastest, in a crowded swarm.
+   --  - Thargons fly like Thargoids.
 
    function Team_Character (Team : Team_Id) return Character_Type
    is (Ship_Character (Flock.Ships.Team_Ship (Team).Kind));

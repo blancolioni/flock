@@ -27,10 +27,12 @@ export function parseRecording(text) {
 
   const teamOf = new Map();
   const radiusOf = new Map();
+  const shipOf = new Map();
   for (const frame of frames) {
     for (const boid of frame.boids) {
       teamOf.set(boid.id, boid.team);
       radiusOf.set(boid.id, boid.radius);
+      if (boid.ship) shipOf.set(boid.id, boid.ship);
     }
   }
   const properties = new Map(data.obstacles.map((o) => [o.id, o]));
@@ -48,7 +50,8 @@ export function parseRecording(text) {
     goals: frames.map((frame) => frame.goals ?? []),
     boids: boids.map((track) => ({
       ...track,
-      name: `Boid ${track.id}`,
+      name: `${shipOf.get(track.id) === 'thargon' ? 'Thargon' : 'Boid'} ${track.id}`,
+      ship: shipOf.get(track.id), // only if it differs from its team's
       team: teamOf.get(track.id),
       radius: radiusOf.get(track.id), // only ships have one
       ups: track.ups ?? findUps(track),
@@ -109,6 +112,7 @@ function buildTracks(frames, key) {
         track.energies ??= new Float32Array(frames.length); // from 0 to 1
         track.energies[index] = item.energy;
       }
+      if (item.inert) track.deadFrom ??= index; // a thargon without a mothership
       if (item.engine !== undefined) {
         track.engines ??= new Float32Array(frames.length); // Newtonian flight
         track.engines[index] = item.engine;
@@ -206,13 +210,15 @@ function perpendicular(v, axis) {
   return length > 1e-3 ? across.map((value) => value / length) : null;
 }
 
-// The box around every boid, whole obstacle and goal, over all frames.
+// The box around every boid, whole obstacle and goal, over all frames. Dead
+// thargons do not count, since they can drift very far.
 function findBounds({ boids, obstacles, goals }) {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (const track of [...boids, ...obstacles]) {
     const radius = track.radius ?? 0;
-    for (let frame = track.first; frame <= track.last; frame++) {
+    const last = track.deadFrom ?? track.last;
+    for (let frame = track.first; frame <= last; frame++) {
       for (let axis = 0; axis < 3; axis++) {
         const value = track.states[frame * STRIDE + axis];
         if (value - radius < min[axis]) min[axis] = value - radius;

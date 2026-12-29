@@ -71,6 +71,11 @@ package Flock.Boids is
          Shot_Hit   : Boid_Id'Base      := 0;
          Shot_End   : Flock.Vectors.Vector_3;
          --  When it last fired, which boid it hit, and how far the shot went
+         Drones     : Natural           := 0;
+         Launch_In  : Non_Negative_Real := 0.0;
+         --  Thargons that it can still launch, and seconds until the next
+         Inert      : Boolean           := False;
+         --  A thargon without a mothership does nothing, and is left alone
       end record;
 
    function Heading (Boid : Boid_Type) return Flock.Vectors.Vector_3
@@ -96,7 +101,7 @@ package Flock.Boids is
       Flight : Ship_Flight := Classic);
    --  Put Boid in Ship, facing the way it moves. It gets the size of the
    --  ship, and keeps its velocity, within the limits of a Classic ship.
-   --  It has all of its energy.
+   --  It has all of its energy, and all of its thargons.
 
    procedure Update
      (Boid      : in out Boid_Type;

@@ -39,6 +39,7 @@ package body Flock.Worlds is
    begin
       World.Boids.Append (Boid);
       World.Largest := Real'Max (@, Boid.Radius);
+      World.Highest_Id := Boid_Id'Max (@, Boid.Id);
    end Add_Boid;
 
    ------------------

@@ -89,7 +89,8 @@ package body Flock.Simulation is
    begin
       for I in Forces'Range loop
          Forces (I) :=
-           Force (Boids (I), World.Gravity_At (Boids (I).Position));
+           (if Boids (I).Inert then Flock.Vectors.Zero
+            else Force (Boids (I), World.Gravity_At (Boids (I).Position)));
       end loop;
       World.Step (Forces, Time_Step);
    end Step;

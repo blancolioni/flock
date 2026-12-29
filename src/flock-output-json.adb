@@ -51,7 +51,10 @@ package body Flock.Output.Json is
      (Boid  : Flock.Boids.Boid_Type;
       Since : Real)
       return String
-   is (", ""energy"": "
+   is ((if Flock.Ships.Is_Drone (Boid.Ship)
+        then ", ""ship"": ""thargon""" else "")
+       & (if Boid.Inert then ", ""inert"": true" else "")
+       & ", ""energy"": "
        & Trim (Unit_Component (Boid.Energy / Boid.Ship.Max_Energy)'Image)
        & (if Boid.Target = 0 then ""
           else ", ""target"": " & Trim (Boid.Target'Image))
@@ -113,7 +116,8 @@ package body Flock.Output.Json is
           when Flock.Ships.Kind_Cobra        => "cobra",
           when Flock.Ships.Kind_Fer_De_Lance => "fer_de_lance",
           when Flock.Ships.Kind_Viper        => "viper",
-          when Flock.Ships.Kind_Thargoid     => "thargoid");
+          when Flock.Ships.Kind_Thargoid     => "thargoid",
+          when Flock.Ships.Kind_Thargon      => "thargon");
 
    function Ships_To_Json
      (World : Flock.Worlds.World_Type'Class)

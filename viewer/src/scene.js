@@ -83,10 +83,16 @@ export class FlockScene {
 
   addBoids() {
     this.sizes = new Map(); // of each boid along its longest side, in metres
-    this.fleets = this.recording.teams.map((team) => {
-      const boids = this.recording.boids.filter((boid) => boid.team === team);
+    // One fleet for each kind of ship in each team
+    const kinds = new Map(
+      this.recording.boids.map(({ team, ship }) => [`${team} ${ship}`, { team, ship }]),
+    );
+    this.fleets = [...kinds.values()].map(({ team, ship }) => {
+      const boids = this.recording.boids.filter(
+        (boid) => boid.team === team && boid.ship === ship,
+      );
       const { geometry, reach, materials, nozzles, highlight } = createShip(
-        team, this.recording.ships.get(team),
+        team, ship ?? this.recording.ships.get(team),
       );
       for (const boid of boids) {
         this.sizes.set(boid, boid.radius ? boid.radius / reach : FREE_SIZE);
@@ -314,7 +320,8 @@ export class FlockScene {
           .setPosition(position);
         mesh.setMatrixAt(index, matrix);
         exhausts.set(index, matrix, this.state.thrust);
-        alarm.setX(index, this.state.alarm);
+        const dead = this.time >= times[boid.deadFrom ?? times.length];
+        alarm.setX(index, dead ? -1 : this.state.alarm);
       });
       mesh.instanceMatrix.needsUpdate = true;
       alarm.needsUpdate = true;

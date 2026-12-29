@@ -93,6 +93,8 @@ procedure Flock_Tests is
    procedure Test_Battle_Of_Tactics;
    procedure Test_Battle_Around_Planet;
    procedure Test_Hiding;
+   procedure Test_Thargons;
+   procedure Test_Battle_With_Thargons;
    procedure Test_Teams_That_Differ;
    procedure Test_Ship_Sizes;
    procedure Test_Ship_Characters;
@@ -844,6 +846,105 @@ procedure Flock_Tests is
       Check ("battle around planet: 20 Vipers beat 5 Thargoids",
              Left (1) > 60 and then Left (2) = 0);
    end Test_Battle_Around_Planet;
+
+   -------------------------------
+   -- Test_Battle_With_Thargons --
+   -------------------------------
+
+   procedure Test_Battle_With_Thargons is
+      Kinds : constant array (Team_Id range 1 .. 2)
+                of Flock.Ships.Ship_Kind :=
+                  [Flock.Ships.Kind_Viper, Flock.Ships.Kind_Thargoid];
+
+      function Ship (Team : Team_Id) return Flock.Ships.Ship_Type
+      is (Flock.Ships.Ship (Kinds (Team)));
+
+      function Flight
+        (Unused_Team : Team_Id)
+         return Flock.Boids.Flight_Model
+      is (Flock.Boids.Newtonian);
+
+      function Behaviours
+        (Kind     : Flock.Ships.Ship_Kind;
+         Flocking : Boolean := True)
+         return Flock.Behaviours.Behaviour_List
+      is (Flock.Scenarios.Fighter_Behaviours
+            ((Flock.Scenarios.Ship_Character (Kind)
+              with delta Reaction_Time => Flock.Scenarios.Time_To_Turn),
+             Flocking));
+
+      function Fight
+        (Launches        : Boolean;
+         Mothership_Cost : Positive_Real := 1.0)
+         return Survivors;
+      --  Vipers and Thargoids left after 4 runs that start with 20 and 5
+
+      -----------
+      -- Fight --
+      -----------
+
+      function Fight
+        (Launches        : Boolean;
+         Mothership_Cost : Positive_Real := 1.0)
+         return Survivors
+      is
+         Teams    : Flock.Behaviours.Team_Behaviours;
+         Adds_Up  : Boolean := True;
+         Launched : Natural := 0;
+      begin
+         for Team in Kinds'Range loop
+            Teams.Set_Team (Team, Behaviours (Kinds (Team)));
+         end loop;
+         Teams.Set_Drones
+           (2, Behaviours (Flock.Ships.Kind_Thargon, Flocking => False));
+
+         return Left : Survivors := [others => 0] do
+            for Seed in 1 .. 4 loop
+               declare
+                  World : Flock.Worlds.World_Type :=
+                            Flock.Scenarios.Battle ([20, 5], Seed);
+               begin
+                  World.Set_Fighters
+                    (1, (Mothership_Cost => Mothership_Cost, others => <>));
+                  World.Set_Fighters
+                    (2, (Launches => Launches, others => <>));
+                  Flock.Scenarios.Set_All_Ships
+                    (World, Flight'Access, Ship'Access);
+                  for Step in 1 .. 1_200 loop
+                     Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+                  end loop;
+                  for Boid of World.Boids loop
+                     if not Flock.Ships.Is_Drone (Boid.Ship) then
+                        Left (Boid.Team) := @ + 1;
+                     end if;
+                  end loop;
+                  Launched := @ + World.Launched_Count;
+                  Adds_Up := @
+                    and then World.Boid_Count + World.Lost_Count
+                             + World.Destroyed.Last_Index
+                             = 25 + World.Launched_Count;
+               end;
+            end loop;
+            Ada.Text_IO.Put_Line
+              ("battle with thargons: " & Left (1)'Image & " to"
+               & Left (2)'Image & " left," & Launched'Image & " launched");
+            Check ("battle with thargons: every ship is accounted for",
+                   Adds_Up);
+         end return;
+      end Fight;
+
+      Without : constant Survivors := Fight (Launches => False);
+      Usual   : constant Survivors := Fight (Launches => True);
+      Clever  : constant Survivors :=
+                  Fight (Launches => True, Mothership_Cost => 0.3);
+   begin
+      Check ("battle with thargons: without them, Vipers win",
+             Without (1) > 40 and then Without (2) = 0);
+      Check ("battle with thargons: with them, Thargoids win",
+             Usual (2) > Usual (1));
+      Check ("battle with thargons: it pays to attack motherships first",
+             Clever (1) > Usual (1) and then Clever (2) < Usual (2));
+   end Test_Battle_With_Thargons;
 
    ---------------------------
    -- Test_Battle_Of_Models --
@@ -2643,6 +2744,158 @@ procedure Flock_Tests is
              Close (Boid.Velocity, (1.0, 0.0, -10.0)));
    end Test_Update;
 
+   -------------------
+   -- Test_Thargons --
+   -------------------
+
+   procedure Test_Thargons is
+
+      function New_World
+        (Launches : Boolean := True;
+         Distance : Real    := 170.0;
+         Flight   : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
+         return Flock.Worlds.World_Type;
+      --  A Thargoid in team 1, and a Cobra of team 2 at Distance along +X,
+      --  too far away to shoot back
+
+      procedure Pass_Time
+        (World : in out Flock.Worlds.World_Type;
+         Steps : Positive);
+
+      function Count_Drones (World : Flock.Worlds.World_Type) return Natural;
+
+      ------------------
+      -- Count_Drones --
+      ------------------
+
+      function Count_Drones (World : Flock.Worlds.World_Type) return Natural
+      is
+      begin
+         return Count : Natural := 0 do
+            for Boid of World.Boids loop
+               if Flock.Ships.Is_Drone (Boid.Ship) then
+                  Count := @ + 1;
+               end if;
+            end loop;
+         end return;
+      end Count_Drones;
+
+      ---------------
+      -- New_World --
+      ---------------
+
+      function New_World
+        (Launches : Boolean := True;
+         Distance : Real    := 170.0;
+         Flight   : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
+         return Flock.Worlds.World_Type
+      is
+      begin
+         return World : Flock.Worlds.World_Type := Empty_World do
+            World.Add_Boid (New_Boid (7, Zero, (1.0, 0.0, 0.0)));
+            World.Add_Boid (New_Boid (3, (Distance, 0.0, 0.0), Team => 2));
+            World.Set_Ship (1, Flock.Ships.Thargoid, Flight);
+            World.Set_Ship (2, Flock.Ships.Cobra_Mark_III, Flight);
+            World.Set_Fighters (1, (Launches => Launches, others => <>));
+            World.Set_Fighters (2);
+         end return;
+      end New_World;
+
+      ---------------
+      -- Pass_Time --
+      ---------------
+
+      procedure Pass_Time
+        (World : in out Flock.Worlds.World_Type;
+         Steps : Positive)
+      is
+         Fly_On : Flock.Behaviours.Behaviour_List;
+      begin
+         Fly_On.Append
+           (Flock.Behaviours.Separation.Separation_Behaviour'
+              (Radius => 5.0, Between_Hulls => True, others => <>), 4.0);
+         for Step in 1 .. Steps loop
+            Flock.Simulation.Step (World, Fly_On, 0.1);
+         end loop;
+      end Pass_Time;
+
+      World : Flock.Worlds.World_Type := New_World;
+   begin
+      Pass_Time (World, 2);
+      Check ("thargons: the first leaves as soon as there is a target",
+             Count_Drones (World) = 1);
+      declare
+         First : constant Flock.Boids.Boid_Type := World.Boid (3);
+      begin
+         Check ("thargons: get a new id, and the team of the mothership",
+                First.Id = 8 and then First.Team = 1);
+         Check ("thargons: start outside the mothership, fully charged",
+                World.Contact_Count = 0
+                and then Close (First.Energy, 150.0));
+      end;
+      Pass_Time (World, 14);
+      Check ("thargons: the next waits", Count_Drones (World) = 1);
+      Pass_Time (World, 2);
+      Check ("thargons: but not for long", Count_Drones (World) = 2);
+      Pass_Time (World, 100);
+      Check ("thargons: there are only five", World.Launched_Count = 5);
+
+      World := New_World (Launches => False);
+      Pass_Time (World, 50);
+      Check ("thargons: stay aboard if not allowed to leave",
+             World.Launched_Count = 0);
+      World := New_World (Distance => 400.0);
+      Pass_Time (World, 50);
+      Check ("thargons: stay aboard without a target",
+             World.Launched_Count = 0);
+
+      --  Ships that never had a mothership
+      for Flight in Flock.Boids.Ship_Flight loop
+         World := Empty_World;
+         World.Add_Boid (New_Boid (1, Zero, (5.0, 0.0, 0.0)));
+         World.Add_Boid
+           (New_Boid (2, (60.0, 0.0, 0.0), (-1.0, 0.0, 0.0), 2));
+         World.Set_Ship (1, Flock.Ships.Thargon, Flight);
+         World.Set_Ship (2, Flock.Ships.Cobra_Mark_III, Flight);
+         World.Set_Fighters (1);
+         World.Set_Fighters (2);
+         declare
+            Teams : Flock.Behaviours.Team_Behaviours;
+         begin
+            Teams.Set_Team (1, Flock.Scenarios.Fighter_Behaviours);
+            Flock.Simulation.Step (World, Teams, 0.1);
+            for Step in 1 .. 20 loop
+               Flock.Simulation.Step (World, Teams, 0.1);
+            end loop;
+         end;
+         Check ("thargons: go dead without a mothership, " & Flight'Image,
+                World.Boid (1).Inert
+                and then World.Boid (1).Last_Shot < 0.0);
+         Check ("thargons: then drift, " & Flight'Image,
+                Close (World.Boid (1).Velocity, (5.0, 0.0, 0.0), 0.7));
+         Check ("thargons: and are left alone, " & Flight'Image,
+                World.Boid (2).Target = 0
+                and then World.Boid (2).Last_Shot < 0.0);
+      end loop;
+
+      --  A robot does not know fear
+      World := Empty_World;
+      World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+      World.Set_Ship (1, Flock.Ships.Thargoid);
+      declare
+         Hurt : Flock.Boids.Boid_Type :=
+                  New_Boid (2, (0.0, 50.0, 0.0), (1.0, 0.0, 0.0));
+      begin
+         Flock.Boids.Board (Hurt, Flock.Ships.Thargon);
+         Hurt.Energy := 1.0;
+         World.Add_Boid (Hurt);
+      end;
+      World.Set_Fighters (1);
+      Pass_Time (World, 2);
+      Check ("thargons: never retreat",
+             not World.Boid (2).Retreating and then not World.Boid (2).Inert);
+   end Test_Thargons;
+
    ----------------------------
    -- Test_Teams_That_Differ --
    ----------------------------
@@ -2818,6 +3071,12 @@ begin
    end if;
    if Chosen ("hiding") then
       Test_Hiding;
+   end if;
+   if Chosen ("thargons") then
+      Test_Thargons;
+   end if;
+   if Chosen ("battle_with_thargons") then
+      Test_Battle_With_Thargons;
    end if;
    if Chosen ("teams_that_differ") then
       Test_Teams_That_Differ;
