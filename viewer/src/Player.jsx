@@ -18,7 +18,7 @@ export default function Player({ recording, name }) {
 
   useEffect(() => {
     scene.current = new FlockScene(
-      container.current, recording, setTime, () => setPlaying(false),
+      container.current, recording, setTime, () => setPlaying(false), setAttached,
     );
     return () => scene.current.dispose();
   }, [recording]);
@@ -186,8 +186,12 @@ function Strength({ name, value }) {
 
 // Memoised, because the player renders again on every animation frame.
 const BoidList = memo(function BoidList({ recording, boids, frame, aboard, caught, destroyed, arrived, colours, attached, onAttach }) {
+  const list = useRef(null);
+  useEffect(() => { // it may have been chosen in the view
+    if (attached !== null) list.current.children[attached].scrollIntoView({ block: 'nearest' });
+  }, [attached]);
   return (
-    <div className="boids">
+    <div className="boids" ref={list}>
       {boids.map((boid, index) => (
         <button
           key={boid.id}

@@ -4,16 +4,20 @@ import { findBandHits } from './band-hits.js';
 import { Bands } from './bands.js';
 import { Exhausts } from './exhaust.js';
 import { Fight } from './fight.js';
+import { pickBoid } from './pick.js';
 import { frameAt, sampleTrack } from './recording.js';
 import { createShip, enlargement, FREE_SIZE, packConditions } from './ships.js';
 
+const CLICK_MOVE = 4; // a pointer that moves further than this turns the view, in pixels
+
 // Draws one recording, and owns the playback clock and the camera.
 export class FlockScene {
-  constructor(container, recording, onTime, onEnd) {
+  constructor(container, recording, onTime, onEnd, onChoose) {
     this.container = container;
     this.recording = recording;
     this.onTime = onTime;
     this.onEnd = onEnd;
+    this.onChoose = onChoose; // called with the index of a ship that is clicked
     this.time = recording.times[0];
     this.endTime = recording.times[recording.times.length - 1];
     this.playing = false;
@@ -70,6 +74,7 @@ export class FlockScene {
     this.renderer.domElement.addEventListener('wheel', this.onWheel, {
       passive: false,
     });
+    this.addPointer();
 
     this.resize();
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -77,6 +82,48 @@ export class FlockScene {
     this.resetView();
     this.lastTick = performance.now();
     this.renderer.setAnimationLoop(() => this.tick());
+  }
+
+  // Choose ships by clicking on them. Dragging is left to the controls of the camera.
+  addPointer() {
+    const canvas = this.renderer.domElement;
+    let pressed = null;
+    this.pointerListeners = {
+      pointerdown: (event) => {
+        pressed = event.isPrimary && event.button === 0 ? [event.clientX, event.clientY] : null;
+      },
+      pointermove: (event) => {
+        if (event.buttons !== 0) return;
+        canvas.style.cursor = this.pick(event) === null ? '' : 'pointer';
+      },
+      pointerup: (event) => {
+        if (!pressed || !event.isPrimary) return;
+        const moved = Math.hypot(event.clientX - pressed[0], event.clientY - pressed[1]);
+        pressed = null;
+        if (moved > CLICK_MOVE) return;
+        const index = this.pick(event);
+        if (index !== null) this.onChoose(index);
+      },
+      pointercancel: () => { pressed = null; },
+    };
+    for (const [type, listener] of Object.entries(this.pointerListeners)) {
+      canvas.addEventListener(type, listener);
+    }
+  }
+
+  // The index of the ship under the pointer, or null.
+  pick(event) {
+    const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
+    const { boids, obstacles } = this.recording;
+    const boid = pickBoid({
+      x: event.clientX - left, y: event.clientY - top, width, height,
+      camera: this.camera,
+      fleets: this.fleets.filter((fleet) => fleet.ship !== 'missile'),
+      rocks: this.obstacleGroups.flatMap((group, index) => (
+        group.visible ? [{ position: group.position, radius: obstacles[index].radius }] : []
+      )),
+    });
+    return boid && boids.indexOf(boid);
   }
 
   addBoids() {
@@ -114,7 +161,7 @@ export class FlockScene {
       mesh.frustumCulled = false;
       const exhausts = new Exhausts(nozzles, boids.length);
       this.scene.add(mesh, exhausts.mesh);
-      return { team, boids, mesh, exhausts, highlight, alarm, conditions, partCount };
+      return { team, ship, boids, mesh, exhausts, highlight, alarm, conditions, partCount };
     });
   }
 
@@ -365,6 +412,9 @@ export class FlockScene {
     this.resizeObserver.disconnect();
     this.controls.dispose();
     this.renderer.domElement.removeEventListener('wheel', this.onWheel);
+    for (const [type, listener] of Object.entries(this.pointerListeners)) {
+      this.renderer.domElement.removeEventListener(type, listener);
+    }
     this.scene.traverse((object) => {
       object.geometry?.dispose();
       for (const material of [object.material ?? []].flat()) {
