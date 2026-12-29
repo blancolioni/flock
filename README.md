@@ -456,7 +456,7 @@ One JSON document, with one frame per line:
         "blasts": [{"kind", "time", "position", "radius"}],
         "contacts",
         "obstacles": [{"id", "position", "velocity"}],
-        "goals": [{"team", "position", "radius", "reached"}],
+        "goals": [{"team", "position", "radius", "reached", "haven"}],
         "boids": [{"id", "team", "position", "velocity",
                    "radius", "engine", "forward", "up", "alarm",
                    "ship", "inert",
@@ -468,7 +468,8 @@ One JSON document, with one frame per line:
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
 parameter (G times mass) in m^3/s^2. `lost` and `contacts` are running totals.
 Lost boids no longer appear in `boids`. `goals` has the waypoint that each team
-with a route is heading for, and how many it has reached so far. `forward` and
+with a route is heading for, and how many it has reached so far. `haven` is only there if
+its boids are safe when they get to it. `forward` and
 `up` are unit vectors that say which way a ship points, and `radius` is that of
 the sphere that just holds it. Boids that do not fly a ship do not have them.
 `engine` is the acceleration from the main engine, for Newtonian flight only.
@@ -527,6 +528,7 @@ when they go dead. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md). Ships made
 from parts are drawn from the parts in the file. Damaged parts get darker, and broken ones
 are black. The panel lists what the ship that you follow has lost, and shows its shields.
+Waypoints are only shown if nobody fights. In a convoy you see where the traders are going.
 Engines glow when a ship gains speed or, with Newtonian flight, when they fire. For boids that do not fly a ship, they glow
 with thrust, which the viewer works out from the change in velocity that gravity
 does not explain.

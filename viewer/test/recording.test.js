@@ -64,6 +64,16 @@ test('goals are read, included in the bounds, and optional', () => {
   assert.deepEqual(r.bounds, { min: [0, -5, -5], max: [55, 5, 5] });
 });
 
+test('hides waypoints from battles, but not a haven', () => {
+  const at = (team, x, extra) => ({ team, position: [x, 0, 0], radius: 5, reached: 0, ...extra });
+  const r = parseRecording(file([
+    { destroyed: [], boids: [boid(1, [0, 0, 0], [0, 0, 0])],
+      goals: [at(1, 50, { haven: true }), at(2, 900)] },
+  ]));
+  assert.deepEqual(r.goals[0].map((g) => g.team), [1]);
+  assert.equal(r.bounds.max[0], 55);
+});
+
 test('finds the frame for a time', () => {
   const times = [0, 2, 4];
   assert.deepEqual([-1, 0, 1.9, 2, 4, 9].map((t) => frameAt(times, t)), [0, 0, 0, 1, 2, 2]);

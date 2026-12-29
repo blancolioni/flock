@@ -193,6 +193,12 @@ package Flock.Worlds is
    --  Make the goal of Team a safe place: each of its boids that gets there
    --  has arrived, and leaves the world
 
+   function Is_Haven
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean;
+   --  Whether the goal of Team is a safe place
+
    function Has_Haven (World : World_Type) return Boolean;
    --  Whether any team has a safe place to go to
 
@@ -584,6 +590,12 @@ private
 
    function Arrived (World : World_Type) return Boid_Id_Vectors.Vector
    is (World.Arrived);
+
+   function Is_Haven
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean
+   is (World.Havens.Contains (Team));
 
    function Has_Haven (World : World_Type) return Boolean
    is (not World.Havens.Is_Empty);

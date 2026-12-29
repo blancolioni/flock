@@ -60,8 +60,10 @@ export function parseRecording(text) {
   const recording = {
     times,
     steps: frames.map((frame, i) => frame.step ?? i), // of the simulator
-    // Files written before goals were added do not have this field
-    goals: frames.map((frame) => frame.goals ?? []),
+    // Files written before goals were added do not have this field. Fighters only have
+    // a waypoint to patrol around, so in a battle only a haven is worth seeing.
+    goals: frames.map((frame) =>
+      (frame.goals ?? []).filter((goal) => !frame.destroyed || goal.haven)),
     boids: boids.map((track, index) => ({
       ...track,
       name: names[index],

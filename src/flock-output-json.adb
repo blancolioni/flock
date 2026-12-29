@@ -156,12 +156,14 @@ package body Flock.Output.Json is
    function Goal_To_Json
      (Team     : Team_Id;
       Waypoint : Flock.Routes.Waypoint_Type;
-      Reached  : Natural)
+      Reached  : Natural;
+      Haven    : Boolean)
       return String
    is ("{""team"": " & Trim (Team'Image)
        & ", ""position"": " & To_Json (Waypoint.Position)
        & ", ""radius"": " & To_Json (Waypoint.Radius)
-       & ", ""reached"": " & Trim (Reached'Image) & "}");
+       & ", ""reached"": " & Trim (Reached'Image)
+       & (if Haven then ", ""haven"": true" else "") & "}");
 
    function To_Json (Missile : Flock.Missiles.Missile_Type) return String
    is ("{""id"": " & Trim (Missile.Id'Image)
@@ -482,7 +484,8 @@ package body Flock.Output.Json is
               (Writer.File,
                (if First then "" else ", ")
                & Goal_To_Json
-                   (Team, World.Goal (Team), World.Reached_Count (Team)));
+                   (Team, World.Goal (Team), World.Reached_Count (Team),
+                    World.Is_Haven (Team)));
             First := False;
          end if;
       end loop;
