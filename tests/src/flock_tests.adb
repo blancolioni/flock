@@ -34,7 +34,7 @@ with Flock.Ships;
 with Flock.Ships.Newtonian;
 with Flock.Simulation;
 with Flock.Vectors;
-with Flock.Worlds;
+with Flock.Worlds.Lines;
 
 with Fragile_Builds;
 
@@ -75,6 +75,8 @@ procedure Flock_Tests is
    is (Norm (Left - Right) <= Tolerance);
 
    procedure Test_Vectors;
+   procedure Test_Bands;
+   procedure Test_Line_Of_Battle;
    procedure Test_Designs;
    procedure Test_Large_Ships;
    procedure Test_Large_Battle;
@@ -1946,6 +1948,317 @@ procedure Flock_Tests is
              and then Flock.Metrics.Spread (World) in 5.0 .. 50.0);
    end Test_Cruising;
 
+   ----------------
+   -- Test_Bands --
+   ----------------
+
+   procedure Test_Bands is
+      use Flock.Builds;
+      use Flock.Builds.Modular;
+      use Flock.Ships;
+
+      Ahead    : constant Vector_3 := (1.0, 0.0, 0.0);
+      Up       : constant Vector_3 := (0.0, 1.0, 0.0);
+      To_Right : constant Vector_3 := (0.0, 0.0, 1.0);
+
+      Folder : constant String :=
+                 (if Ada.Directories.Exists ("ships") then "ships/"
+                  else "../ships/");
+
+      Waller : constant Modular_Build :=
+                 Flock.Builds.Modular.Files.Read
+                   (Folder & "ship-of-the-wall.ship");
+
+      package Real_Functions is
+        new Ada.Numerics.Generic_Elementary_Functions (Real);
+
+      function After (Hits : Hit_Array) return Modular_Build;
+
+      function Beam_From
+        (Way    : Vector_3;
+         Damage : Real := 1_000.0)
+         return Hit_Type
+      is (Beam, Damage, -Way, (0.5, 0.5, 0.5), 1.0);
+
+      function Without_Drives return Modular_Build;
+
+      function Duel
+        (Heading : Vector_3;
+         Steps   : Natural;
+         Habits  : Flock.Worlds.Fighter_Type)
+         return Flock.Worlds.World_Type;
+      --  Two ships of the wall, 130 m apart along X. The first one is square
+      --  to that, and the second one has this Heading. Nobody uses engines.
+
+      function Condition
+        (World : Flock.Worlds.World_Type;
+         Id    : Boid_Id)
+         return Real
+      is (if World.Contains (Id)
+          then World.Boid (World.Find (Id)).Condition else 0.0);
+
+      -----------
+      -- After --
+      -----------
+
+      function After (Hits : Hit_Array) return Modular_Build is
+      begin
+         return Build : Modular_Build := Waller do
+            Build.Take_Damage (Hits);
+         end return;
+      end After;
+
+      ----------
+      -- Duel --
+      ----------
+
+      function Duel
+        (Heading : Vector_3;
+         Steps   : Natural;
+         Habits  : Flock.Worlds.Fighter_Type)
+         return Flock.Worlds.World_Type
+      is
+         Slow : constant := 1.0E-6;
+         --  Ships start out pointing the way they move
+      begin
+         return World : Flock.Worlds.World_Type := Empty_World do
+            World.Add_Boid (New_Boid (1, Zero, To_Right * Slow));
+            World.Add_Boid
+              (New_Boid (2, Ahead * 130.0, Heading * Slow, Team => 2));
+            World.Set_Ship (1, Waller, Flock.Boids.Newtonian);
+            World.Set_Ship (2, Waller, Flock.Boids.Newtonian);
+            World.Set_Fighters (1, Habits);
+            World.Set_Fighters (2, Habits);
+            for Step in 1 .. Steps loop
+               World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+               exit when World.Boid_Count < 2;
+            end loop;
+         end return;
+      end Duel;
+
+      --------------------
+      -- Without_Drives --
+      --------------------
+
+      function Without_Drives return Modular_Build is
+         Parts : Part_Array := Waller.Parts;
+      begin
+         for Part of Parts loop
+            if Part.Kind = Band_Drive then
+               Part.Worn := Part.Strength;
+            end if;
+         end loop;
+         return Create (Kind_Capital_Ship, Parts);
+      end Without_Drives;
+
+      Fixed : constant Flock.Worlds.Fighter_Type :=
+                (Keeps_Course => True, Missiles => Flock.Worlds.Fire_Early,
+                 others => <>);
+      Free  : constant Flock.Worlds.Fighter_Type :=
+                (Shows_Best_Side => True, others => <>);
+   begin
+      Check ("bands: a direction belongs to one of six faces",
+             Face_Toward (Ahead) = Bow
+             and then Face_Toward (-Ahead) = Stern
+             and then Face_Toward (Up) = Top
+             and then Face_Toward (-Up) = Bottom
+             and then Face_Toward (-To_Right) = Left_Side
+             and then Face_Toward (Normalise ((1.0, 0.1, 0.8))) = Right_Side);
+      Check ("bands: every face looks its own way",
+             (for all Face in Ship_Face => Face_Toward (Outward (Face))
+                                           = Face));
+
+      declare
+         Level : constant Attitude_Type := (others => <>);
+         Way   : constant Vector_3 := Normalise ((0.2, 0.7, -0.4));
+         Angle : constant Real := Roll_To_Show (Level, Way, Right_Side);
+         Half  : Attitude_Type := Level;
+      begin
+         --  Rolling to the right by an angle turns Up this way
+         Half.Up := Up * Real_Functions.Cos (Angle)
+           + Right (Level) * Real_Functions.Sin (Angle);
+         Check ("bands: rolling turns a side to the enemy",
+                Close (To_Ship (Half, Way).Y, 0.0, 1.0E-9)
+                and then To_Ship (Half, Way).Z > 0.0);
+         Check ("bands: a ship turns square to the enemy",
+                Close (Dot (Broadside_On (Level, Way, Zero), Way), 0.0,
+                       1.0E-9)
+                and then Broadside_On (Level, Ahead, Up) = Up);
+      end;
+
+      Check ("bands: nothing gets through the top or the bottom",
+             After ([Beam_From (Up, 1.0E6), Beam_From (-Up, 1.0E6)]).Parts
+             = Waller.Parts);
+      Check ("bands: a wall takes damage first",
+             After ([Beam_From (To_Right)]).Condition = 1.0
+             and then After ([Beam_From (To_Right)]).Performance.Walls
+                      = [Left_Side => 1.0, Right_Side => 2.0 / 3.0]);
+      Check ("bands: but not without end",
+             After ([1 .. 5 => Beam_From (To_Right)]).Condition < 1.0);
+      Check ("bands: the bow and the stern are open",
+             After ([Beam_From (Ahead)]).Condition < 1.0
+             and then After ([Beam_From (-Ahead)]).Condition < 1.0);
+      declare
+         Build : Modular_Build := Without_Drives;
+      begin
+         Check ("bands: they are gone with the drives",
+                Waller.Has_Bands and then not Build.Has_Bands
+                and then not Build.Performance.Has_Bands
+                and then not Build.Can_Stop (Beam_From (Up)));
+         Build.Take_Damage ([Beam_From (Up)]);
+         Check ("bands: and then the top is open too", Build.Condition < 1.0);
+         Build := After ([Beam_From (To_Right)]);
+         Build.Recover (1.0);
+         Check ("bands: walls come back slowly",
+                Build.Performance.Walls (Right_Side) in 0.667 .. 0.68);
+      end;
+      Check ("bands: they need fuel",
+             not Waller.With_Fuel (0.0).Performance.Has_Bands);
+
+      declare
+         Ship  : constant Performance_Type := Waller.Performance;
+         Level : constant Attitude_Type := (others => <>);
+
+         function Bearing (Way : Vector_3) return Natural
+         is ([for Laser of Ship.Weapons (1 .. Ship.Weapon_Count) =>
+                (if Turret_Covers (Laser, Level, Way) then 1 else 0)]'Reduce
+             ("+", 0));
+      begin
+         Check ("bands: a broadside is much stronger than the bow",
+                Bearing (To_Right) = 9 and then Bearing (-To_Right) = 9
+                and then Bearing (Ahead) = 2);
+         Check ("bands: and nothing can be fired through a band",
+                Bearing (Up) = 0
+                and then Bearing (Normalise ((0.0, 1.0, 0.9))) = 0);
+      end;
+
+      --  Crossing the T: one ship has its bow to the broadside of the other
+      declare
+         Crossed  : constant Flock.Worlds.World_Type :=
+                      Duel (-Ahead, 1_000, Fixed);
+         Parallel : constant Flock.Worlds.World_Type :=
+                      Duel (To_Right, Crossed.Step_Count, Fixed);
+      begin
+         Ada.Text_IO.Put_Line
+           ("     crossed after" & Crossed.Time'Image & " s:"
+            & Condition (Crossed, 1)'Image & Condition (Crossed, 2)'Image
+            & ", parallel:" & Condition (Parallel, 1)'Image
+            & Condition (Parallel, 2)'Image);
+         Check ("bands: crossing in front of an enemy destroys it for free",
+                Condition (Crossed, 1) > 0.95
+                and then Condition (Crossed, 2) = 0.0);
+         Check ("bands: side by side, both are badly damaged by then",
+                Condition (Parallel, 1) in 0.05 .. 0.7
+                and then Condition (Parallel, 2) in 0.05 .. 0.7);
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type := Duel (-Ahead, 100, Free);
+      begin
+         Check ("bands: free to turn, a crossed ship turns its side too",
+                abs World.Boid (1).Attitude.Forward.X < 0.01
+                and then World.Boid (2).Attitude.Forward.X > -0.7
+                and then (for all Boid of World.Boids =>
+                            abs Boid.Attitude.Up.X < 0.01));
+         Check ("bands: slowly, because its thrusters are damaged",
+                World.Boid (2).Ship.Yaw_Acceleration
+                < 0.8 * World.Boid (1).Ship.Yaw_Acceleration);
+         World := Duel (To_Right, 700, Free);
+         Check ("bands: with weak walls they hide behind a band",
+                (for some Boid of World.Boids =>
+                   Boid.Hiding and then abs Boid.Attitude.Up.X > 0.7));
+         World := Duel (To_Right, 700, (Free with delta Rolls_Away => False));
+         Check ("bands: unless their pilots do not roll away",
+                (for all Boid of World.Boids => not Boid.Hiding));
+      end;
+
+      declare
+         World : constant Flock.Worlds.World_Type :=
+                   Duel (To_Right, 1, Fixed);
+      begin
+         Check ("bands: eight missiles leave the side at once",
+                World.Missile_Counts.Launched = 16
+                and then World.Boid (1).Missiles = Waller.Missiles - 8);
+         Check ("bands: spread out along the ship",
+                (for all I in 1 .. World.Missile_Count =>
+                   (for all J in 1 .. I - 1 =>
+                      Norm (World.Missile (I).Position
+                            - World.Missile (J).Position) > 5.0)));
+         Check ("bands: point defence stops some of them, but not all",
+                Duel (To_Right, 100, Fixed).Missile_Counts.Shot_Down
+                  in 2 .. 14
+                and then Duel (To_Right, 100, Fixed).Missile_Counts.Hit > 0);
+      end;
+   end Test_Bands;
+
+   -------------------------
+   -- Test_Line_Of_Battle --
+   -------------------------
+
+   procedure Test_Line_Of_Battle is
+      use Flock.Builds.Modular;
+
+      Folder : constant String :=
+                 (if Ada.Directories.Exists ("ships") then "ships/"
+                  else "../ships/");
+      Waller : constant Modular_Build :=
+                 Flock.Builds.Modular.Files.Read
+                   (Folder & "ship-of-the-wall.ship");
+      Teams  : Flock.Behaviours.Team_Behaviours;
+      World  : Flock.Worlds.World_Type := Empty_World;
+
+      function Depth return Real
+      is (Real'Max (abs (World.Boid (1).Position.X
+                         - World.Boid (2).Position.X),
+                    abs (World.Boid (2).Position.X
+                         - World.Boid (3).Position.X)));
+      --  How far the ships are in front of each other
+
+   begin
+      World.Add_Boid (New_Boid (1, (0.0, 90.0, 0.0), (1.0, 0.0, 0.0)));
+      World.Add_Boid (New_Boid (2, (-60.0, 0.0, 0.0), (1.0, 0.0, 0.0)));
+      World.Add_Boid (New_Boid (3, (30.0, -80.0, 20.0), (1.0, 0.0, 0.0)));
+      World.Add_Boid (New_Boid (4, (450.0, 0.0, 0.0), Team => 2));
+      for Team in Team_Id range 1 .. 2 loop
+         World.Set_Ship (Team, Waller, Flock.Boids.Newtonian);
+      end loop;
+      World.Set_Fighters
+        (1, (Keeps_Line => True, Shows_Best_Side => True, others => <>));
+      World.Set_Fighters (2);
+      Teams.Set_Team
+        (1, Flock.Scenarios.Fighter_Behaviours
+              (Flock.Scenarios.Ship_Character
+                   (Flock.Ships.Kind_Capital_Ship)));
+
+      Check ("line: a ship on its own is not in one",
+             not Flock.Worlds.Lines.Station (World, World.Boid (4), 30.0)
+                   .Exists);
+      declare
+         First  : constant Flock.Worlds.Lines.Station_Type :=
+                    Flock.Worlds.Lines.Station (World, World.Boid (1), 30.0);
+         Second : constant Flock.Worlds.Lines.Station_Type :=
+                    Flock.Worlds.Lines.Station (World, World.Boid (2), 30.0);
+      begin
+         Check ("line: it is square to the enemy",
+                First.Exists and then Second.Exists
+                and then Close (Dot (First.Heading, First.Way), 0.0, 1.0E-9));
+         Check ("line: all point the same way",
+                Close (First.Heading, Second.Heading, 1.0E-9));
+         Check ("line: with room for each ship",
+                Close (Norm (First.Place - Second.Place),
+                       2.0 * World.Boid (1).Radius + 30.0, 1.0E-9));
+      end;
+
+      Check ("line: the ships start 90 m in front of each other",
+             Depth = 90.0);
+      for Step in 1 .. 300 loop
+         Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+      end loop;
+      Ada.Text_IO.Put_Line ("     depth after 30 s:" & Depth'Image);
+      Check ("line: and are soon beside each other", Depth < 30.0);
+      Check ("line: without touching", World.Contact_Count = 0);
+   end Test_Line_Of_Battle;
+
    ------------------
    -- Test_Designs --
    ------------------
@@ -2144,10 +2457,45 @@ procedure Flock_Tests is
          Check ("a design can have four weapons",
                 Message (Start & Hull & Gun & Gun & Gun & Gun) = "");
          Check_Message
-           ("17 weapons",
-            Start & Hull & Gun & Gun & Gun & Gun & Gun & Gun & Gun & Gun & Gun
-            & Gun & Gun & Gun & Gun & Gun & Gun & Gun & Gun,
-            "boat: a ship can have at most 16 weapons");
+           ("33 weapons",
+            Start & Hull & [for I in 1 .. 33 * Gun'Length =>
+                              Gun (Gun'First + (I - 1) mod Gun'Length)],
+            "boat: a ship can have at most 32 weapons");
+         Check ("a turret can be for missiles only",
+                Parse (Start & Hull & Gun & "turret up" & LF
+                       & "targets missiles", "boat").Parts (2)
+                  .Laser.Point_Defence);
+         Check_Message
+           ("a turret for something else",
+            Start & Hull & Gun & "turret up" & LF & "targets asteroids",
+            "boat:14: targets must be missiles, or left out");
+         Check_Message
+           ("point defence that cannot turn",
+            Start & Hull & Gun & "targets missiles",
+            "boat:13: only a turret can have targets");
+      end;
+
+      declare
+         Tubes : constant String :=
+                   "launcher" & LF & "mass 1" & LF & "size 1 1 1" & LF
+                   & "strength 5" & LF & "missiles 9" & LF;
+      begin
+         Check_Message
+           ("a launcher without tubes",
+            Start & Hull & Tubes & "tubes 0" & LF & "face left",
+            "boat:11: tubes must be above zero");
+         Check_Message
+           ("a launcher that faces nowhere",
+            Start & Hull & Tubes & "tubes 2", "boat:6: launcher has no face");
+         Check_Message
+           ("a launcher that faces the wrong way",
+            Start & Hull & Tubes & "tubes 2" & LF & "face port",
+            "boat:12: face must be up, down, left, right, forward or back");
+         Check_Message
+           ("a band drive without walls",
+            Start & Hull & "band-drive" & LF & "mass 1" & LF & "size 1 1 1"
+            & LF & "strength 5" & LF & "thrust 9" & LF & "recharge 1",
+            "boat:6: band-drive has no wall");
       end;
 
       begin
@@ -5300,6 +5648,12 @@ begin
    end if;
    if Chosen ("modular_ships") then
       Test_Modular_Ships;
+   end if;
+   if Chosen ("bands") then
+      Test_Bands;
+   end if;
+   if Chosen ("line_of_battle") then
+      Test_Line_Of_Battle;
    end if;
    if Chosen ("designs") then
       Test_Designs;

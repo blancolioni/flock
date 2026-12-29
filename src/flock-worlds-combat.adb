@@ -2,6 +2,7 @@ with Ada.Numerics.Generic_Elementary_Functions;
 
 with Flock.Ships;
 with Flock.Worlds.Launching;
+with Flock.Worlds.Lines;
 with Flock.Worlds.Missile_Combat;
 
 package body Flock.Worlds.Combat is
@@ -28,6 +29,14 @@ package body Flock.Worlds.Combat is
    Memory : constant := 5.0;
    --  A pilot knows where a ship that hit it is, seen or not, for this many
    --  seconds
+
+   Weak_Wall : constant := 0.05;
+   --  A pilot turns the other wall to the enemy if the one that faces it is
+   --  less full than this. If neither is better, it hides.
+
+   Good_Wall : constant := 0.2;
+   --  It stays hidden until one of its walls is this full. A pilot who hides
+   --  sooner or longer is safer, but gives up too much of its fire.
 
    type Hash is mod 2 ** 64;
 
@@ -65,6 +74,31 @@ package body Flock.Worlds.Combat is
    Tougher : constant := 1.15;
    --  A pilot turns one end to the enemy if it is this many times as tough
    --  as the other
+
+   function Fights_In_Bands
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Boid.Ship.Has_Bands
+       and then Shows_Best_Side (World, Boid)
+       and then not World.Fighters (Boid.Team).Keeps_Course);
+
+   function Battle_Range
+     (Boid : Flock.Boids.Boid_Type)
+      return Real
+   is (1.2 * Real'Max
+         (Flock.Ships.Reach (Boid.Ship),
+          (if Boid.Missiles > 0
+             and then Flock.Ships.Launches_Salvos (Boid.Ship)
+           then Flock.Missiles.Reach else 0.0)));
+   --  A ship with bands turns its side to an enemy within this distance
+
+   function Roll_To_Hide
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Real;
+   --  How far to roll to put the bands between Boid and as many enemies as
+   --  possible
 
    procedure Shoot
      (World     : in out World_Type'Class;
@@ -124,6 +158,15 @@ package body Flock.Worlds.Combat is
                     Flock.Boids.Nearest_Point (Target, Boid.Position)
                     - Boid.Position;
       begin
+         if Fights_In_Bands (World, Boid)
+           and then Norm (Offset) - Flock.Boids.Girth (Target)
+             <= Battle_Range (Boid)
+         then
+            return Flock.Ships.Broadside_On
+              (Boid.Attitude, Normalise (Target.Position - Boid.Position),
+               Near => Lines.Station (World, Boid, Gap => 0.0).Heading);
+         end if;
+
          if Shows_Best_Side (World, Boid)
            and then not Flock.Ships.Must_Aim (Boid.Ship)
            and then Norm (Offset) - Flock.Boids.Girth (Target)
@@ -439,6 +482,12 @@ package body Flock.Worlds.Combat is
       for Boid of World.Boids loop
          if Is_Armed (World, Boid) then
             Update_Retreat (Boid, World.Fighters (Boid.Team));
+            Boid.Hiding :=
+              Fights_In_Bands (World, Boid)
+              and then World.Fighters (Boid.Team).Rolls_Away
+              and then
+                (for all Wall of Boid.Ship.Walls =>
+                   Wall < (if Boid.Hiding then Good_Wall else Weak_Wall));
          end if;
       end loop;
       Stop_Drones (World);
@@ -482,6 +531,32 @@ package body Flock.Worlds.Combat is
                 (if Shows_Best_Side (World, Boid)
                  then World.Find (Boid.Target) else 0);
    begin
+      if Index > 0 and then Fights_In_Bands (World, Boid) then
+         if Boid.Hiding then
+            return Roll_To_Hide (World, Boid);
+         end if;
+
+         declare
+            use Flock.Ships;
+            Way    : constant Vector_3 :=
+                       Normalise
+                         (World.Boids (Index).Position - Boid.Position);
+            Facing : constant Ship_Side :=
+                       (if To_Ship (Boid.Attitude, Way).Z < 0.0
+                        then Left_Side else Right_Side);
+            Other  : constant Ship_Side :=
+                       (if Facing = Left_Side then Right_Side
+                        else Left_Side);
+         begin
+            return Roll_To_Show
+              (Boid.Attitude, Way,
+               (if Boid.Ship.Walls (Facing) < Weak_Wall
+                  and then Boid.Ship.Walls (Other)
+                           > Boid.Ship.Walls (Facing) + 0.2
+                then Other else Facing));
+         end;
+      end if;
+
       return
         (if Index = 0 then 0.0
          else Flock.Ships.Roll_To_Fire
@@ -490,6 +565,41 @@ package body Flock.Worlds.Combat is
               (Flock.Boids.Nearest_Point (World.Boids (Index), Boid.Position)
                - Boid.Position)));
    end Roll;
+
+   ------------------
+   -- Roll_To_Hide --
+   ------------------
+
+   function Roll_To_Hide
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Real
+   is
+      X, Y : Real := 0.0;
+   begin
+      --  A band on one side is as good as one on the other. So take the
+      --  mean of twice the angle to each enemy, and halve that.
+      for Other of World.Boids loop
+         if Is_Enemy (World, Boid, Other)
+           and then Norm (Other.Position - Boid.Position)
+                    <= Battle_Range (Boid)
+         then
+            declare
+               Way   : constant Vector_3 :=
+                         Flock.Ships.To_Ship
+                           (Boid.Attitude,
+                            Normalise (Other.Position - Boid.Position));
+               --  Its angle from straight up has these as its cosine and
+               --  sine, times the same length
+            begin
+               X := @ + Way.Y ** 2 - Way.Z ** 2;
+               Y := @ + 2.0 * Way.Y * Way.Z;
+            end;
+         end if;
+      end loop;
+      return (if X = 0.0 and then Y = 0.0 then 0.0
+              else Real_Functions.Arctan (Y => Y, X => X) / 2.0);
+   end Roll_To_Hide;
 
    -----------
    -- Shoot --
@@ -544,6 +654,14 @@ package body Flock.Worlds.Combat is
       --  A turret that cannot point at what the pilot attacks, because the
       --  ship is in the way, fires at the nearest enemy that it can hit. On
       --  a large ship they all do, whatever the pilot attacks.
+
+      function Fires_At_Missile return Boolean;
+      --  Point defence takes the nearest missile that it can hit, whoever
+      --  that chases
+
+      Has_Point_Defence : constant Boolean :=
+                            (for some I in 1 .. Boid.Ship.Weapon_Count =>
+                               Boid.Ship.Weapons (I).Point_Defence);
 
       --------------
       -- Can_Fire --
@@ -654,6 +772,7 @@ package body Flock.Worlds.Combat is
             begin
                if Distance < Nearest
                  and then Is_Enemy (World, Boid, Other)
+                 and then not Flock.Boids.Shows_Band (Other, Muzzle)
                  and then Can_Fire_At (I)
                  and then not Missile_Combat.Is_Hidden
                                 (World, Boid, Other.Position)
@@ -665,6 +784,34 @@ package body Flock.Worlds.Combat is
          end loop;
          return Best > 0 and then Can_Fire_At (Best);
       end Fires_At_Other;
+
+      ----------------------
+      -- Fires_At_Missile --
+      ----------------------
+
+      function Fires_At_Missile return Boolean is
+         Best    : Natural := 0;
+         Nearest : Real := Laser.Reach + Flock.Missiles.Radius;
+      begin
+         for I in 1 .. World.Missiles.Last_Index loop
+            declare
+               Missile  : Flock.Missiles.Missile_Type renames
+                            World.Missiles (I);
+               Distance : constant Real := Norm (Missile.Position - Muzzle);
+            begin
+               if Distance < Nearest
+                 and then not World.Are_Friends (Boid.Team, Missile.Team)
+                 and then Can_Fire (Missile.Position, Flock.Missiles.Radius)
+               then
+                  Best := I;
+                  Nearest := Distance;
+               end if;
+            end;
+         end loop;
+         return Best > 0
+           and then Can_Fire (World.Missiles (Best).Position,
+                              Flock.Missiles.Radius);
+      end Fires_At_Missile;
 
       Wait  : Real := Real'Max (0.0, Reload - Time_Step);
       Shots : Natural := 0;
@@ -678,7 +825,13 @@ package body Flock.Worlds.Combat is
          return;
       end if;
 
-      if not (Threat > 0
+      if Laser.Point_Defence then
+         if not Fires_At_Missile then
+            Reload := Wait;
+            return;
+         end if;
+      elsif not (Threat > 0
+              and then not Has_Point_Defence
               and then Can_Fire (World.Missiles (Threat).Position,
                                  Flock.Missiles.Radius))
         and then not (Flock.Ships.Is_Large (Boid.Ship)

@@ -1,8 +1,10 @@
+with Ada.Characters.Handling;
 with Ada.Command_Line;
 with Ada.Containers.Indefinite_Ordered_Maps;
 with Ada.Exceptions;
 with Ada.Numerics;
 with Ada.Strings.Fixed;
+with Ada.Strings.Maps;
 with Ada.Text_IO;
 
 with GNAT.Command_Line;
@@ -49,6 +51,7 @@ procedure Flock.Driver is
    Shields     : aliased GNAT.Strings.String_Access;
    Describe    : aliased Boolean := False;
    Best_Side   : aliased GNAT.Strings.String_Access;
+   Roll_Away   : aliased GNAT.Strings.String_Access;
    Tactics     : aliased GNAT.Strings.String_Access;
    Ships       : aliased GNAT.Strings.String_Access;
    Fuel        : aliased GNAT.Strings.String_Access;
@@ -207,7 +210,8 @@ procedure Flock.Driver is
        else Flock.Scenarios.Prey_Behaviours (Chosen_Character (Team)));
 
    type Tactics_Type is
-     (Alone, Fight, Flock_Together, Focus, Motherships, Spread);
+     (Alone, Fight, Flock_Together, Focus, Line, Motherships,
+      Spread);
 
    function Chosen_Tactics (Team : Team_Id) return Tactics_Type;
 
@@ -325,6 +329,8 @@ procedure Flock.Driver is
        Missiles => Chosen_Missiles (Team),
        ECM => ECM,
        Shows_Best_Side => Is_On ("--best-side", Best_Side.all, Team, True),
+       Keeps_Line => Chosen_Tactics (Team) = Line,
+       Rolls_Away => Is_On ("--roll-away", Roll_Away.all, Team, True),
        Mothership_Cost =>
          (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
        others => <>);
@@ -516,6 +522,11 @@ procedure Flock.Driver is
          return Focus;
       elsif Choice = "motherships" then
          return Motherships;
+      elsif Choice = "line" then
+         if Is_Convoy then
+            raise Usage_Error with "--tactics=line is only for battle";
+         end if;
+         return Line;
       elsif Choice = "spread" then
          return Spread;
       elsif Choice = "alone" then
@@ -528,7 +539,8 @@ procedure Flock.Driver is
          return Fight;
       else
          raise Usage_Error with
-           "--tactics must be flock, spread, focus, alone or motherships";
+           "--tactics must be flock, spread, focus, line, alone or"
+           & " motherships";
       end if;
    end Chosen_Tactics;
 
@@ -577,7 +589,18 @@ procedure Flock.Driver is
                  & " minutes flat out");
          end if;
          for Part of Build.Parts loop
-            if Part.Kind in Flock.Builds.Modular.Shield_Generator then
+            if Part.Kind in Flock.Builds.Modular.Band_Drive then
+               Put ("Bands", "above and below, with walls of "
+                    & Image (Part.Bands.Strength) & " that gain "
+                    & Image (Part.Bands.Recharge_Rate) & " per second");
+            elsif Part.Kind in Flock.Builds.Modular.Launcher then
+               Put ("Launcher",
+                    Ada.Characters.Handling.To_Lower
+                      (Ada.Strings.Fixed.Translate
+                         (Part.Face'Image,
+                          Ada.Strings.Maps.To_Mapping ("_", " ")))
+                    & ", " & Image (Real (Part.Tubes)) & " at once");
+            elsif Part.Kind in Flock.Builds.Modular.Shield_Generator then
                Put ("Shields", Image (Part.Shield.Strength)
                     & " at each end, and "
                     & Image (Part.Shield.Recharge_Rate) & " more per second");
@@ -620,7 +643,8 @@ procedure Flock.Driver is
                  & (if Build.Shield_Conditions'Length > 0
                     then ", with its shields" else ""));
             for Laser of Ship.Weapons (1 .. Ship.Weapon_Count) loop
-               Put ((if Laser.Turret then "Turret" else "Fixed laser"),
+               Put ((if Laser.Point_Defence then "Point defence"
+                     elsif Laser.Turret then "Turret" else "Fixed laser"),
                     Image (Laser.Damage) & " every "
                     & Image (Laser.Interval) & " s, up to "
                     & Image (Laser.Reach) & " m");
@@ -802,7 +826,8 @@ procedure Flock.Driver is
          Long_Switch => "--tactics=",
          Help        =>
            "flock (default), spread, focus, alone or motherships, for battle"
-           & " and convoy, and fight for the traders of a convoy."
+           & " and convoy, line (of ships with bands) for battle, and fight"
+           & " for the traders of a convoy."
            & " For this and --flight, A,B gives each team its own.",
          Argument    => "TACTICS");
       Define_Switch
@@ -831,6 +856,14 @@ procedure Flock.Driver is
            & " and turn their tougher end to the enemy, for battle and"
            & " convoy. A,B gives each team its own.",
          Argument    => "BEST");
+      Define_Switch
+        (Config, Roll_Away'Access,
+         Long_Switch => "--roll-away=",
+         Help        =>
+           "on (default) or off: whether ships with bands hide behind one"
+           & " when their walls are weak, for battle and convoy. A,B gives"
+           & " each team its own.",
+         Argument    => "AWAY");
       Define_Switch
         (Config, Shields'Access,
          Long_Switch => "--shields=",
@@ -1063,6 +1096,8 @@ begin
          raise Usage_Error with "--shields is only for battle and convoy";
       elsif Best_Side.all /= "" then
          raise Usage_Error with "--best-side is only for battle and convoy";
+      elsif Roll_Away.all /= "" then
+         raise Usage_Error with "--roll-away is only for battle and convoy";
       end if;
    end if;
 

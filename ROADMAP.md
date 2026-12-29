@@ -57,6 +57,8 @@ that measure whether the flock does what it should.
 - Milestone 18, designs in a file (`--ships=ships/gunboat.ship`, `--describe`)
 - Milestone 19, capital ships and carriers (`--ships=ships/cruiser.ship`,
   `--ships=ships/carrier.ship`)
+- Milestone 20, ships of the wall (`--ships=ships/ship-of-the-wall.ship`,
+  `--tactics=line`, `--roll-away`)
 
 ## Milestones
 
@@ -499,7 +501,7 @@ who can land, and a new part, the hangar, says which fighters a ship carries. Wh
 
 A carrier cannot repair itself, and carries only one kind of fighter. Its supplies never run out.
 
-### 20. Ships of the wall
+### 20. Ships of the wall (done)
 
 Capital ships in the style of the Honorverse, with a drive that is also their best defence.
 The hull is long: thick in the middle, tapering to a narrow neck towards each end, and wider
@@ -517,14 +519,39 @@ with only a few at each end. So a ship has to show its side to fight, and can ro
 behind a band when it wants to survive. It cannot fire that way either. Missiles come in
 waves, to swamp the defences.
 
-What we want to see is whether a line of battle forms by itself, whether crossing in front
-of an enemy pays off, and when a pilot should roll away. It needs some groundwork:
+What we wanted to see is whether a line of battle forms by itself, whether crossing in front
+of an enemy pays off, and when a pilot should roll away. Unless it says otherwise, these are battles
+of four against four, for up to five minutes. Each comparison is 64 battles, 32 from each side:
 
-- Many more weapons than the 16 that a ship can have now. Long hulls, and weapons that choose
-  their own targets, are there since milestone 19.
-- Protection for six sides, and not only the front and back.
-- Weapons that cover one side of the ship.
-- Missiles from many launchers at once, and defences against them.
+- No line forms by itself. The headings of a team are as different as if they were random. Each
+  pilot matches the velocity of its own target, so the battle falls apart into duels that drift
+  away.
+- Following the ship ahead does not make a line either. When the leader turns its side to the
+  enemy, the place of everyone behind it swings away. What works is a line that is square to the
+  enemy, which moves as one, and where each ship has a place (`--tactics=line`).
+- Such a line is worth it. If nobody rolls away, it wins 44 battles against ships without one, and
+  loses 14. It is still a loose line: the ships are beside each other, but often turn away from
+  it to get back to their place.
+- Crossing in front of an enemy pays off. In a test with two ships that cannot turn, one that has
+  its bow to the side of the other is gone after 52 seconds, and the other has no damage to its hull.
+  Side by side, they have 47% and 20% of their hulls left by then. So the enemy does not go down
+  much sooner, but it hardly hits back. If it can turn, it does so slowly: shots through the bow
+  damage its thrusters.
+- A pilot should roll away late, and not for long. Pilots who hide when both walls are below 5%, until
+  one is at 20%, win 18 battles against those who never hide, and lose 10. They have 2.2 ships left,
+  and the others 1.4. In an earlier version, hiding below 50% did not help at all: a ship that hides
+  does not fire.
+- If both teams hide, most battles are undecided after five minutes, 29 of 32. If nobody does, 6 of 32
+  are.
+- Defences stop about 70% of the missiles. A wave is eight, and five turrets on that side can
+  each stop one or two.
+- One ship of the wall beats a cruiser in 13 of 16 battles, and always beats 15 scouts. It never
+  beats two cruisers, and three of them, which together weigh about as much, usually destroy it.
+  They attack from several sides, and it can only hide from some of them. Against 25 light fighters
+  it is about even.
+
+The bands of one ship do not protect the ships behind it. A ship that flees shows its stern, where it
+has no wall. The line knows where all enemies are, however far away.
 
 ### 21. A faster neighbour search
 

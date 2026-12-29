@@ -106,6 +106,17 @@ export default function Player({ recording, name }) {
             <Strength name="Back" value={followed.shields[frame * 2 + 1]} />
           </p>
         )}
+        {followed?.walls && present.includes(followed) && (
+          Number.isNaN(followed.walls[frame * 2]) ? (
+            <p className="broken">{followed.name} has no bands</p>
+          ) : (
+            <p className="shields">
+              {followed.hiding?.has(frame) ? 'Hiding' : 'Walls'}
+              <Strength name="Left" value={followed.walls[frame * 2]} />
+              <Strength name="Right" value={followed.walls[frame * 2 + 1]} />
+            </p>
+          )
+        )}
         {broken.length > 0 && (
           <p className="broken">{followed.name} has lost: {broken.join(', ')}</p>
         )}

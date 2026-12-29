@@ -30,6 +30,28 @@ package body Flock.Ships is
       return Non_Negative_Real
    is (Real_Functions.Sqrt (2.0 * Acceleration * Braking_Distance));
 
+   ------------------
+   -- Broadside_On --
+   ------------------
+
+   function Broadside_On
+     (Attitude  : Attitude_Type;
+      Direction : Flock.Vectors.Vector_3;
+      Near      : Flock.Vectors.Vector_3)
+      return Flock.Vectors.Vector_3
+   is
+      function Across (Way : Vector_3) return Vector_3
+      is (Way - Direction * Dot (Way, Direction));
+
+      Enough : constant := 0.1;
+   begin
+      return Normalise
+        (if Norm (Across (Near)) > Enough then Across (Near)
+         elsif Norm (Across (Attitude.Forward)) > Enough
+         then Across (Attitude.Forward)
+         else Right (Attitude));
+   end Broadside_On;
+
    ---------
    -- Fly --
    ---------
@@ -160,6 +182,24 @@ package body Flock.Ships is
          end loop;
       end return;
    end Roll_To_Fire;
+
+   ------------------
+   -- Roll_To_Show --
+   ------------------
+
+   function Roll_To_Show
+     (Attitude  : Attitude_Type;
+      Direction : Flock.Vectors.Vector_3;
+      Side      : Ship_Side)
+      return Real
+   is
+      Local : constant Vector_3 := To_Ship (Attitude, Direction);
+      Sign  : constant Real := (if Side = Right_Side then 1.0 else -1.0);
+   begin
+      return (if Local.Y = 0.0 and then Local.Z = 0.0 then 0.0
+              else Real_Functions.Arctan
+                (Y => -Sign * Local.Y, X => Sign * Local.Z));
+   end Roll_To_Show;
 
    -----------
    -- Steer --
@@ -333,8 +373,15 @@ package body Flock.Ships is
       Direction : Flock.Vectors.Vector_3)
       return Boolean
    is (Laser.Turret
-       and then (Laser.Mount = Zero
-                 or else Dot (To_Ship (Attitude, Direction), Laser.Mount)
-                         >= -Laser.Overlap));
+       and then
+         (if Laser.In_Bands
+          then (if Laser.Mount = Zero
+                then Face_Toward (To_Ship (Attitude, Direction))
+                       not in Band_Face
+                else Face_Toward (To_Ship (Attitude, Direction))
+                       = Face_Toward (Laser.Mount))
+          else Laser.Mount = Zero
+            or else Dot (To_Ship (Attitude, Direction), Laser.Mount)
+                    >= -Laser.Overlap));
 
 end Flock.Ships;

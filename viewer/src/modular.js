@@ -15,6 +15,8 @@ const COLOURS = {
   cargo: '#77705f',
   shield_generator: '#5b7fa8',
   hangar: '#46505a',
+  band_drive: '#4f7f9f',
+  launcher: '#7a3b32',
 };
 
 // The shape of a part in the ship's own directions, where x is left, y is up and
@@ -35,6 +37,9 @@ function shapeOf({ kind, extent: [length, height, width] }) {
     }
     case 'drive': // wider at the back
       return new THREE.CylinderGeometry(0.75, 1, 2, 16)
+        .rotateX(Math.PI / 2).scale(width, height, length);
+    case 'band_drive': // a ring around the hull
+      return new THREE.CylinderGeometry(1, 1, 2, 24)
         .rotateX(Math.PI / 2).scale(width, height, length);
     case 'fuel_tank':
       return new THREE.CapsuleGeometry(1, 1.2, 6, 12)

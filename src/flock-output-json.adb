@@ -78,6 +78,14 @@ package body Flock.Output.Json is
    --  What the ships in World that are made from parts look like, or nothing
    --  if there are none
 
+   function Condition_To_Json
+     (Condition : Flock.Ships.Condition_Type)
+      return String
+   is (Trim (Part_Condition
+               (if Condition = 0.0 then 0.0
+                else Real'Max (Condition, 0.01))'Image));
+   --  Only zero if it is exactly that
+
    function Fight_To_Json
      (Boid  : Flock.Boids.Boid_Type;
       Ship  : String;
@@ -88,6 +96,14 @@ package body Flock.Output.Json is
         elsif Boid.Home > 0 then ", ""ship"": """ & Ship & """" else "")
        & (if Boid.Returning then ", ""returning"": true" else "")
        & (if Boid.Inert then ", ""inert"": true" else "")
+       & (if Boid.Hiding then ", ""hiding"": true" else "")
+       & (if Boid.Ship.Has_Bands
+          then ", ""walls"": ["
+               & Condition_To_Json (Boid.Ship.Walls (Flock.Ships.Left_Side))
+               & ", "
+               & Condition_To_Json (Boid.Ship.Walls (Flock.Ships.Right_Side))
+               & "]"
+          else "")
        & ", ""energy"": "
        & Trim (Unit_Component (Boid.Condition)'Image)
        & (if Boid.Target = 0 then ""
@@ -100,14 +116,6 @@ package body Flock.Output.Json is
      (Parts : Flock.Builds.Condition_Array)
       return String;
    --  Nothing if all parts are as good as new
-
-   function Condition_To_Json
-     (Condition : Flock.Ships.Condition_Type)
-      return String
-   is (Trim (Part_Condition
-               (if Condition = 0.0 then 0.0
-                else Real'Max (Condition, 0.01))'Image));
-   --  Only zero if it is exactly that
 
    function Shields_To_Json
      (Shields : Flock.Builds.Condition_Array)

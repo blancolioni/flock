@@ -118,8 +118,16 @@ export function enlargement(boid, distance, metresPerPixel) {
   return Math.max(1, (MIN_BOID_PIXELS * metresPerPixel * distance) / typical);
 }
 
-// How many parts of a ship can look damaged: four for each attribute.
-export const MAX_PARTS = 24;
+// How many parts of a ship can look damaged: two in each number of six attributes. WebGL
+// does not have room for more attributes than that.
+export const MAX_PARTS = 48;
+const STEPS = 255; // of condition
+
+// Two conditions from 0 to 1 as one number. Only a broken part gets a zero.
+export function packConditions(first = 1, second = 1) {
+  const whole = (value) => (value > 0 ? Math.max(1, Math.round(value * STEPS)) : 0);
+  return whole(first) * (STEPS + 1) + whole(second);
+}
 
 export function createShip(team, id, designs) {
   if (designs.has(id)) return createModularShip(designs.get(id));
@@ -182,8 +190,8 @@ function createModularShip(parts) {
 // colour turns to red when a ship is alarmed, which needs the attribute `alarm`:
 // from 0 to 1, or -1 to turn off all lights of a dead ship. Without a texture,
 // the ship is made from parts, and the paint is in the geometry's colours. Its
-// attributes `conditions0` to `conditions5` have the condition of each part, from 0
-// to 1. Damaged parts get darker, and broken ones are black and smoulder.
+// attributes `conditions0` to `conditions5` have the condition of each part, packed
+// in pairs. Damaged parts get darker, and broken ones are black and smoulder.
 function paint({ texture, lights = [0, 0, 0] }, highlight) {
   let map = null;
   if (texture) {
@@ -209,10 +217,14 @@ function paint({ texture, lights = [0, 0, 0] }, highlight) {
         vAlarm = alarm;
         ${inParts ? `
         int index = int(part + 0.5);
-        vec4 four = index < 4 ? conditions0 : index < 8 ? conditions1
-          : index < 12 ? conditions2 : index < 16 ? conditions3
-          : index < 20 ? conditions4 : conditions5;
-        vCondition = index < ${MAX_PARTS} ? four[index % 4] : 1.0;` : ''}
+        int pair = index / 2;
+        vec4 four = pair < 4 ? conditions0 : pair < 8 ? conditions1
+          : pair < 12 ? conditions2 : pair < 16 ? conditions3
+          : pair < 20 ? conditions4 : conditions5;
+        float both = floor(four[pair % 4] + 0.5);
+        float first = floor(both / ${STEPS + 1}.0);
+        vCondition = index >= ${MAX_PARTS} ? 1.0
+          : (index % 2 == 0 ? first : both - first * ${STEPS + 1}.0) / ${STEPS}.0;` : ''}
         // The ship's size over its distance
         vFar = 1.0 - smoothstep(
           0.025, 0.1, length(instanceMatrix[0].xyz) / max(-mvPosition.z, 1e-6));`,

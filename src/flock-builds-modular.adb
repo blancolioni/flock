@@ -333,6 +333,16 @@ package body Flock.Builds.Modular is
               else Real'Min (1.0, Build.Fuel / Capacity));
    end Fuel_Share;
 
+   ---------------
+   -- Has_Bands --
+   ---------------
+
+   function Has_Bands (Build : Modular_Build) return Boolean
+   is ((for some Part of Build.Parts =>
+          Part.Kind = Band_Drive and then Works (Part))
+       and then Build.Fuel > 0.0
+       and then Build.Power > 0.0);
+
    -------------
    -- Inertia --
    -------------
@@ -388,7 +398,9 @@ package body Flock.Builds.Modular is
    begin
       return Total : Natural := 0 do
          for Part of Build.Parts loop
-            if Part.Kind = Missile_Rack and then Works (Part) then
+            if Part.Kind in Missile_Rack | Launcher
+              and then Works (Part)
+            then
                Total := @ + Part.Missiles;
             end if;
          end loop;
@@ -526,6 +538,10 @@ package body Flock.Builds.Modular is
       Length   : Non_Negative_Real := 0.0;
       Girth    : Non_Negative_Real := 0.0;
       --  From the centre to the end of the ship, and to its sides
+      Bands    : constant Boolean := Build.Has_Bands;
+      Walls    : Flock.Builds.Bands.Charge_Array := [others => 0.0];
+      Wall_Strength : Non_Negative_Real := 0.0;
+      --  Of all band drives together
 
       function Turning (Moment : Real) return Non_Negative_Real
       is (if Torque = 0.0 then 0.0 else Torque / Moment);
@@ -549,9 +565,18 @@ package body Flock.Builds.Modular is
                                  abs Part.Position.Z + Part.Extent.Z));
             end if;
             case Part.Kind is
-               when Drive     =>
+               when Drive | Band_Drive =>
                   if Has_Fuel then
                      Thrust := @ + Part.Thrust * Health (Part) * Power;
+                  end if;
+                  if Part.Kind = Band_Drive
+                    and then Bands
+                    and then Works (Part)
+                  then
+                     for Side in Walls'Range loop
+                        Walls (Side) := @ + Part.Bands.Charge (Side);
+                     end loop;
+                     Wall_Strength := @ + Part.Bands.Strength;
                   end if;
                when Thrusters =>
                   Torque := @ + Part.Torque * Health (Part) * Power;
@@ -564,6 +589,7 @@ package body Flock.Builds.Modular is
                      Result.Weapon_Count := @ + 1;
                      Result.Weapons (Result.Weapon_Count) :=
                        (Part.Laser with delta
+                          In_Bands => Bands,
                           Interval => Part.Laser.Interval / Power,
                           Position => Part.Position);
                   end if;
@@ -571,11 +597,21 @@ package body Flock.Builds.Modular is
                   if Part.Fighters > 0 and then Works (Part) then
                      Result.Hangar_Count := @ + 1;
                   end if;
+               when Launcher  =>
+                  if Works (Part) then
+                     Result.Tubes (Part.Face) := @ + Part.Tubes;
+                  end if;
                when others    =>
                   null;
             end case;
          end loop;
 
+         Result.Has_Bands := Bands;
+         if Wall_Strength > 0.0 then
+            Result.Walls :=
+              [for Side in Walls'Range =>
+                 Real'Min (1.0, Walls (Side) / Wall_Strength)];
+         end if;
          Result.Radius := Reach;
          if Reach > Small and then Length > Girth then
             Result.Keel := Length - Girth;
@@ -635,6 +671,9 @@ package body Flock.Builds.Modular is
                  (Part.Shield,
                   Part.Shield.Recharge_Rate * Power * Time_Step, Unlimited);
             end;
+         elsif Part.Kind = Band_Drive and then Works (Part) then
+            Flock.Builds.Bands.Recharge
+              (Part.Bands, Part.Bands.Recharge_Rate * Power * Time_Step);
          end if;
       end loop;
    end Recover;
@@ -686,6 +725,13 @@ package body Flock.Builds.Modular is
          declare
             Hit : Hit_Type := Original;
          begin
+            if Build.Has_Bands then
+               for Part of Build.Parts loop
+                  if Part.Kind = Band_Drive and then Works (Part) then
+                     Flock.Builds.Bands.Absorb (Part.Bands, Hit);
+                  end if;
+               end loop;
+            end if;
             for Part of Build.Parts loop
                if Part.Kind = Shield_Generator and then Works (Part) then
                   Flock.Builds.Shields.Absorb (Part.Shield, Hit);

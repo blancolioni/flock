@@ -1,5 +1,6 @@
 with Flock.Behaviours.Goals;
 with Flock.Ships;
+with Flock.Worlds.Lines;
 
 package body Flock.Behaviours.Attacking is
 
@@ -14,6 +15,15 @@ package body Flock.Behaviours.Attacking is
    Passed : constant := 0.3;
    --  A ship has passed its target if the cosine of the angle from its nose
    --  to the target is less than this
+
+   Broadside_Time : constant := 10.0;
+   --  The response time of a ship with bands to sideways drift in reach of
+   --  its target. It has to turn an end to the enemy to use its engine, and
+   --  only the speed at which it closes in is dangerous.
+
+   Broadside_Distance : constant := 100.0;
+   --  A ship with bands stays this far from its target, instead of at
+   --  Stand_Off
 
    Carrier_Distance : constant := 150.0;
    --  A carrier stays this far from its target instead of at Stand_Off, and
@@ -47,7 +57,9 @@ package body Flock.Behaviours.Attacking is
                  then Threat_To_Carrier (Boid, World)
                  else World.Find (Boid.Target));
    begin
-      if Boid.Retreating or else Stays_With (Boid, Behaviour.Escorts, World)
+      if Boid.Retreating
+        or else Flock.Worlds.Lines.Station (World, Boid, 0.0).Exists
+        or else Stays_With (Boid, Behaviour.Escorts, World)
       then
          return Zero;
       elsif Index = 0 then
@@ -68,6 +80,7 @@ package body Flock.Behaviours.Attacking is
          Large    : constant Boolean := Flock.Ships.Is_Large (Boid.Ship);
          Keep_Off : constant Real :=
                       (if Boid.Ship.Hangar_Count > 0 then Carrier_Distance
+                       elsif Boid.Ship.Has_Bands then Broadside_Distance
                        else Behaviour.Stand_Off);
          Match    : constant Vector_3 :=
                       (if Flock.Ships.Gives_Way (Boid.Ship, Target.Ship)
@@ -99,7 +112,19 @@ package body Flock.Behaviours.Attacking is
          --  Out of reach, take the shortest way
          Towards  : constant Vector_3 := Normalise (Offset + Lead);
       begin
-         if Boid.Flight = Flock.Boids.Newtonian then
+         if Boid.Flight = Flock.Boids.Newtonian
+           and then Boid.Ship.Has_Bands
+           and then In_Reach
+         then
+            declare
+               Change : constant Vector_3 :=
+                          Match + Towards * (Speed * Share) - Boid.Velocity;
+               Ahead  : constant Vector_3 := Towards * Dot (Change, Towards);
+            begin
+               return (Ahead / Behaviour.Steady_Time
+                       + (Change - Ahead) / Broadside_Time) * Boid.Mass;
+            end;
+         elsif Boid.Flight = Flock.Boids.Newtonian then
             return (Match + Towards * (Speed * Share)
                     - Boid.Velocity)
               * (Boid.Mass

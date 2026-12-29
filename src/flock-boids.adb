@@ -113,6 +113,20 @@ package body Flock.Boids is
       return Best;
    end Closest_Offset;
 
+   ----------------
+   -- Face_Shown --
+   ----------------
+
+   function Face_Shown
+     (Boid : Boid_Type;
+      To   : Flock.Vectors.Vector_3)
+      return Flock.Ships.Ship_Face
+   is (Flock.Ships.Face_Toward
+         (Flock.Ships.To_Ship
+            (Boid.Attitude,
+             Flock.Vectors.Normalise
+               (Flock.Vectors."-" (To, Nearest_Point (Boid, To))))));
+
    ---------
    -- Fly --
    ---------

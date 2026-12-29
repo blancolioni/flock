@@ -89,7 +89,7 @@ button:hover, .button:hover { background: #283145; }
 .shields { display: flex; align-items: center; gap: 12px; margin: 6px 0; font-size: 12px; color: #8fa3bf; }
 .shields .strength { margin: 0; }
 .shields .strength meter { width: 48px; }
-.front, .back { --strength: #6fb7ff; }
+.front, .back, .left, .right { --strength: #6fb7ff; }
 .energy { --strength: #58a6ff; }
 .hull { --strength: #d9a441; }
 

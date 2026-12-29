@@ -16,6 +16,9 @@ package body Flock.Worlds.Missile_Combat is
    Launch_Interval : constant := 5.0;
    --  Seconds between missiles from one ship
 
+   Salvo_Interval : constant := 10.0;
+   --  Seconds between salvos from a ship with launchers
+
    Shortest_Shot : constant := 20.0;
    --  A pilot does not launch at a target nearer than this, because the
    --  blast would hurt its own ship
@@ -63,6 +66,14 @@ package body Flock.Worlds.Missile_Combat is
       Radius   : Non_Negative_Real;
       Count    : in out Natural);
    --  Remove all missiles within Radius of Position, and add them to Count
+
+   function Salvo_Size
+     (Boid, Target : Flock.Boids.Boid_Type)
+      return Natural
+   is (Natural'Min
+         (Boid.Missiles,
+          Boid.Ship.Tubes (Flock.Boids.Face_Shown (Boid, Target.Position))));
+   --  How many missiles a ship with launchers can send to Target at once
 
    -------------
    -- Explode --
@@ -345,6 +356,15 @@ package body Flock.Worlds.Missile_Combat is
         (Boid, Target : Flock.Boids.Boid_Type)
          return Boolean;
 
+      procedure Launch_Missile
+        (Boid      : Flock.Boids.Boid_Type;
+         Position  : Vector_3;
+         Direction : Vector_3);
+
+      procedure Launch_Salvo (Boid : in out Flock.Boids.Boid_Type);
+      --  Launch from everywhere along the face that looks at the target.
+      --  Bands do not let missiles through.
+
       -----------------
       -- Is_Worth_It --
       -----------------
@@ -356,6 +376,11 @@ package body Flock.Worlds.Missile_Combat is
          Offset : constant Vector_3 :=
                     Flock.Boids.Nearest_Point (Target, Boid.Position)
                     - Boid.Position;
+
+         Broadside : constant Boolean :=
+                    Flock.Ships.Launches_Salvos (Boid.Ship);
+         --  These are meant to swamp the defences of a ship, so there is no
+         --  limit to how many chase it
 
          Salvo  : constant Positive :=
                     (if Flock.Ships.Is_Large (Target.Ship)
@@ -371,15 +396,19 @@ package body Flock.Worlds.Missile_Combat is
             end if;
          end loop;
 
-         return Chasing < Salvo
+         return (if Broadside then Salvo_Size (Boid, Target) > 0
+                 else Chasing < Salvo)
+           and then not Flock.Boids.Shows_Band (Target, Boid.Position)
            and then Norm (Offset) in Shortest_Shot .. Flock.Missiles.Reach
            and then not Flock.Ships.Is_Drone (Target.Ship)
            and then
              (case World.Fighters (Boid.Team).Missiles is
                  when No_Missiles       => False,
                  when Fire_Early        =>
-                   World.Time - Real'Max (Boid.Last_Shot, Boid.Target_At)
-                   > Laser_Patience,
+                   Broadside
+                   or else World.Time
+                           - Real'Max (Boid.Last_Shot, Boid.Target_At)
+                           > Laser_Patience,
                  when Save_For_Fleeing  => Target.Retreating)
            and then not Is_Hidden (World, Boid, Target.Position)
            and then not Is_In_Way
@@ -392,6 +421,66 @@ package body Flock.Worlds.Missile_Combat is
                          - Flock.Boids.Girth (Other) < Room_For_Teammates);
       end Is_Worth_It;
 
+      --------------------
+      -- Launch_Missile --
+      --------------------
+
+      procedure Launch_Missile
+        (Boid      : Flock.Boids.Boid_Type;
+         Position  : Vector_3;
+         Direction : Vector_3)
+      is
+      begin
+         World.Missile_Counts.Launched := @ + 1;
+         World.Missiles.Append
+           (Flock.Missiles.Missile_Type'
+              (Id        => World.Missile_Counts.Launched,
+               Team      => Boid.Team,
+               Owner     => Boid.Id,
+               Target    => Boid.Target,
+               Position  => Position,
+               Direction => Direction,
+               Speed     =>
+                 Real'Max (0.0, Dot (Boid.Velocity, Direction))
+                 + Flock.Missiles.Throw_Speed,
+               Flown     => 0.0));
+      end Launch_Missile;
+
+      ------------------
+      -- Launch_Salvo --
+      ------------------
+
+      procedure Launch_Salvo (Boid : in out Flock.Boids.Boid_Type) is
+         Target : constant Flock.Boids.Boid_Type :=
+                    World.Boids (World.Find (Boid.Target));
+         Face   : constant Flock.Ships.Ship_Face :=
+                    Flock.Boids.Face_Shown (Boid, Target.Position);
+         Out_Of : constant Vector_3 :=
+                    Flock.Ships.From_Ship
+                      (Boid.Attitude, Flock.Ships.Outward (Face));
+         At_End : constant Boolean := Face in Flock.Ships.Ship_End_Face;
+         Middle : constant Vector_3 :=
+                    Boid.Position
+                    + Out_Of * (Flock.Boids.Girth (Boid)
+                                + (if At_End then Boid.Ship.Keel else 0.0));
+         Along  : constant Vector_3 :=
+                    (if At_End
+                     then Flock.Ships.Right (Boid.Attitude)
+                          * Flock.Boids.Girth (Boid)
+                     else Boid.Attitude.Forward * Boid.Ship.Keel);
+         --  From the middle to the last of the tubes
+         Count  : constant Positive := Salvo_Size (Boid, Target);
+      begin
+         for I in 1 .. Count loop
+            Launch_Missile
+              (Boid,
+               Middle + Along * (Real (2 * I - 1) / Real (Count) - 1.0),
+               Out_Of);
+         end loop;
+         Boid.Missiles := @ - Count;
+         Boid.Missile_In := Salvo_Interval;
+      end Launch_Salvo;
+
    begin
       for Boid of World.Boids loop
          Boid.Missile_In := Real'Max (0.0, @ - Time_Step);
@@ -403,23 +492,18 @@ package body Flock.Worlds.Missile_Combat is
            and then World.Find (Boid.Target) > 0
            and then Is_Worth_It (Boid, World.Boids (World.Find (Boid.Target)))
          then
-            World.Missile_Counts.Launched := @ + 1;
-            World.Missiles.Append
-              (Flock.Missiles.Missile_Type'
-                 (Id        => World.Missile_Counts.Launched,
-                  Team      => Boid.Team,
-                  Owner     => Boid.Id,
-                  Target    => Boid.Target,
+            if Flock.Ships.Launches_Salvos (Boid.Ship) then
+               Launch_Salvo (Boid);
+            else
+               Launch_Missile
+                 (Boid,
                   Position  =>
                     Boid.Position
                     - Boid.Attitude.Up * Flock.Boids.Girth (Boid),
-                  Direction => Boid.Attitude.Forward,
-                  Speed     =>
-                    Real'Max (0.0, Dot (Boid.Velocity, Boid.Attitude.Forward))
-                    + Flock.Missiles.Throw_Speed,
-                  Flown     => 0.0));
-            Boid.Missiles := @ - 1;
-            Boid.Missile_In := Launch_Interval;
+                  Direction => Boid.Attitude.Forward);
+               Boid.Missiles := @ - 1;
+               Boid.Missile_In := Launch_Interval;
+            end if;
          end if;
       end loop;
    end Launch;

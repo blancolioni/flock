@@ -54,11 +54,13 @@ package body Flock.Builds.Modular.Files is
           when Thrusters        => "torque",
           when Power_Plant      => "output",
           when Fuel_Tank        => "capacity",
-          when Weapon           => "damage reach interval turret",
+          when Weapon           => "damage reach interval turret targets",
           when Missile_Rack     => "missiles",
           when Sensors          => "sight",
           when Shield_Generator => "shield recharge",
-          when Hangar           => "fighters carries");
+          when Hangar           => "fighters carries",
+          when Band_Drive       => "thrust wall recharge",
+          when Launcher         => "missiles tubes face");
    --  The properties that only this kind of part has
 
    function Contains_Word (List, Word : String) return Boolean
@@ -109,11 +111,20 @@ package body Flock.Builds.Modular.Files is
       procedure Finish_Part;
       --  Add the part that has been read, if there is one
 
+      function Aims_At_Missiles return Boolean;
+      --  Whether a weapon is only for defence against missiles
+
       function Carried return Modular_Kind;
       --  The design of the fighters in a hangar
 
+      function Face return Flock.Ships.Ship_Face;
+      --  Where missiles come out
+
       function New_Part return Part_Type;
       --  From Properties
+
+      function New_Tubes return Positive;
+      --  How many a launcher has
 
       function Number
         (Text    : String;
@@ -139,6 +150,24 @@ package body Flock.Builds.Modular.Files is
       function Mount return Flock.Vectors.Vector_3;
       --  Which way a turret sticks out
 
+      ----------------------
+      -- Aims_At_Missiles --
+      ----------------------
+
+      function Aims_At_Missiles return Boolean is
+      begin
+         if not Properties.Contains ("targets") then
+            return False;
+         elsif Properties ("targets").Value /= "missiles" then
+            Fail ("targets must be missiles, or left out",
+                  Properties ("targets").Line);
+         elsif not Properties.Contains ("turret") then
+            Fail ("only a turret can have targets",
+                  Properties ("targets").Line);
+         end if;
+         return True;
+      end Aims_At_Missiles;
+
       -------------
       -- Carried --
       -------------
@@ -159,6 +188,35 @@ package body Flock.Builds.Modular.Files is
                   Properties ("carries").Line);
          end if;
       end Carried;
+
+      ----------
+      -- Face --
+      ----------
+
+      function Face return Flock.Ships.Ship_Face is
+         Value : constant String :=
+                   (if Properties.Contains ("face")
+                    then To_String (Properties ("face").Value) else "");
+      begin
+         if Value = "" then
+            Fail ("launcher has no face", Part_Line);
+         elsif Value = "left" then
+            return Flock.Ships.Left_Side;
+         elsif Value = "right" then
+            return Flock.Ships.Right_Side;
+         elsif Value = "forward" then
+            return Flock.Ships.Bow;
+         elsif Value = "back" then
+            return Flock.Ships.Stern;
+         elsif Value = "up" then
+            return Flock.Ships.Top;
+         elsif Value = "down" then
+            return Flock.Ships.Bottom;
+         else
+            Fail ("face must be up, down, left, right, forward or back",
+                  Properties ("face").Line);
+         end if;
+      end Face;
 
       ----------
       -- Fail --
@@ -264,6 +322,7 @@ package body Flock.Builds.Modular.Files is
                      Part.Laser.Turret := True;
                      Part.Laser.Mount := Mount;
                   end if;
+                  Part.Laser.Point_Defence := Aims_At_Missiles;
                when Missile_Rack     =>
                   Part.Missiles := Whole_Number ("missiles");
                when Sensors          =>
@@ -276,9 +335,32 @@ package body Flock.Builds.Modular.Files is
                when Hangar           =>
                   Part.Fighters := Whole_Number ("fighters");
                   Part.Carries := Carried;
+               when Band_Drive       =>
+                  Part.Thrust := Property ("thrust");
+                  Part.Bands :=
+                    Flock.Builds.Bands.Full
+                      (Strength      => Positive_Property ("wall"),
+                       Recharge_Rate => Property ("recharge"));
+               when Launcher         =>
+                  Part.Missiles := Whole_Number ("missiles");
+                  Part.Tubes := New_Tubes;
+                  Part.Face := Face;
             end case;
          end return;
       end New_Part;
+
+      ---------------
+      -- New_Tubes --
+      ---------------
+
+      function New_Tubes return Positive is
+         Count : constant Natural := Whole_Number ("tubes");
+      begin
+         if Count = 0 then
+            Fail ("tubes must be above zero", Properties ("tubes").Line);
+         end if;
+         return Count;
+      end New_Tubes;
 
       ------------
       -- Number --
@@ -543,7 +625,7 @@ package body Flock.Builds.Modular.Files is
             Fail ("there already is a " & To_String (Name)
                   & ", so choose another name", 0);
          elsif Fitted (Weapon) > Flock.Ships.Max_Weapons then
-            Fail ("a ship can have at most 16 weapons", 0);
+            Fail ("a ship can have at most 32 weapons", 0);
          elsif Fitted (Shield_Generator) > 1 then
             Fail ("a ship can have only one shield generator", 0);
          elsif (for some Part of Parts =>

@@ -23,6 +23,40 @@ package Flock.Ships is
       Kind_Light_Fighter, Kind_Scout, Kind_Trader,
       Kind_Capital_Ship);
 
+   type Ship_Face is (Bow, Stern, Left_Side, Right_Side, Top, Bottom);
+
+   subtype Ship_End_Face is Ship_Face range Bow .. Stern;
+   subtype Ship_Side     is Ship_Face range Left_Side .. Right_Side;
+   subtype Band_Face     is Ship_Face range Top .. Bottom;
+   --  Ships with bands have one above and one below them, and a wall on each
+   --  side (see Flock.Builds.Bands)
+
+   End_Cosine : constant := 0.866;
+   --  The bow and the stern are what is within this angle of straight ahead
+   --  and behind. It is about 30 degrees.
+
+   function Face_Toward
+     (Direction : Flock.Vectors.Vector_3)
+      return Ship_Face
+   is (if Direction.X >= End_Cosine then Bow
+       elsif Direction.X <= -End_Cosine then Stern
+       elsif abs Direction.Y > abs Direction.Z
+       then (if Direction.Y > 0.0 then Top else Bottom)
+       elsif Direction.Z < 0.0 then Left_Side
+       else Right_Side);
+   --  The face of a ship that looks in Direction, a unit vector with forward
+   --  as X, up as Y and right as Z
+
+   function Outward (Face : Ship_Face) return Flock.Vectors.Vector_3
+   is (case Face is
+          when Bow        => (1.0, 0.0, 0.0),
+          when Stern      => (-1.0, 0.0, 0.0),
+          when Left_Side  => (0.0, 0.0, -1.0),
+          when Right_Side => (0.0, 0.0, 1.0),
+          when Top        => (0.0, 1.0, 0.0),
+          when Bottom     => (0.0, -1.0, 0.0));
+   --  The way that this face looks, in the same directions
+
    type Laser_Type is
       record
          Reach    : Positive_Real     := 1.0;
@@ -44,13 +78,23 @@ package Flock.Ships is
          --  ship. On small ships this is only for show: they are so small
          --  compared with the reach of a laser that aim is taken from the
          --  centre.
+         In_Bands : Boolean           := False;
+         --  Whether the ship has bands, which stop its own shots too. A
+         --  turret then only fires out of the face that it is mounted on.
+         Point_Defence : Boolean      := False;
+         --  Whether it only fires at missiles. The other weapons of the ship
+         --  leave those to it.
       end record;
 
-   Max_Weapons : constant := 16;
+   Max_Weapons : constant := 32;
 
    type Weapon_Index is range 1 .. Max_Weapons;
 
    type Weapon_Array is array (Weapon_Index range <>) of Laser_Type;
+
+   type Wall_Array is array (Ship_Side) of Real range 0.0 .. 1.0;
+
+   type Tube_Array is array (Ship_Face) of Natural;
 
    type Performance_Type is
       record
@@ -81,6 +125,12 @@ package Flock.Ships is
          --  Whether it is built to launch thargons
          Hangar_Count       : Natural := 0;
          --  How many hangars it has that fighters can land in
+         Has_Bands          : Boolean := False;
+         Walls              : Wall_Array := [others => 0.0];
+         --  Whether its bands work, and how full the walls between them are
+         Tubes              : Tube_Array := [others => 0];
+         --  How many missiles it can launch at once from each face. A ship
+         --  without any of these launches one at a time.
       end record;
    --  What a ship can do as a whole, whatever it is made of (see
    --  Flock.Builds): its limits, in metres, radians and seconds. It can roll
@@ -217,6 +267,26 @@ package Flock.Ships is
    --  Longest_Turn, also if it cannot turn at all.
 
    Longest_Turn : constant := 60.0;
+
+   function Roll_To_Show
+     (Attitude  : Attitude_Type;
+      Direction : Flock.Vectors.Vector_3;
+      Side      : Ship_Side)
+      return Real;
+   --  How far to roll, to the right if positive, to turn Side to Direction
+   --  as far as rolling can
+
+   function Broadside_On
+     (Attitude  : Attitude_Type;
+      Direction : Flock.Vectors.Vector_3;
+      Near      : Flock.Vectors.Vector_3)
+      return Flock.Vectors.Vector_3;
+   --  Where to point the bow, as a unit vector, so that Direction is square
+   --  to the length of the ship. This is as close to Near as that can be, or
+   --  to where the bow points now if Near is no help.
+
+   function Launches_Salvos (Ship : Performance_Type) return Boolean
+   is (for some Count of Ship.Tubes => Count > 0);
 
    function Level
      (Direction : Flock.Vectors.Vector_3)

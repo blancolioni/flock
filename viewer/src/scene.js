@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { findBandHits } from './band-hits.js';
+import { Bands } from './bands.js';
 import { Exhausts } from './exhaust.js';
 import { Fight } from './fight.js';
 import { frameAt, sampleTrack } from './recording.js';
-import { createShip, enlargement, FREE_SIZE } from './ships.js';
+import { createShip, enlargement, FREE_SIZE, packConditions } from './ships.js';
 
 // Draws one recording, and owns the playback clock and the camera.
 export class FlockScene {
@@ -51,8 +53,10 @@ export class FlockScene {
     this.addBoids();
     this.addObstacles();
     this.addGoals();
-    this.fight = new Fight(recording);
-    this.scene.add(...this.fight.meshes);
+    this.bandHits = findBandHits(recording);
+    this.fight = new Fight(recording, this.bandHits);
+    this.bands = new Bands(recording.boids);
+    this.scene.add(...this.fight.meshes, ...this.bands.meshes);
 
     this.onWheel = (event) => {
       if (this.attached === null) return;
@@ -100,7 +104,7 @@ export class FlockScene {
       // The condition of the parts of ships that are made from them
       const conditions = partCount ? [0, 1, 2, 3, 4, 5].map((i) => {
         const four = new THREE.InstancedBufferAttribute(
-          new Float32Array(4 * boids.length).fill(1), 4,
+          new Float32Array(4 * boids.length).fill(packConditions()), 4,
         );
         four.setUsage(THREE.DynamicDrawUsage);
         geometry.setAttribute(`conditions${i}`, four);
@@ -238,6 +242,9 @@ export class FlockScene {
     this.updateGoals();
     this.updateBoids();
     this.fight.update(this.time, this.camera, this.metresPerPixel());
+    this.bands.update(
+      this.time, frameAt(this.recording.times, this.time), (boid) => this.place(boid),
+    );
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -259,6 +266,18 @@ export class FlockScene {
     this.camera.lookAt(
       position.addScaledVector(this.forward, distance),
     );
+  }
+
+  // Where a boid is now, its axes, and how much larger to draw it, or null if it does not exist.
+  place(boid) {
+    if (!sampleTrack(boid, this.recording.times, this.time, this.state)) return null;
+    this.findAxes();
+    const position = new THREE.Vector3(...this.state.position);
+    return {
+      position,
+      enlarge: enlargement(boid, position.distanceTo(this.camera.position), this.metresPerPixel()),
+      left: this.right, up: this.up, forward: this.forward,
+    };
   }
 
   // Work out which way the boid in this.state points.
@@ -312,7 +331,8 @@ export class FlockScene {
     const scale = new THREE.Vector3();
     for (const { boids, mesh, exhausts, alarm, conditions, partCount } of this.fleets) {
       boids.forEach((boid, index) => {
-        const present = sampleTrack(boid, times, this.time, this.state);
+        const present = sampleTrack(boid, times, this.time, this.state)
+          && !(boid.ship === 'missile' && this.time >= this.bandHits.ends.get(boid.id));
         position.fromArray(this.state.position);
         this.findAxes();
         const distance = position.distanceTo(this.camera.position);
@@ -324,8 +344,10 @@ export class FlockScene {
           .setPosition(position);
         mesh.setMatrixAt(index, matrix);
         const parts = boid.parts?.[frame];
-        for (let i = 0; i < (partCount ?? 0); i++) {
-          conditions[i >> 2].setComponent(index, i % 4, parts?.[i] ?? 1);
+        for (let i = 0; i < (partCount ?? 0); i += 2) {
+          conditions[i >> 3].setComponent(
+            index, (i >> 1) % 4, packConditions(parts?.[i], parts?.[i + 1]),
+          );
         }
         exhausts.set(index, matrix, this.state.thrust, parts);
         const dead = this.time >= times[boid.deadFrom ?? times.length];
@@ -355,6 +377,7 @@ export class FlockScene {
       exhausts.mesh.dispose();
     }
     this.fight.dispose();
+    this.bands.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

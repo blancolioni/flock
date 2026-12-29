@@ -121,7 +121,14 @@ package Flock.Worlds is
          --  Whether pilots with Newtonian flight roll to bring more turrets
          --  to bear on their target. If they do not have to point the ship
          --  to fire, and do not have to keep a course, they also turn its
-         --  tougher end to the target.
+         --  tougher end to the target. Ships with bands turn the better of
+         --  their walls to it instead.
+         Keeps_Line          : Boolean := False;
+         --  Whether ships with bands form a line of battle, and all turn the
+         --  same way when they show the enemy a side
+         Rolls_Away          : Boolean := True;
+         --  Whether pilots of ships with bands who show their best side hide
+         --  behind a band when their walls are weak, until those are better
       end record;
 
    procedure Set_Fighters
@@ -136,6 +143,12 @@ package Flock.Worlds is
      (World : World_Type;
       Team  : Team_Id)
       return Boolean;
+
+   function Keeps_Line
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether Boid is part of a line of battle
 
    function Has_Fighters (World : World_Type) return Boolean;
 
@@ -545,6 +558,15 @@ private
       return Flock.Builds.Condition_Array
    is (if World.Builds.Contains (Id)
        then World.Builds (Id).Part_Conditions else []);
+
+   function Keeps_Line
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Boid.Ship.Has_Bands
+       and then not Boid.Retreating
+       and then World.Is_Fighter (Boid.Team)
+       and then World.Fighters (Boid.Team).Keeps_Line);
 
    function Shield_Conditions
      (World : World_Type;

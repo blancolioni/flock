@@ -340,6 +340,18 @@ test('reads shields, and which shots they stop', () => {
   assert.deepEqual([...r.boids[1].shields], [0.5, 1, 0.25, 1, 0, 1]);
 });
 
+test('reads the walls of ships with bands, and when they hide', () => {
+  const ship = (more) => ({ ...boid(1, [0, 0, 0], [0, 0, 0]), ...more });
+  const r = parseRecording(file([
+    { boids: [ship({ walls: [1, 0.5] }), boid(2, [9, 0, 0], [0, 0, 0])] },
+    { boids: [ship({ walls: [0, 0.02], hiding: true }), boid(2, [9, 0, 0], [0, 0, 0])] },
+    { boids: [ship({}), boid(2, [9, 0, 0], [0, 0, 0])] },
+  ]));
+  assert.deepEqual([...r.boids[0].walls], [1, 0.5, 0, Math.fround(0.02), NaN, NaN]);
+  assert.deepEqual([...r.boids[0].hiding], [1]);
+  assert.equal(r.boids[1].walls, undefined);
+});
+
 test('turns shots into bolts that arrive before the frame that has them', () => {
   const ships = [boid(1, [0, 0, 0], [0, 0, 0]), boid(2, [60, 0, 0], [0, 0, 0], 2)];
   const firing = [

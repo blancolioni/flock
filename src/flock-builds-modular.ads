@@ -1,3 +1,4 @@
+with Flock.Builds.Bands;
 with Flock.Builds.Shields;
 with Flock.Ships;
 with Flock.Vectors;
@@ -13,7 +14,8 @@ package Flock.Builds.Modular is
 
    type Part_Kind is
      (Hull, Armour, Drive, Thrusters, Power_Plant, Fuel_Tank, Weapon,
-      Missile_Rack, Sensors, Cargo, Shield_Generator, Hangar);
+      Missile_Rack, Sensors, Cargo, Shield_Generator, Hangar,
+      Band_Drive, Launcher);
 
    subtype Share_Type is Real range 0.0 .. 1.0;
 
@@ -41,8 +43,15 @@ package Flock.Builds.Modular is
             when Armour       =>
                Protection : Share_Type;
                --  The share of the damage of a hit that it stops
-            when Drive        =>
+            when Drive | Band_Drive =>
                Thrust     : Non_Negative_Real;
+               case Kind is
+                  when Band_Drive =>
+                     Bands : Flock.Builds.Bands.Band_Type;
+                     --  They work as long as the drive does
+                  when others     =>
+                     null;
+               end case;
             when Thrusters    =>
                Torque     : Non_Negative_Real;
                --  About each axis, in kN m
@@ -53,8 +62,17 @@ package Flock.Builds.Modular is
                Fuel       : Non_Negative_Real;
             when Weapon       =>
                Laser      : Flock.Ships.Laser_Type;
-            when Missile_Rack =>
+            when Missile_Rack | Launcher =>
                Missiles   : Natural;
+               case Kind is
+                  when Launcher =>
+                     Tubes : Positive;
+                     Face  : Flock.Ships.Ship_Face;
+                     --  How many missiles it launches at once, and which
+                     --  way
+                  when others   =>
+                     null;
+               end case;
             when Sensors      =>
                Sight      : Non_Negative_Real;
             when Cargo        =>
@@ -136,6 +154,9 @@ package Flock.Builds.Modular is
    --  them. Broken parts do not need any. With less, drives and thrusters
    --  push less hard, and weapons take longer to reload.
 
+   function Has_Bands (Build : Modular_Build) return Boolean;
+   --  Whether it has a band drive that works, with power and fuel
+
    overriding function Name (Build : Modular_Build) return String;
 
    overriding function Performance
@@ -175,14 +196,20 @@ package Flock.Builds.Modular is
       Hit   : Hit_Type)
       return Boolean
    is (for some Part of Parts (Build) =>
-         Part.Kind = Shield_Generator
-         and then Works (Part)
-         and then Flock.Builds.Shields.Can_Stop (Part.Shield, Hit));
+         Works (Part)
+         and then
+           ((Part.Kind = Shield_Generator
+             and then Flock.Builds.Shields.Can_Stop (Part.Shield, Hit))
+            or else
+              (Part.Kind = Band_Drive
+               and then Has_Bands (Build)
+               and then Flock.Builds.Bands.Can_Stop (Part.Bands, Hit))));
 
    overriding procedure Take_Damage
      (Build : in out Modular_Build;
       Hits  : Hit_Array);
-   --  Shields come first. They are gone if their generator is broken.
+   --  Bands and their walls come first, and then shields. They are gone if
+   --  their drive or generator is broken.
    --  A beam goes through the whole ship. Each part that it meets takes half
    --  of the damage that is left, or less if that breaks it, and the hull
    --  takes the rest. If the beam does not meet the hull, the parts take all
@@ -195,8 +222,8 @@ package Flock.Builds.Modular is
    overriding procedure Recover
      (Build     : in out Modular_Build;
       Time_Step : Positive_Real);
-   --  Shields recharge, more slowly if there is not enough power. There is no
-   --  time for repairs in a fight.
+   --  Shields and walls recharge, more slowly if there is not enough power.
+   --  There is no time for repairs in a fight.
 
    overriding procedure Use_Engine
      (Build        : in out Modular_Build;

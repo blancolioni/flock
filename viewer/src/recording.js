@@ -146,6 +146,11 @@ function buildTracks(frames, key) {
         track.shields ??= new Float32Array(frames.length * 2); // empty if not in the file
         track.shields.set(item.shields, index * 2);
       }
+      if (item.walls) { // how full the left and right ones are, while the ship has bands
+        track.walls ??= new Float32Array(frames.length * 2).fill(NaN); // without bands
+        track.walls.set(item.walls, index * 2);
+      }
+      if (item.hiding) (track.hiding ??= new Set()).add(index); // behind a band
       if (item.parts) { // the condition of each part, if any is damaged
         track.parts ??= [];
         track.parts[index] = item.parts;

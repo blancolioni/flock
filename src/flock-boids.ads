@@ -85,6 +85,9 @@ package Flock.Boids is
          Target_At  : Real              := Never;
          --  When it chose this target
          Retreating : Boolean           := False;
+         Hiding     : Boolean           := False;
+         --  Whether it rolls to put one of its bands between itself and its
+         --  enemies
          Last_Hit   : Real              := Never;
          Hit_By     : Boid_Id'Base      := 0;
          Hit_From   : Flock.Vectors.Vector_3;
@@ -132,6 +135,20 @@ package Flock.Boids is
       return Flock.Vectors.Vector_3;
    --  The point on the keel of Boid that is nearest To this position. This is
    --  where to aim.
+
+   function Face_Shown
+     (Boid : Boid_Type;
+      To   : Flock.Vectors.Vector_3)
+      return Flock.Ships.Ship_Face;
+   --  Which face of Boid can be seen from the position To
+
+   function Shows_Band
+     (Boid : Boid_Type;
+      To   : Flock.Vectors.Vector_3)
+      return Boolean
+   is (Boid.Ship.Has_Bands
+       and then Face_Shown (Boid, To) in Flock.Ships.Band_Face);
+   --  Whether a band stops everything that is fired at Boid from there
 
    function Offset
      (From, To : Boid_Type)

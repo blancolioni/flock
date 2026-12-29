@@ -364,6 +364,33 @@ fighters each:
 A battle stops soon after the last enemy is gone, so fighters may still be out then. In a convoy
 you see all of them land.
 
+## Ships of the wall
+
+`ships/ship-of-the-wall.ship` is inspired by the Honorverse. It is 64 m long and weighs 20,000 t:
+thick in the middle, with a narrow neck towards each end and a wider hammerhead at the very ends.
+Its drives also protect it:
+
+    bin/flock-driver --scenario=battle --ships=ships/ship-of-the-wall.ship --boids=4,4 --steps=3000
+    bin/flock-driver --scenario=battle --ships=ships/ship-of-the-wall.ship --boids=4,4 --tactics=line,flock --steps=3000
+
+- A band above the ship and one below it stop everything, also its own shots.
+- A wall on each side takes damage until it is empty, and comes back slowly.
+- The bow and the stern, up to 30 degrees from straight ahead and behind, are open.
+- The bands and walls are gone when both drives are broken, or when there is no power or fuel.
+
+Each side has four turrets, and eight launchers that fire together every 10 seconds. The ends have
+one turret and two launchers each. Five turrets on each side and one at each end are only for
+defence against missiles. They fire at the nearest one that they can hit, whichever ship it
+chases, and the other weapons ignore missiles.
+
+Pilots turn their side to an enemy in reach, and their other side when that wall is nearly empty.
+When both are, they roll to put a band between themselves and the enemy, until a wall is back
+to 20%. They cannot fire then. `--roll-away=off` stops that, and `--roll-away=on,off` leaves it to
+team 1. `--best-side=off` stops turning the side to the enemy too.
+
+These ships do not form a line of battle by themselves. With `--tactics=line` they do: they
+approach side by side, square to the enemy, and then all turn the same way.
+
 ## Your own designs
 
 A design is a text file whose name ends in `.ship`. Use it wherever `--ships` takes the name
@@ -374,7 +401,8 @@ of a ship:
 
 `--describe` says what each ship can do, and does not run anything. The folder `ships` has
 our three designs, to copy and change, a gunboat with thick front armour, two turrets and
-shields, a [cruiser](#capital-ships) and a [carrier](#carriers).
+shields, a [cruiser](#capital-ships), a [carrier](#carriers) and a
+[ship of the wall](#ships-of-the-wall).
 
 A file starts with the name of the ship, followed by its parts. Each property of a part has
 a line of its own, and `#` starts a comment. Order and indentation do not matter within a
@@ -426,12 +454,17 @@ Some have more, which cannot be left out unless the table says so:
 | `fuel-tank` | `capacity` | Tonnes of fuel |
 | `weapon` | `damage`, `reach`, `interval` | Damage of each shot, metres, and seconds between shots |
 | | `turret` | `up`, `down`, `left`, `right`, `forward`, `back` or `all-round`: the half of the sky that it covers. Leave it out for a laser that only fires straight ahead |
-| `missile-rack` | `missiles` | How many it holds |
+| | `targets` | `missiles`, for a turret that is only for defence against missiles. Leave it out for one that fires at ships |
+| `missile-rack` | `missiles` | How many it holds. The ship launches them one at a time |
+| `launcher` | `missiles`, `tubes`, `face` | How many it holds, how many it launches at once, and which way: `up`, `down`, `left`, `right`, `forward` or `back`. All launchers that face the target fire together |
+| `band-drive` | `thrust`, `wall`, `recharge` | As for a drive, the damage that the [wall](#ships-of-the-wall) on each side can take, and what it gains per second. With several, the walls add up |
 | `sensors` | `sight` | How far the pilot sees, in metres |
 | `shield-generator` | `shield`, `recharge` | Damage that the shield at each end can take, and what it gains per second |
 | `hangar` | `fighters`, `carries` | How many fighters it holds, and which: `light-fighter` or `scout`. All hangars of a ship carry the same. Its mass includes them |
 
-A ship can have any number of most parts, but at most 16 weapons and one shield generator.
+A ship can have any number of most parts, but at most 32 weapons and one shield generator.
+On a ship with bands, a turret only fires out of the face that it is mounted on, so those with `up`
+and `down` are useless while the drive works.
 A ship with a generator always has shields, also with `--shields=off`. `--shields=on` does not
 add a generator to a design from a file, but reports that it is missing.
 
@@ -486,7 +519,8 @@ One JSON document, with one frame per line:
                    "ship", "inert", "returning",
                    "energy", "target", "shot": {"end", "hit", "shielded", "from"},
                    "more_shots": [{"end", "hit", "shielded", "from"}],
-                   "shields": [front, back], "parts": [...]}]}
+                   "shields": [front, back], "walls": [left, right],
+                   "hiding", "parts": [...]}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
@@ -509,7 +543,9 @@ has fired since the previous frame. `end` is where that shot ended, and `hit` th
 id of the ship that it hit, if any. A ship that has fired several weapons has the
 others in `more_shots`. `from` is where the weapon is on a ship made from parts, as
 `[forward, up, right]` from its centre. `shields` is how full they are, from 0 to 1, for
-ships that have them, and `shielded` is true for a shot that one of them stopped. `parts` has the condition of each part of a damaged ship, from 0
+ships that have them, and `shielded` is true for a shot that one of them, a wall or a band stopped.
+`walls` is how full the walls of a [ship of the wall](#ships-of-the-wall) are. It is left out when
+its bands do not work. `hiding` is true while it hides behind one. `parts` has the condition of each part of a damaged ship, from 0
 for a broken one to 1, in the same order as in `designs`. A thargon also has `ship`, because it differs
 from that of its team, and `inert`, which is true once it has gone dead. Thargons
 appear in `boids` when they are launched, with new ids. So do the fighters of a carrier,
@@ -553,7 +589,11 @@ the hull of those made from parts. Energy comes back, and a hull does not. Tharg
 when they go dead. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md). Ships made
 from parts are drawn from the parts in the file. Damaged parts get darker, and broken ones
-are black. The panel lists what the ship that you follow has lost, and shows its shields.
+are black. The panel lists what the ship that you follow has lost, and shows its shields
+or walls. Bands are drawn as grey sheets above and below a ship, and walls as blue ones that get
+fainter as they get weaker. Lasers and missiles that they stop hit them there, with a blue ring that
+spreads over the sheet. The simulator lets such a missile fly on to the hull before it counts the
+damage, so a wall drops up to a second after you see the explosion.
 Fighters that are back in their carrier are listed as aboard. Waypoints are only shown if nobody
 fights. In a convoy you see where the traders are going.
 Engines glow when a ship gains speed or, with Newtonian flight, when they fire. For boids that do not fly a ship, they glow

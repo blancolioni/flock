@@ -1,0 +1,43 @@
+package body Flock.Builds.Bands is
+
+   ------------
+   -- Absorb --
+   ------------
+
+   procedure Absorb
+     (Bands : in out Band_Type;
+      Hit   : in out Hit_Type)
+   is
+      Face : constant Flock.Ships.Ship_Face := Face_Hit (Hit);
+   begin
+      case Face is
+         when Flock.Ships.Ship_End_Face =>
+            null;
+         when Flock.Ships.Ship_Side     =>
+            declare
+               Taken : constant Non_Negative_Real :=
+                         Real'Min (Hit.Damage, Bands.Charge (Face));
+            begin
+               Bands.Charge (Face) := @ - Taken;
+               Hit.Damage := @ - Taken;
+            end;
+         when Flock.Ships.Band_Face     =>
+            Hit.Damage := 0.0;
+      end case;
+   end Absorb;
+
+   --------------
+   -- Recharge --
+   --------------
+
+   procedure Recharge
+     (Bands  : in out Band_Type;
+      Amount : Non_Negative_Real)
+   is
+   begin
+      for Charge of Bands.Charge loop
+         Charge := Real'Min (@ + Amount, Bands.Strength);
+      end loop;
+   end Recharge;
+
+end Flock.Builds.Bands;

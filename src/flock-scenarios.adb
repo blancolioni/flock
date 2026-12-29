@@ -13,6 +13,7 @@ with Flock.Behaviours.Fleeing;
 with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
 with Flock.Behaviours.Hunting;
+with Flock.Behaviours.In_Line;
 with Flock.Behaviours.Landing;
 with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
@@ -498,6 +499,12 @@ package body Flock.Scenarios is
                Response_Time => 1.0,
                Steady_Time   => 3.0,
                Escorts       => Escorts),
+            Weight   => 1.0,
+            Priority => 5);
+         List.Append
+           (Flock.Behaviours.In_Line.In_Line_Behaviour'
+              (Gap => 30.0, Stand_Off => 120.0, Closing_Time => 10.0,
+               Response_Time => 3.0, Steady_Time => 10.0),
             Weight   => 1.0,
             Priority => 5);
          if Planet then

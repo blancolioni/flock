@@ -22,6 +22,10 @@ package body Flock.Ships.Newtonian is
    --  Few of them can reach Off_Aim_Limit, and then they would never stop
    --  aiming, not even to avoid a rock.
 
+   Off_Broadside_Share : constant := 0.9;
+   --  The same for a ship with bands, which is only safe with a side or a
+   --  band to the enemy. It drifts out of place rather than show an end.
+
    Firing_Angle : constant := 1.0;
    --  The engine stays off while the ship points further than this from
    --  where it wants to go, in radians. Firing would mostly push it aside.
@@ -65,7 +69,8 @@ package body Flock.Ships.Newtonian is
                                   - Aim * Real'Max
                                       (0.0, Dot (Acceleration, Aim)))
                             < (if Is_Large (Ship)
-                               then Off_Aim_Share * Ship.Acceleration
+                               then (if Ship.Has_Bands then Off_Broadside_Share
+                                     else Off_Aim_Share) * Ship.Acceleration
                                else Off_Aim_Limit);
 
       Target : constant Vector_3 := (if Aiming then Aim else Acceleration);

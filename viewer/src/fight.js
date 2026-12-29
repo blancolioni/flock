@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { onShip, shotOnBand } from './band-hits.js';
 import { findBolts, findExplosions, sampleTrack } from './recording.js';
 import { enlargement, isLarge } from './ships.js';
 
@@ -13,6 +14,9 @@ const SHIELD_TIME = 0.4; // seconds that a shield lights up after a hit
 const SHIELD_SIZE = 1.15; // compared with the ship
 const LOCAL_SHIELD_SIZE = 5; // metres around a hit on a large ship
 const SHIELD_COLOUR = new THREE.Color('#6fb7ff');
+const RIPPLE_SIZE = 5; // metres around a shot that a band or wall stops
+const BLAST_RIPPLE_TIME = 0.9; // seconds, for a missile
+const BLAST_RIPPLE_SIZE = 11; // metres
 const WHITE = new THREE.Color('#ffffff');
 const CORE = new THREE.Color(0.25, 0.25, 0.25); // added to the colour of the team
 const EXPLOSION_TIME = 1.5; // seconds
@@ -99,16 +103,53 @@ const shieldMaterial = () =>
       }`,
   });
 
-// Laser bolts and explosions. Does nothing for a recording without a battle.
+// A ring on a flat sheet, around a bright spot in the middle.
+const rippleMaterial = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec3 vColour;
+      varying vec2 vPlace;
+      void main() {
+        vColour = instanceColor;
+        vPlace = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      varying vec3 vColour;
+      varying vec2 vPlace;
+      void main() {
+        #include <logdepthbuf_fragment>
+        float far = length(vPlace);
+        float ring = smoothstep(0.45, 0.8, far) * (1.0 - smoothstep(0.8, 1.0, far));
+        float spot = pow(max(1.0 - far, 0.0), 2.0);
+        gl_FragColor = vec4(vColour * (0.6 * ring + spot), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+
+// Laser bolts and explosions. Those that a band or wall stops are drawn there. Does nothing for a recording without a battle.
 export class Fight {
-  constructor(recording) {
+  constructor(recording, bandHits) {
     this.recording = recording;
     this.boids = new Map(recording.boids.map((boid) => [boid.id, boid]));
     this.explosions = findExplosions(recording).map((e) => ({ ...e, pixels: MIN_EXPLOSION_PIXELS }));
-    for (const { kind, time, position } of recording.blasts) {
+    for (const blast of recording.blasts) {
+      const { kind, time, position } = blast;
       const size = BLAST_SIZES[kind];
       if (!size) continue;
-      this.explosions.push({ time, position, size, pixels: MIN_EXPLOSION_PIXELS * size / 2 });
+      const band = bandHits.blasts.get(blast);
+      this.explosions.push({
+        time: band?.time ?? time, position, size, pixels: MIN_EXPLOSION_PIXELS * size / 2, band,
+      });
     }
     this.pulses = recording.blasts.filter((blast) => blast.kind === 'ecm');
 
@@ -130,6 +171,9 @@ export class Fight {
       new THREE.SphereGeometry(1, 20, 14), fireMaterial(),
       Math.max(1, this.explosions.length),
     );
+    this.ripples = this.instances(
+      new THREE.CircleGeometry(1, 40), rippleMaterial(), most + bandHits.blasts.size,
+    );
     this.rings = this.instances(
       new THREE.SphereGeometry(1, 32, 16),
       new THREE.MeshBasicMaterial({
@@ -138,7 +182,7 @@ export class Fight {
       }),
       Math.max(1, this.pulses.length),
     );
-    this.meshes = [this.streaks, this.flashes, this.shields, this.fireballs, this.rings];
+    this.meshes = [this.streaks, this.flashes, this.shields, this.fireballs, this.ripples, this.rings];
     this.state = { position: [0, 0, 0], velocity: [0, 0, 0], forward: [0, 0, 1], up: [0, 1, 0] };
     this.colours = new Map(); // of each team
   }
@@ -181,16 +225,51 @@ export class Fight {
     const scale = enlargement(
       this.boids.get(id), centre.distanceTo(camera.position), metresPerPixel,
     );
+    return centre.clone().addScaledVector(this.turn([ahead, above, beside]), scale);
+  }
+
+  // A direction on the ship that locate has just found, as one in the world.
+  turn([ahead, above, beside]) {
     const forward = new THREE.Vector3(...this.state.forward).normalize();
     const right = forward.clone().cross(new THREE.Vector3(...this.state.up)).normalize();
     const up = right.clone().cross(forward);
-    return centre.clone()
-      .addScaledVector(forward, scale * ahead)
-      .addScaledVector(up, scale * above)
-      .addScaledVector(right, scale * beside);
+    return forward.multiplyScalar(ahead).addScaledVector(up, above).addScaledVector(right, beside);
+  }
+
+  // Where a bolt that was stopped meets the bands or walls of its target, as a place on
+  // that ship and the way that the sheet faces. Null if it does not have them.
+  bandHit(bolt) {
+    if (bolt.band === undefined) {
+      const boid = bolt.shielded ? this.boids.get(bolt.hit) : undefined;
+      const start = boid?.walls && this.locate(bolt.by, bolt.fired);
+      const { times } = this.recording;
+      const from = start && onShip(boid, times, bolt.fired, start.toArray());
+      bolt.band = from
+        ? shotOnBand(boid.radius, from, onShip(boid, times, bolt.fired, bolt.end)) : null;
+    }
+    return bolt.band;
+  }
+
+  // Draws a ring that spreads over a band or wall, and returns its centre, or null if the
+  // ship is gone. `age` goes from 0 to 1.
+  ripple(boid, { place, normal }, time, age, size, camera, metresPerPixel) {
+    const centre = this.locate(boid.id, time);
+    if (!centre) return null;
+    const object = new THREE.Object3D();
+    object.position.copy(this.mount(boid.id, centre, place, camera, metresPerPixel));
+    object.lookAt(object.position.clone().add(this.turn(normal)));
+    object.scale.setScalar(size * (0.3 + 0.7 * Math.sqrt(age))
+      * enlargement(boid, centre.distanceTo(camera.position), metresPerPixel));
+    object.updateMatrix();
+    this.ripples.setMatrixAt(this.ripples.count, object.matrix);
+    this.ripples.setColorAt(
+      this.ripples.count++, SHIELD_COLOUR.clone().multiplyScalar(0.8 * (1 - age)),
+    );
+    return object.position;
   }
 
   update(time, camera, metresPerPixel) {
+    this.ripples.count = 0;
     this.updateBolts(time, camera, metresPerPixel);
     this.updateFireballs(time, camera, metresPerPixel);
     this.updatePulses(time);
@@ -221,6 +300,14 @@ export class Fight {
         ? this.mount(bolt.by, centre, bolt.from, camera, metresPerPixel) : centre;
       const teamColour = this.colours.get(this.boids.get(bolt.by).team);
 
+      const band = this.bandHit(bolt);
+      if (landed && band) {
+        this.ripple(
+          this.boids.get(bolt.hit), band, time, (time - bolt.arrives) / SHIELD_TIME,
+          RIPPLE_SIZE, camera, metresPerPixel,
+        );
+        continue;
+      }
       if (landed) {
         // On the side of the hull that the bolt came from, and moving with the ship
         const large = isLarge(this.boids.get(bolt.hit));
@@ -258,7 +345,8 @@ export class Fight {
         continue;
       }
 
-      const end = (this.boids.has(bolt.hit) && isLarge(this.boids.get(bolt.hit))
+      const target = band && this.locate(bolt.hit, bolt.arrives);
+      const end = target ? this.mount(bolt.hit, target, band.place, camera, metresPerPixel) : (this.boids.has(bolt.hit) && isLarge(this.boids.get(bolt.hit))
         ? this.hitPoint(bolt, bolt.arrives) : this.locate(bolt.hit, bolt.arrives)) ?? new THREE.Vector3(...bolt.end);
       const length = Math.max(start.distanceTo(end), 1e-3);
       const ahead = length * (time - bolt.fired) / (bolt.arrives - bolt.fired);
@@ -301,10 +389,13 @@ export class Fight {
     const matrix = new THREE.Matrix4();
     const colour = new THREE.Color();
     let count = 0;
-    for (const { time: start, position, size, pixels } of this.explosions) {
+    for (const { time: start, position, size, pixels, band } of this.explosions) {
       const age = (time - start) / EXPLOSION_TIME;
       if (age < 0 || age >= 1) continue;
-      const centre = new THREE.Vector3(...position);
+      const spread = (time - start) / BLAST_RIPPLE_TIME;
+      const centre = (band && this.ripple(
+        band.boid, band, time, Math.min(spread, 1), BLAST_RIPPLE_SIZE, camera, metresPerPixel,
+      )) ?? new THREE.Vector3(...position);
       const full = Math.max(
         3 * size,
         (pixels / 2) * metresPerPixel * centre.distanceTo(camera.position),
