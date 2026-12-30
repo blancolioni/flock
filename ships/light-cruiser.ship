@@ -1,0 +1,218 @@
+# A light cruiser, inspired by "On Basilisk Station". It has bands and walls like
+# a ship of the wall, but it is much smaller and faster. A lance on each side
+# empties a wall at once, however full, so that the guns behind it get through.
+# None of them reaches far, so it has to come very close.
+# See "Your own designs" in the README for what the properties mean.
+
+ship Light cruiser
+flown-like capital-ship
+fights-at 45
+
+hull                        # the middle
+  mass       1400
+  position   0 0 0
+  size       17 5 5.5
+  strength   1500
+
+hull                        # the necks
+  mass       250
+  position   11.5 0 0
+  size       8 2.4 2.8
+  strength   375
+
+hull
+  mass       250
+  position   -11.5 0 0
+  size       8 2.4 2.8
+  strength   375
+
+hull                        # the hammerheads
+  mass       250
+  position   17 0 0
+  size       4 4 4.6
+  strength   375
+
+hull
+  mass       250
+  position   -17 0 0
+  size       4 4 4.6
+  strength   375
+
+band-drive
+  mass       250
+  position   14.4 0 0
+  size       1 3.6 4
+  strength   250
+  needs      120
+  thrust     3500
+  wall       500
+  recharge   4
+
+band-drive
+  mass       250
+  position   -14.4 0 0
+  size       1 3.6 4
+  strength   250
+  needs      120
+  thrust     3500
+  wall       500
+  recharge   4
+
+thrusters
+  mass       100
+  position   7 0 0
+  size       0.8 5.2 5.7
+  strength   150
+  needs      40
+  torque     150000
+
+thrusters
+  mass       100
+  position   -7 0 0
+  size       0.8 5.2 5.7
+  strength   150
+  needs      40
+  torque     150000
+
+power-plant
+  mass       200
+  position   3 0 0
+  size       4 2.6 3
+  strength   250
+  output     330
+
+power-plant
+  mass       200
+  position   -3 0 0
+  size       4 2.6 3
+  strength   250
+  output     330
+
+fuel-tank
+  mass       40
+  position   0 -1.7 0
+  size       9 1.2 3.4
+  strength   200
+  capacity   250
+
+sensors
+  mass       10
+  position   5 2.7 0
+  size       2 1.4 2
+  strength   60
+  needs      10
+  sight      400
+
+weapon                      # the lance on the left side
+  mass       60
+  position   0 0.6 -2.9
+  size       3 1.4 1.2
+  strength   100
+  needs      60
+  reach      60
+  interval   20
+  turret     left
+  targets    walls
+
+weapon
+  mass       20
+  position   4.5 0.6 -2.9
+  size       1.8 1 1.2
+  strength   80
+  needs      30
+  damage     200
+  reach      60
+  interval   2
+  turret     left
+
+weapon
+  mass       20
+  position   -4.5 0.6 -2.9
+  size       1.8 1 1.2
+  strength   80
+  needs      30
+  damage     200
+  reach      60
+  interval   2
+  turret     left
+
+weapon                      # against missiles
+  mass       5
+  position   8 0.3 -2
+  size       0.8 0.8 0.8
+  strength   40
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     left
+  targets    missiles
+
+weapon                      # against missiles
+  mass       5
+  position   -8 0.3 -2
+  size       0.8 0.8 0.8
+  strength   40
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     left
+  targets    missiles
+
+weapon                      # the lance on the right side
+  mass       60
+  position   0 0.6 2.9
+  size       3 1.4 1.2
+  strength   100
+  needs      60
+  reach      60
+  interval   20
+  turret     right
+  targets    walls
+
+weapon
+  mass       20
+  position   4.5 0.6 2.9
+  size       1.8 1 1.2
+  strength   80
+  needs      30
+  damage     200
+  reach      60
+  interval   2
+  turret     right
+
+weapon
+  mass       20
+  position   -4.5 0.6 2.9
+  size       1.8 1 1.2
+  strength   80
+  needs      30
+  damage     200
+  reach      60
+  interval   2
+  turret     right
+
+weapon                      # against missiles
+  mass       5
+  position   8 0.3 2
+  size       0.8 0.8 0.8
+  strength   40
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     right
+  targets    missiles
+
+weapon                      # against missiles
+  mass       5
+  position   -8 0.3 2
+  size       0.8 0.8 0.8
+  strength   40
+  needs      5
+  damage     5
+  reach      70
+  interval   3
+  turret     right
+  targets    missiles

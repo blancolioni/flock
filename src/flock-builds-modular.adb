@@ -753,6 +753,8 @@ package body Flock.Builds.Modular is
                           (Build, Blast, Hit.Damage / Real (Rays),
                            Hit.Direction, Spread (Hit, Ray));
                      end loop;
+                  when Lance =>
+                     null;
                end case;
             end if;
          end;

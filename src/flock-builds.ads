@@ -7,7 +7,8 @@ package Flock.Builds is
    --  and takes the damage. Only the world has the builds of its ships:
    --  behaviours and flight code see their performance and condition.
 
-   type Hit_Kind is (Beam, Blast);
+   type Hit_Kind is (Beam, Blast, Lance);
+   --  A lance empties the wall that it meets, and does nothing else
 
    type Band_Place is (Outside_Bands, On_Bands, Inside_Bands);
    --  Where a hit comes from, on a ship with bands. What comes from outside

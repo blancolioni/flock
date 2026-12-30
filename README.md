@@ -428,6 +428,13 @@ missiles arrive from two sides. It is good to watch, but it usually loses agains
 
     bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=pincer,line --steps=4000
 
+`ships/light-cruiser.ship` is a fifth of the weight, and much weaker. But it has a lance on each side,
+after the grav lance in "On Basilisk Station", which empties a wall at once however full it is. It reaches
+only 60 m, does no damage to the ship, and takes 20 seconds to recharge. A band stops it. One light cruiser
+nearly always loses against a ship of the wall, and four nearly always win. Three make a good fight:
+
+    bin/flock-driver --scenario=battle --ships=ships/light-cruiser.ship,ships/ship-of-the-wall.ship --boids=3,1 --steps=3000
+
 ## Your own designs
 
 A design is a text file whose name ends in `.ship`. Use it wherever `--ships` takes the name
@@ -439,7 +446,7 @@ of a ship:
 `--describe` says what each ship can do, and does not run anything. The folder `ships` has
 our three designs, to copy and change, a gunboat with thick front armour, two turrets and
 shields, a [cruiser](#capital-ships), a [carrier](#carriers), a
-[ship of the wall and a missile ship](#ships-of-the-wall).
+[ship of the wall, a missile ship and a light cruiser](#ships-of-the-wall).
 
 A file starts with the name of the ship, followed by its parts. Each property of a part has
 a line of its own, and `#` starts a comment. Order and indentation do not matter within a
@@ -492,7 +499,7 @@ Some have more, which cannot be left out unless the table says so:
 | `fuel-tank` | `capacity` | Tonnes of fuel |
 | `weapon` | `damage`, `reach`, `interval` | Damage of each shot, metres, and seconds between shots |
 | | `turret` | `up`, `down`, `left`, `right`, `forward`, `back` or `all-round`: the half of the sky that it covers. Leave it out for a laser that only fires straight ahead |
-| | `targets` | `missiles`, for a turret that is only for defence against missiles. Leave it out for one that fires at ships |
+| | `targets` | `missiles`, for a turret that is only for defence against missiles, or `walls`, for a lance: a turret without `damage` that empties the wall it hits. Leave it out for one that fires at ships |
 | `missile-rack` | `missiles` | How many it holds. The ship launches them one at a time |
 | `launcher` | `missiles`, `tubes`, `face` | How many it holds, how many it launches at once, and which way: `up`, `down`, `left`, `right`, `forward` or `back`. All launchers that face the target fire together |
 | `band-drive` | `thrust`, `wall`, `recharge` | As for a drive, the damage that the [wall](#ships-of-the-wall) on each side can take, of which a beam does only a third, and what it gains per second. With several, the walls add up |
@@ -589,8 +596,8 @@ One JSON document, with one frame per line:
         "boids": [{"id", "team", "position", "velocity",
                    "radius", "engine", "forward", "up", "alarm",
                    "ship", "inert", "returning",
-                   "energy", "target", "shot": {"end", "hit", "shielded", "from"},
-                   "more_shots": [{"end", "hit", "shielded", "from"}],
+                   "energy", "target", "shot": {"end", "hit", "shielded", "lance", "from"},
+                   "more_shots": [{"end", "hit", "shielded", "lance", "from"}],
                    "shields": [front, back], "walls": [left, right],
                    "hiding", "parts": [...]}]}
      ]}
@@ -616,6 +623,7 @@ id of the ship that it hit, if any. A ship that has fired several weapons has th
 others in `more_shots`. `from` is where the weapon is on a ship made from parts, as
 `[forward, up, right]` from its centre. `shields` is how full they are, from 0 to 1, for
 ships that have them, and `shielded` is true for a shot that one of them, a wall or a band stopped.
+`lance` is true for a shot that empties a wall.
 `walls` is how full the walls of a [ship of the wall](#ships-of-the-wall) are. It is left out when
 its bands do not work. `hiding` is true while its pilot rolls to put one in the way. `parts` has the condition of each part of a damaged ship, from 0
 for a broken one to 1, in the same order as in `designs`. A thargon also has `ship`, because it differs

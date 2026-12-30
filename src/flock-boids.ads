@@ -45,6 +45,8 @@ package Flock.Boids is
          --  The Position of the weapon on the ship
          Shielded : Boolean      := False;
          --  Whether a shield stopped it
+         Lance    : Boolean      := False;
+         --  Whether it was that of a weapon against walls
       end record;
 
    type Shot_Array is array (Flock.Ships.Weapon_Index) of Shot_Type;

@@ -12,6 +12,11 @@ package body Flock.Builds.Bands is
    begin
       if Hit.Origin = Inside_Bands then
          return;
+      elsif Hit.Kind = Lance then
+         if Face in Flock.Ships.Ship_Side then
+            Bands.Charge (Face) := 0.0;
+         end if;
+         return;
       end if;
 
       case Face is

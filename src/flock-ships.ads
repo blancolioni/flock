@@ -84,6 +84,9 @@ package Flock.Ships is
          Point_Defence : Boolean      := False;
          --  Whether it only fires at missiles. The other weapons of the ship
          --  leave those to it.
+         Breaks_Walls  : Boolean      := False;
+         --  Whether it is a lance: it only fires at the walls of ships with
+         --  bands, and empties the one that it hits
       end record;
 
    Max_Weapons : constant := 32;

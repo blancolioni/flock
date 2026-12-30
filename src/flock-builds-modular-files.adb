@@ -126,8 +126,10 @@ package body Flock.Builds.Modular.Files is
       procedure Finish_Part;
       --  Add the part or cockpit that has been read, if there is one
 
-      function Aims_At_Missiles return Boolean;
-      --  Whether a weapon is only for defence against missiles
+      type Target_Kind is (Ships, Missiles, Walls);
+
+      function Targets return Target_Kind;
+      --  What a weapon is for
 
       function Carried return Modular_Kind;
       --  The design of the fighters in a hangar
@@ -167,24 +169,6 @@ package body Flock.Builds.Modular.Files is
 
       function Mount return Flock.Vectors.Vector_3;
       --  Which way a turret sticks out
-
-      ----------------------
-      -- Aims_At_Missiles --
-      ----------------------
-
-      function Aims_At_Missiles return Boolean is
-      begin
-         if not Properties.Contains ("targets") then
-            return False;
-         elsif Properties ("targets").Value /= "missiles" then
-            Fail ("targets must be missiles, or left out",
-                  Properties ("targets").Line);
-         elsif not Properties.Contains ("turret") then
-            Fail ("only a turret can have targets",
-                  Properties ("targets").Line);
-         end if;
-         return True;
-      end Aims_At_Missiles;
 
       -------------
       -- Carried --
@@ -435,14 +419,17 @@ package body Flock.Builds.Modular.Files is
                when Weapon           =>
                   Part.Laser :=
                     (Reach    => Positive_Property ("reach"),
-                     Damage   => Property ("damage"),
+                     Damage   =>
+                       (if Targets = Walls then 0.0
+                        else Property ("damage")),
                      Interval => Property ("interval", Shortest_Interval),
                      others   => <>);
                   if Properties.Contains ("turret") then
                      Part.Laser.Turret := True;
                      Part.Laser.Mount := Mount;
                   end if;
-                  Part.Laser.Point_Defence := Aims_At_Missiles;
+                  Part.Laser.Point_Defence := Targets = Missiles;
+                  Part.Laser.Breaks_Walls := Targets = Walls;
                when Missile_Rack     =>
                   Part.Missiles := Whole_Number ("missiles");
                when Sensors          =>
@@ -682,6 +669,31 @@ package body Flock.Builds.Modular.Files is
             Properties.Insert (Key, (To_Unbounded_String (Value), Line));
          end if;
       end Read_Line;
+
+      -------------
+      -- Targets --
+      -------------
+
+      function Targets return Target_Kind is
+      begin
+         if not Properties.Contains ("targets") then
+            return Ships;
+         elsif Properties ("targets").Value /= "missiles"
+           and then Properties ("targets").Value /= "walls"
+         then
+            Fail ("targets must be missiles or walls, or left out",
+                  Properties ("targets").Line);
+         elsif not Properties.Contains ("turret") then
+            Fail ("only a turret can have targets",
+                  Properties ("targets").Line);
+         elsif Properties ("targets").Value = "missiles" then
+            return Missiles;
+         elsif Properties.Contains ("damage") then
+            Fail ("a weapon against walls has no damage",
+                  Properties ("damage").Line);
+         end if;
+         return Walls;
+      end Targets;
 
       ------------
       -- Vector --

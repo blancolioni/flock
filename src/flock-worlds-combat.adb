@@ -740,6 +740,9 @@ package body Flock.Worlds.Combat is
       --  Point defence takes the nearest missile that it can hit, whoever
       --  that chases
 
+      function Fires_At_Wall return Boolean;
+      --  A lance takes the nearest wall that is worth it
+
       Has_Point_Defence : constant Boolean :=
                             (for some I in 1 .. Boid.Ship.Weapon_Count =>
                                Boid.Ship.Weapons (I).Point_Defence);
@@ -894,6 +897,38 @@ package body Flock.Worlds.Combat is
                               Flock.Missiles.Radius);
       end Fires_At_Missile;
 
+      -------------------
+      -- Fires_At_Wall --
+      -------------------
+
+      function Fires_At_Wall return Boolean is
+         Best    : Natural := 0;
+         Nearest : Real := Boid.Ship.Sight;
+      begin
+         for I in 1 .. World.Boids.Last_Index loop
+            declare
+               Other    : Flock.Boids.Boid_Type renames World.Boids (I);
+               Distance : constant Real := Norm (Other.Position - Muzzle);
+               Face     : constant Flock.Ships.Ship_Face :=
+                            Flock.Boids.Face_Shown (Other, Muzzle);
+            begin
+               if Distance < Nearest
+                 and then Is_Enemy (World, Boid, Other)
+                 and then Other.Ship.Has_Bands
+                 and then Face in Flock.Ships.Ship_Side
+                 and then Other.Ship.Walls (Face) > Good_Wall
+                 and then Can_Fire_At (I)
+                 and then not Missile_Combat.Is_Hidden
+                                (World, Boid, Other.Position)
+               then
+                  Best := I;
+                  Nearest := Distance;
+               end if;
+            end;
+         end loop;
+         return Best > 0 and then Can_Fire_At (Best);
+      end Fires_At_Wall;
+
       Wait  : Real := Real'Max (0.0, Reload - Time_Step);
       Shots : Natural := 0;
       Reach : Real := Laser.Reach;
@@ -908,6 +943,11 @@ package body Flock.Worlds.Combat is
 
       if Laser.Point_Defence then
          if not Fires_At_Missile then
+            Reload := Wait;
+            return;
+         end if;
+      elsif Laser.Breaks_Walls then
+         if not Fires_At_Wall then
             Reload := Wait;
             return;
          end if;
@@ -969,17 +1009,21 @@ package body Flock.Worlds.Combat is
          Hit      => (if Hit > 0 then World.Boids (Hit).Id else 0),
          Stop     => Muzzle + Beam * Reach,
          From     => Laser.Position,
-         Shielded => False);
+         Shielded => False,
+         Lance    => Laser.Breaks_Walls);
       if Hit > 0 then
          if Is_Enemy (World, Boid, World.Boids (Hit)) then
-            if Laser.Damage > 0.0 then
+            if Laser.Damage > 0.0 or else Laser.Breaks_Walls then
                declare
                   Seed : constant Hash :=
                            (Hash (World.Step_Count) * 2 ** 32
                             + Hash (Number / 8) * 2 ** 28
                             + Hash (Boid.Id) * 8 + Hash (Number mod 8)) * 4;
                   Impact : constant Flock.Builds.Hit_Type :=
-                             (Kind      => Flock.Builds.Beam,
+                             (Kind      =>
+                                (if Laser.Breaks_Walls
+                                 then Flock.Builds.Lance
+                                 else Flock.Builds.Beam),
                               Damage    => Real (Shots) * Laser.Damage,
                               Direction =>
                                 Flock.Ships.To_Ship

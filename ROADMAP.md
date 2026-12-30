@@ -65,6 +65,7 @@ that measure whether the flock does what it should.
 - Milestone 30, turning a side to the waves (`--roll-away`)
 - Milestone 31, closing to gun range (`--close-in`)
 - Milestone 33, waves from two sides (`--tactics=pincer`)
+- Milestone 35, a weapon against walls (`--ships=ships/light-cruiser.ship`)
 
 ## Milestones
 
@@ -806,10 +807,28 @@ the enemy on the way. It is good to watch, but it loses, and it is not the answe
 Each ship tows a few pods that it launches all at once at the start, in one wave that is large enough to
 swamp the defences. After that, the battle goes on as before.
 
-### 35. A weapon against walls
+### 35. A weapon against walls (done)
 
 As the grav lance in "On Basilisk Station": it knocks out a wall at once, but only from very close by. That
-gives a light ship a reason to get near a large one. It goes well with milestone 31.
+gives a light ship a reason to get near a large one. `ships/light-cruiser.ship` has one on each side. It
+weighs 4,000 t, against 20,000 t for a ship of the wall. Its lance and its guns reach 60 m, and the lance
+fires every 20 seconds at most, at the nearest wall that is more than 20% full.
+
+Light cruisers against one ship of the wall, for up to five minutes, with 40 battles for each row:
+
+| Light cruisers | With lances: won, lost, undecided | Without: won, lost, undecided |
+|---|---|---|
+| 1 | 2, 38, 0 | not measured |
+| 2 | 9, 26, 5 | 2, 33, 5 |
+| 3 | 22, 14, 4 | 1, 28, 11 |
+| 4 | 36, 2, 2 | 4, 17, 19 |
+
+- The lance decides these battles, and it breaks stalemates. Four light cruisers with lances against four
+  without won 34 of 40, and lost none.
+- With guns that did 300 damage and everything reaching 70 m, two light cruisers won 15 of 16. That was too
+  good for ships with 40% of the weight, so the guns are weaker now and reach less far.
+- Pilots do not know about lances. A ship of the wall could turn a band to a light cruiser that comes
+  close, or stay out of its reach.
 
 ### 36. Breaking off
 

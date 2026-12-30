@@ -672,8 +672,10 @@ procedure Flock.Driver is
                     then ", with its shields" else ""));
             for Laser of Ship.Weapons (1 .. Ship.Weapon_Count) loop
                Put ((if Laser.Point_Defence then "Point defence"
+                     elsif Laser.Breaks_Walls then "Lance"
                      elsif Laser.Turret then "Turret" else "Fixed laser"),
-                    Image (Laser.Damage) & " every "
+                    (if Laser.Breaks_Walls then "a wall"
+                     else Image (Laser.Damage)) & " every "
                     & Image (Laser.Interval) & " s, up to "
                     & Image (Laser.Reach) & " m");
             end loop;

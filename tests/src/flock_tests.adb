@@ -1994,9 +1994,10 @@ procedure Flock_Tests is
         (Heading : Vector_3;
          Steps   : Natural;
          Habits  : Flock.Worlds.Fighter_Type;
-         Ship    : Modular_Build := Waller)
+         Ship    : Modular_Build := Waller;
+         Apart   : Real          := 130.0)
          return Flock.Worlds.World_Type;
-      --  Two of these ships, 130 m apart along X. The first one is square
+      --  Two of these ships, this far apart along X. The first one is square
       --  to that, and the second one has this Heading. Nobody uses engines.
 
       function Ever_Hides
@@ -2031,7 +2032,8 @@ procedure Flock_Tests is
         (Heading : Vector_3;
          Steps   : Natural;
          Habits  : Flock.Worlds.Fighter_Type;
-         Ship    : Modular_Build := Waller)
+         Ship    : Modular_Build := Waller;
+         Apart   : Real          := 130.0)
          return Flock.Worlds.World_Type
       is
          Slow : constant := 1.0E-6;
@@ -2040,7 +2042,7 @@ procedure Flock_Tests is
          return World : Flock.Worlds.World_Type := Empty_World do
             World.Add_Boid (New_Boid (1, Zero, To_Right * Slow));
             World.Add_Boid
-              (New_Boid (2, Ahead * 130.0, Heading * Slow, Team => 2));
+              (New_Boid (2, Ahead * Apart, Heading * Slow, Team => 2));
             World.Set_Ship (1, Ship, Flock.Boids.Newtonian);
             World.Set_Ship (2, Ship, Flock.Boids.Newtonian);
             World.Set_Fighters (1, Habits);
@@ -2088,6 +2090,98 @@ procedure Flock_Tests is
          end loop;
          return Create (Kind_Capital_Ship, Parts);
       end Without_Drives;
+
+      ----------------
+      -- Test_Lance --
+      ----------------
+
+      procedure Test_Lance is
+         Cruiser : constant Modular_Build :=
+                     Flock.Builds.Modular.Files.Read
+                       (Folder & "light-cruiser.ship");
+
+         function Lance_From (Way : Vector_3) return Hit_Type
+         is (Lance, 0.0, -Way, (0.5, 0.5, 0.5), others => <>);
+
+         function Undamaged (Build : Modular_Build) return Boolean
+         is (for all Part of Build.Parts => Part.Worn = 0.0);
+
+         function Last_Lance (World : Flock.Worlds.World_Type) return Real;
+         --  When ship 1 last fired one
+
+         function Fires_Lance (World : Flock.Worlds.World_Type) return Boolean
+         is (Last_Lance (World) > Flock.Boids.Never);
+
+         Calm : constant Flock.Worlds.Fighter_Type :=
+                  (Shows_Best_Side => True, Rolls_Away => Flock.Worlds.Never,
+                   others          => <>);
+
+         ----------------
+         -- Last_Lance --
+         ----------------
+
+         function Last_Lance (World : Flock.Worlds.World_Type) return Real is
+         begin
+            return Last : Real := Flock.Boids.Never do
+               for Shot of World.Boid (1).Shots loop
+                  if Shot.Lance then
+                     Last := Real'Max (Last, Shot.Time);
+                  end if;
+               end loop;
+            end return;
+         end Last_Lance;
+
+         Struck : constant Modular_Build :=
+                    After ([Lance_From (To_Right)]);
+      begin
+         Check ("lance: empties a full wall at once",
+                Struck.Performance.Walls (Right_Side) = 0.0
+                and then Struck.Performance.Walls (Left_Side) = 1.0);
+         Check ("lance: does not damage the ship",
+                Undamaged (Struck)
+                and then Undamaged (After ([Lance_From (Ahead)])));
+         Check ("lance: does nothing to a band, or from ahead",
+                (for all Way of Vector_Array'[Up, -Up, Ahead, -Ahead] =>
+                   After ([Lance_From (Way)]).Performance.Walls
+                   = Waller.Performance.Walls));
+         Check ("lance: a wall stops it, and an empty one does not",
+                Waller.Can_Stop (Lance_From (To_Right))
+                and then not Struck.Can_Stop (Lance_From (To_Right)));
+         Check ("lance: a light cruiser has power for all of its parts",
+                Cruiser.Power = 1.0);
+
+         Check ("lance: a light cruiser fires it at a wall in reach",
+                Fires_Lance (Duel (To_Right, 1, Calm, Cruiser, 50.0)));
+         Check ("lance: not at one that is too far away",
+                not Fires_Lance (Duel (To_Right, 1, Calm, Cruiser, 70.0)));
+         Check ("lance: not at an open stern",
+                not Fires_Lance (Duel (Ahead, 1, Calm, Cruiser, 50.0)));
+
+         --  Most of the time, the wall that it faces is nearly empty
+
+         declare
+            World  : Flock.Worlds.World_Type :=
+                       Duel (To_Right, 0, Calm, Cruiser, 50.0);
+            Fired  : Natural := 0;
+            Worth  : Boolean := True;
+            Last   : Real    := Flock.Boids.Never;
+            Before : Real;
+         begin
+            for Step in 1 .. 600 loop
+               Before := Real'Max (World.Boid (2).Ship.Walls (Left_Side),
+                                   World.Boid (2).Ship.Walls (Right_Side));
+               World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+               exit when World.Boid_Count < 2;
+               if Last_Lance (World) > Last then
+                  Last := Last_Lance (World);
+                  Fired := Fired + 1;
+                  Worth := Worth and then Before > 0.2;
+               end if;
+            end loop;
+            Check ("lance: never at a wall that is nearly empty",
+                   Fired > 0 and then Worth);
+         end;
+      end Test_Lance;
 
       ----------------------------
       -- Test_Missiles_At_Bands --
@@ -2549,6 +2643,7 @@ procedure Flock_Tests is
       end;
 
       Test_Sheets;
+      Test_Lance;
       Test_Missiles_At_Bands;
    end Test_Bands;
 
@@ -2878,6 +2973,10 @@ procedure Flock_Tests is
                  "weapon" & LF & "mass 1" & LF & "size 1 1 1" & LF
                  & "strength 5" & LF & "damage 5" & LF & "reach 100" & LF
                  & "interval 1" & LF;
+         Lance : constant String :=
+                   "weapon" & LF & "mass 1" & LF & "size 1 1 1" & LF
+                   & "strength 5" & LF & "reach 100" & LF
+                   & "interval 1" & LF;
       begin
          Check_Message
            ("a turret that points nowhere",
@@ -2898,7 +2997,19 @@ procedure Flock_Tests is
          Check_Message
            ("a turret for something else",
             Start & Hull & Gun & "turret up" & LF & "targets asteroids",
-            "boat:14: targets must be missiles, or left out");
+            "boat:14: targets must be missiles or walls, or left out");
+         Check ("a turret can be for walls only",
+                Parse (Start & Hull & Lance & "turret up" & LF
+                       & "targets walls", "boat").Parts (2)
+                  .Laser.Breaks_Walls);
+         Check_Message
+           ("a weapon against walls with damage",
+            Start & Hull & Gun & "turret up" & LF & "targets walls",
+            "boat:10: a weapon against walls has no damage");
+         Check_Message
+           ("a weapon against walls that cannot turn",
+            Start & Hull & Lance & "targets walls",
+            "boat:12: only a turret can have targets");
          Check_Message
            ("point defence that cannot turn",
             Start & Hull & Gun & "targets missiles",

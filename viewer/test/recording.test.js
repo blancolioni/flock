@@ -352,6 +352,16 @@ test('reads the walls of ships with bands, and when they hide', () => {
   assert.equal(r.boids[1].walls, undefined);
 });
 
+test('keeps which shots are those of a lance', () => {
+  const ships = [boid(1, [0, 0, 0], [0, 0, 0]), boid(2, [40, 0, 0], [0, 0, 0], 2)];
+  const lance = { end: [40, 0, 0], hit: 2, shielded: true, lance: true };
+  const r = parseRecording(file([
+    { boids: ships },
+    { boids: [{ ...ships[0], shot: lance, more_shots: [{ end: [40, 0, 0], hit: 2 }] }, ships[1]] },
+  ]));
+  assert.deepEqual(findBolts(r).map((b) => b.lance).sort(), [true, undefined]);
+});
+
 test('turns shots into bolts that arrive before the frame that has them', () => {
   const ships = [boid(1, [0, 0, 0], [0, 0, 0]), boid(2, [60, 0, 0], [0, 0, 0], 2)];
   const firing = [

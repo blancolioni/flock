@@ -38,8 +38,8 @@ package Flock.Builds.Bands is
 
    function Wall_Share (Kind : Hit_Kind) return Positive_Real
    is (case Kind is
-          when Beam  => Beam_Share,
-          when Blast => 1.0);
+          when Beam          => Beam_Share,
+          when Blast | Lance => 1.0);
    --  How much of the damage of a hit a wall has to take to stop it
 
    function Can_Stop
@@ -51,15 +51,16 @@ package Flock.Builds.Bands is
        (case Face_Hit (Hit) is
           when Flock.Ships.Ship_End_Face => False,
           when Flock.Ships.Ship_Side     =>
-            Bands.Charge (Face_Hit (Hit))
-              >= Hit.Damage * Wall_Share (Hit.Kind),
+            (if Hit.Kind = Lance then Bands.Charge (Face_Hit (Hit)) > 0.0
+             else Bands.Charge (Face_Hit (Hit))
+                  >= Hit.Damage * Wall_Share (Hit.Kind)),
           when Flock.Ships.Band_Face     => True));
 
    procedure Absorb
      (Bands : in out Band_Type;
       Hit   : in out Hit_Type);
    --  Take as much of the damage of Hit as what it meets can, and leave the
-   --  rest. This is nothing for a hit from inside.
+   --  rest. This is nothing for a hit from inside. A lance empties a wall.
 
    procedure Recharge
      (Bands  : in out Band_Type;

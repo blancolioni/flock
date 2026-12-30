@@ -17,6 +17,12 @@ const SHIELD_COLOUR = new THREE.Color('#6fb7ff');
 const RIPPLE_SIZE = 5; // metres around a shot that a band or wall stops
 const BLAST_RIPPLE_TIME = 0.9; // seconds, for a missile
 const BLAST_RIPPLE_SIZE = 11; // metres
+const LANCE_TIME = 0.8; // seconds that a lance and its hit on a wall can be seen
+const LANCE_RADIUS = 0.45; // metres
+const MIN_LANCE_PIXELS = 10;
+const LANCE_RIPPLE_SIZE = 16; // metres
+const LANCE_COLOUR = new THREE.Color('#b98cff');
+const LINGER_TIME = Math.max(SHIELD_TIME, LANCE_TIME); // after a shot arrives
 const WHITE = new THREE.Color('#ffffff');
 const CORE = new THREE.Color(0.25, 0.25, 0.25); // added to the colour of the team
 const EXPLOSION_TIME = 1.5; // seconds
@@ -160,7 +166,7 @@ export class Fight {
     // Those that arrive within any time as long as a flight and a flash together
     let most = 1;
     for (let first = 0, last = 0; last < this.bolts.length; last++) {
-      const since = this.bolts[last].arrives - this.longest - SHIELD_TIME;
+      const since = this.bolts[last].arrives - this.longest - LINGER_TIME;
       while (this.bolts[first].arrives < since) first++;
       most = Math.max(most, last - first + 1);
     }
@@ -289,10 +295,14 @@ export class Fight {
     let pieces = 0;
     let flashes = 0;
     let shields = 0;
-    for (let i = this.firstBolt(time - SHIELD_TIME); i < this.bolts.length; i++) {
+    for (let i = this.firstBolt(time - LINGER_TIME); i < this.bolts.length; i++) {
       const bolt = this.bolts[i];
       if (bolt.arrives > time + this.longest) break;
       if (bolt.fired > time) continue;
+      if (bolt.lance) {
+        pieces = this.updateLance(bolt, time, camera, metresPerPixel, pieces);
+        continue;
+      }
       const landed = time >= bolt.arrives;
       const lights = bolt.shielded ? SHIELD_TIME : FLASH_TIME;
       if (landed && (bolt.hit === undefined || time >= bolt.arrives + lights)) continue;
@@ -373,6 +383,42 @@ export class Fight {
     this.streaks.count = pieces;
     this.flashes.count = flashes;
     this.shields.count = shields;
+  }
+
+  // A lance is a beam that stays on for a moment and moves with both ships. Returns how
+  // many streaks there are then.
+  updateLance(bolt, time, camera, metresPerPixel, pieces) {
+    const age = (time - bolt.arrives) / LANCE_TIME;
+    if (age < 0 || age >= 1) return pieces;
+    const band = this.bandHit(bolt);
+    const target = band && this.ripple(
+      this.boids.get(bolt.hit), band, time, age, LANCE_RIPPLE_SIZE, camera, metresPerPixel,
+    );
+    const end = target ?? this.hitPoint(bolt, time) ?? new THREE.Vector3(...bolt.end);
+    const centre = this.locate(bolt.by, time);
+    if (!centre) return pieces;
+    const start = bolt.from
+      ? this.mount(bolt.by, centre, bolt.from, camera, metresPerPixel) : centre;
+    const nearest = new THREE.Line3(start, end)
+      .closestPointToPoint(camera.position, true, new THREE.Vector3());
+    const width = Math.max(
+      LANCE_RADIUS,
+      (MIN_LANCE_PIXELS / 2) * metresPerPixel * nearest.distanceTo(camera.position),
+    );
+    const object = new THREE.Object3D();
+    object.position.copy(start);
+    object.lookAt(end);
+    const left = (1 - age) ** 2;
+    for (const core of [false, true]) {
+      const across = width * (core ? 0.35 : 1);
+      object.scale.set(across, across, Math.max(start.distanceTo(end), 1e-3));
+      object.updateMatrix();
+      this.streaks.setMatrixAt(pieces, object.matrix);
+      this.streaks.setColorAt(
+        pieces++, (core ? WHITE : LANCE_COLOUR).clone().multiplyScalar(left),
+      );
+    }
+    return pieces;
   }
 
   // The first bolt that arrives at or after this time.

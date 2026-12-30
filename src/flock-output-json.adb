@@ -59,6 +59,7 @@ package body Flock.Output.Json is
        & (if Shot.Hit = 0 then ""
           else ", ""hit"": " & Trim (Shot.Hit'Image))
        & (if Shot.Shielded then ", ""shielded"": true" else "")
+       & (if Shot.Lance then ", ""lance"": true" else "")
        & (if Flock.Vectors."=" (Shot.From, Flock.Vectors.Zero) then ""
           else ", ""from"": " & Direction_To_Json (Shot.From))
        & "}");
