@@ -39,3 +39,25 @@ jobs:
       - name: Test
         working-directory: tests
         run: ./bin/flock_tests
+
+  viewer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: viewer
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      #  Exactly what package-lock.json says, without running install scripts
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      #  Not "npm test": newer versions of Node do not take a directory
+      - name: Test
+        run: node --test
