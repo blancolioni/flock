@@ -60,6 +60,7 @@ that measure whether the flock does what it should.
 - Milestone 20, ships of the wall (`--ships=ships/ship-of-the-wall.ship`,
   `--tactics=line`, `--roll-away`)
 - Milestone 26, rolling with the waves (`--roll-away`, `--ships=ships/missile-ship.ship`)
+- Milestone 28, walls that bend beams (no options)
 
 ## Milestones
 
@@ -523,7 +524,7 @@ waves, to swamp the defences.
 What we wanted to see is whether a line of battle forms by itself, whether crossing in front
 of an enemy pays off, and when a pilot should roll away. Unless it says otherwise, these are battles
 of four against four, for up to five minutes. Each comparison is 64 battles, 32 from each side. The
-numbers were measured again after [milestone 26](#26-rolling-with-the-waves-done):
+numbers were measured again after [milestone 28](#28-walls-that-bend-beams-done):
 
 - No line forms by itself. The headings of a team are as different as if they were random. Each
   pilot matches the velocity of its own target, so the battle falls apart into duels that drift
@@ -531,28 +532,27 @@ numbers were measured again after [milestone 26](#26-rolling-with-the-waves-done
 - Following the ship ahead does not make a line either. When the leader turns its side to the
   enemy, the place of everyone behind it swings away. What works is a line that is square to the
   enemy, which moves as one, and where each ship has a place (`--tactics=line`).
-- Such a line is worth it. If nobody rolls away, it wins 43 battles against ships without one, and
-  loses 13. It is still a loose line: the ships are beside each other, but often turn away from
+- Such a line is worth it. If nobody rolls away, it wins 44 battles against ships without one, and
+  loses 15. It is still a loose line: the ships are beside each other, but often turn away from
   it to get back to their place.
 - Crossing in front of an enemy pays off. In a test with two ships that cannot turn, one that has
   its bow to the side of the other is gone after 30 seconds, and the other has no damage to its hull.
-  Side by side, they have 67% and 56% of their hulls left by then. So the enemy goes down sooner,
+  Side by side, both have 81% of their hulls left by then. So the enemy goes down sooner,
   and it hardly hits back. If it can turn, it does so slowly: shots through the bow
   damage its thrusters.
-- Staying behind a band until the walls recover does not pay off. Pilots who do it when both walls
-  are below 5%, until one is at 20%, win 25 battles against those who never do, and lose 25. They
-  cannot fire meanwhile. What does pay off is to roll just before a wave arrives, which is
+- Staying behind a band until the walls recover makes little difference. Pilots who do it when both
+  walls are below 5%, until one is at 20%, win 31 battles against those who never do, and lose 24,
+  which may be luck. They cannot fire meanwhile. What does pay off is to roll just before a wave arrives, which is
   milestone 26.
-- If both teams stay behind their bands like that, 13 of 32 battles are undecided after five minutes.
-  If nobody rolls, 4 of 32 are.
+- If both teams stay behind their bands like that, 5 of 32 battles are undecided after five minutes.
+  If nobody rolls, 3 of 32 are.
 - Defences stop about half of the missiles. A wave is eight, and five turrets on that side can
   each stop one or two. Of the others, more explode on a band or wall than reach a hull.
-- One ship of the wall beats a cruiser in 31 of 32 battles, and 15 scouts in 28. Two cruisers usually
-  destroy it, in 22 of 32, and three of them, which together weigh about as much, nearly always do.
-  They attack from several sides. Against 25 light fighters it wins 16 and loses 4.
-- A lone ship can play for time behind a band. With `--roll-away=walls` it is still there after five
-  minutes in 16 of 32 battles against two cruisers, instead of 10, and in 6 against three, instead
-  of 1. It hardly wins more of them.
+- One ship of the wall beats a cruiser in 29 of 32 battles, 15 scouts in all 32, and two cruisers in
+  24. Three of them, which together weigh about as much, destroy it in 16, and lose 9. They attack
+  from several sides. Against 25 light fighters it wins 15 and loses 5.
+- A lone ship gains little by staying behind a band. With `--roll-away=walls` it survives 29 of 32
+  battles against two cruisers, instead of 27, and 19 against three, instead of 16.
 
 The bands of one ship do not protect the ships behind it. A ship that flees shows its stern, where it
 has no wall. The line knows where all enemies are, however far away.
@@ -677,3 +677,27 @@ too: a pilot behind one does not see the next wave until the ship has rolled bac
   48 battles, and loses 20 to 23. About as many of its missiles meet a band as before.
 - Damaged sensors do not matter. Those of a missile ship are on top, between the bands, and never broke
   in six battles.
+
+### 28. Walls that bend beams (done)
+
+Guns were too strong between ships of the wall. A wall now bends beams away, so they do only a third of
+their damage to it. Missiles still do all of theirs. Beams are as strong as before against ships
+without walls, and through an open end or an empty wall. The numbers of
+[milestone 26](#26-rolling-with-the-waves-done) and
+[27](#27-waves-that-catch-a-ship-rolling-back-tried-not-built) are from before this:
+
+| Battle | Battles | Won before | Lost before | Won now | Lost now |
+|---|---|---|---|---|---|
+| Ships of the wall that roll, against those that do not | 128 | 76 | 36 | 83 | 33 |
+| Missile ships that roll, against those that do not | 64 | 55 | 4 | 56 | 6 |
+| Missile ships against ships of the wall, nobody rolls | 64 | 41 | 13 | 49 | 8 |
+| The same, both roll | 64 | 33 | 24 | 43 | 11 |
+| One ship of the wall against two cruisers | 32 | | 22 | 24 | 5 |
+
+- Missiles matter more between ships with walls. That shows most when missile ships meet ships of the
+  wall that also roll: they used to win a few more than they lost, and now four times as many.
+- Rolling pays off about as much as before for ships of the wall. 40 battles in a first test
+  promised much more, 31 against 8, but that was mostly luck.
+- A lone ship of the wall is much stronger against cruisers, which have only guns.
+- Making the guns of the ship of the wall weaker instead did not work. With half the damage, it won
+  only 8 of 16 battles against one cruiser, and none against two.

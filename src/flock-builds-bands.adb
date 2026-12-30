@@ -19,11 +19,12 @@ package body Flock.Builds.Bands is
             null;
          when Flock.Ships.Ship_Side     =>
             declare
+               Share : constant Positive_Real := Wall_Share (Hit.Kind);
                Taken : constant Non_Negative_Real :=
-                         Real'Min (Hit.Damage, Bands.Charge (Face));
+                         Real'Min (Hit.Damage * Share, Bands.Charge (Face));
             begin
                Bands.Charge (Face) := @ - Taken;
-               Hit.Damage := @ - Taken;
+               Hit.Damage := Real'Max (0.0, @ - Taken / Share);
             end;
          when Flock.Ships.Band_Face     =>
             Hit.Damage := 0.0;

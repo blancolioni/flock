@@ -5,7 +5,12 @@ package Flock.Builds.Bands is
    --  Two bands of bent space, one above and one below a ship, that come
    --  with its drive. Nothing gets through them, in either direction.
    --  Between them, a wall protects each side. Walls take damage before the
-   --  ship does, and come back slowly. The bow and the stern are open.
+   --  ship does, and come back slowly. They bend beams away, so that a beam
+   --  wears them down much less than a missile. The bow and the stern are
+   --  open.
+
+   Beam_Share : constant Real := 1.0 / 3.0;
+   --  How much of the damage of a beam a wall has to take to stop it
 
    type Charge_Array is
      array (Flock.Ships.Ship_Side) of Non_Negative_Real;
@@ -31,6 +36,12 @@ package Flock.Builds.Bands is
          (Flock.Vectors."-" (Hit.Direction)));
    --  Where Hit comes from
 
+   function Wall_Share (Kind : Hit_Kind) return Positive_Real
+   is (case Kind is
+          when Beam  => Beam_Share,
+          when Blast => 1.0);
+   --  How much of the damage of a hit a wall has to take to stop it
+
    function Can_Stop
      (Bands : Band_Type;
       Hit   : Hit_Type)
@@ -40,7 +51,8 @@ package Flock.Builds.Bands is
        (case Face_Hit (Hit) is
           when Flock.Ships.Ship_End_Face => False,
           when Flock.Ships.Ship_Side     =>
-            Bands.Charge (Face_Hit (Hit)) >= Hit.Damage,
+            Bands.Charge (Face_Hit (Hit))
+              >= Hit.Damage * Wall_Share (Hit.Kind),
           when Flock.Ships.Band_Face     => True));
 
    procedure Absorb

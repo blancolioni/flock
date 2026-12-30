@@ -1997,6 +1997,12 @@ procedure Flock_Tests is
       --  Two of these ships, 130 m apart along X. The first one is square
       --  to that, and the second one has this Heading. Nobody uses engines.
 
+      function Ever_Hides
+        (Habits : Flock.Worlds.Fighter_Type)
+         return Boolean;
+      --  Whether one of them has a band towards the other at any time,
+      --  in a duel side by side
+
       function Condition
         (World : Flock.Worlds.World_Type;
          Id    : Boid_Id)
@@ -2043,6 +2049,28 @@ procedure Flock_Tests is
             end loop;
          end return;
       end Duel;
+
+      ----------------
+      -- Ever_Hides --
+      ----------------
+
+      function Ever_Hides
+        (Habits : Flock.Worlds.Fighter_Type)
+         return Boolean
+      is
+         World : Flock.Worlds.World_Type := Duel (To_Right, 0, Habits);
+      begin
+         for Step in 1 .. 2_000 loop
+            World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+            if (for some Boid of World.Boids =>
+                  Boid.Hiding and then abs Boid.Attitude.Up.X > 0.7)
+            then
+               return True;
+            end if;
+            exit when World.Boid_Count < 2;
+         end loop;
+         return False;
+      end Ever_Hides;
 
       --------------------
       -- Without_Drives --
@@ -2271,9 +2299,19 @@ procedure Flock_Tests is
       Check ("bands: a wall takes damage first",
              After ([Beam_From (To_Right)]).Condition = 1.0
              and then After ([Beam_From (To_Right)]).Performance.Walls
-                      = [Left_Side => 1.0, Right_Side => 2.0 / 3.0]);
+                      (Left_Side) = 1.0
+             and then Close
+               (After ([Beam_From (To_Right)]).Performance.Walls (Right_Side),
+                8.0 / 9.0, 1.0E-9));
+      Check ("bands: a missile wears it down three times as much",
+             Close
+               (After ([(Beam_From (To_Right) with delta Kind => Blast)])
+                  .Performance.Walls (Right_Side),
+                2.0 / 3.0, 1.0E-9));
       Check ("bands: but not without end",
-             After ([1 .. 5 => Beam_From (To_Right)]).Condition < 1.0);
+             After ([1 .. 8 => Beam_From (To_Right)]).Condition = 1.0
+             and then After ([1 .. 11 => Beam_From (To_Right)]).Condition
+                      < 1.0);
       Check ("bands: the bow and the stern are open",
              After ([Beam_From (Ahead)]).Condition < 1.0
              and then After ([Beam_From (-Ahead)]).Condition < 1.0);
@@ -2289,7 +2327,7 @@ procedure Flock_Tests is
          Build := After ([Beam_From (To_Right)]);
          Build.Recover (1.0);
          Check ("bands: walls come back slowly",
-                Build.Performance.Walls (Right_Side) in 0.667 .. 0.68);
+                Build.Performance.Walls (Right_Side) in 0.889 .. 0.902);
       end;
       Check ("bands: they need fuel",
              not Waller.With_Fuel (0.0).Performance.Has_Bands);
@@ -2326,13 +2364,13 @@ procedure Flock_Tests is
          Check ("bands: crossing in front of an enemy destroys it for free",
                 Condition (Crossed, 1) > 0.95
                 and then Condition (Crossed, 2) = 0.0);
-         Check ("bands: side by side, both are badly damaged by then",
-                Condition (Parallel, 1) in 0.05 .. 0.7
-                and then Condition (Parallel, 2) in 0.05 .. 0.7);
+         Check ("bands: side by side, both are damaged by then",
+                Condition (Parallel, 1) in 0.05 .. 0.9
+                and then Condition (Parallel, 2) in 0.05 .. 0.9);
       end;
 
       declare
-         World : Flock.Worlds.World_Type := Duel (-Ahead, 100, Free);
+         World : constant Flock.Worlds.World_Type := Duel (-Ahead, 100, Free);
       begin
          Check ("bands: free to turn, a crossed ship turns its side too",
                 abs World.Boid (1).Attitude.Forward.X < 0.01
@@ -2342,13 +2380,10 @@ procedure Flock_Tests is
          Check ("bands: slowly, because its thrusters are damaged",
                 World.Boid (2).Ship.Yaw_Acceleration
                 < 0.8 * World.Boid (1).Ship.Yaw_Acceleration);
-         World := Duel (To_Right, 700, Shy);
          Check ("bands: with weak walls they hide behind a band",
-                (for some Boid of World.Boids =>
-                   Boid.Hiding and then abs Boid.Attitude.Up.X > 0.7));
-         World := Duel (To_Right, 700, Free);
+                Ever_Hides (Shy));
          Check ("bands: but only if their pilots roll away",
-                (for all Boid of World.Boids => not Boid.Hiding));
+                not Ever_Hides (Free));
       end;
 
       declare

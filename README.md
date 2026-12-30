@@ -378,7 +378,8 @@ Its drives also protect it:
     bin/flock-driver --scenario=battle --ships=ships/ship-of-the-wall.ship --boids=4,4 --tactics=line,flock --steps=3000
 
 - A band above the ship and one below it stop everything, also its own shots.
-- A wall on each side takes damage until it is empty, and comes back slowly.
+- A wall on each side takes damage until it is empty, and comes back slowly. It bends beams away, so
+  they do only a third of their damage to it. Missiles do all of theirs.
 - The bow and the stern are open. A laser gets through up to 30 degrees from straight ahead or
   behind. Missiles can come in at a wider angle, past the edges of the bands and walls.
 - Missiles explode where they meet a band or a wall that is not empty. Only the wall takes damage
@@ -397,8 +398,7 @@ back to fire. `--roll-away` changes that:
 
 - `off`: they never roll away.
 - `walls`: they wait until both walls are below 5%, and then stay behind a band until one is back to
-  20%. They cannot fire then. That does not win battles, but a lone ship survives longer against
-  several large ones.
+  20%. They cannot fire then. It makes little difference.
 - `on,off` lets only team 1 roll. `--best-side=off` stops turning the side to the enemy too.
 
 `ships/missile-ship.ship` has the same hull, drives, bands and walls, but half as many guns and
@@ -477,7 +477,7 @@ Some have more, which cannot be left out unless the table says so:
 | | `targets` | `missiles`, for a turret that is only for defence against missiles. Leave it out for one that fires at ships |
 | `missile-rack` | `missiles` | How many it holds. The ship launches them one at a time |
 | `launcher` | `missiles`, `tubes`, `face` | How many it holds, how many it launches at once, and which way: `up`, `down`, `left`, `right`, `forward` or `back`. All launchers that face the target fire together |
-| `band-drive` | `thrust`, `wall`, `recharge` | As for a drive, the damage that the [wall](#ships-of-the-wall) on each side can take, and what it gains per second. With several, the walls add up |
+| `band-drive` | `thrust`, `wall`, `recharge` | As for a drive, the damage that the [wall](#ships-of-the-wall) on each side can take, of which a beam does only a third, and what it gains per second. With several, the walls add up |
 | `sensors` | `sight` | How far the pilot sees, in metres |
 | `shield-generator` | `shield`, `recharge` | Damage that the shield at each end can take, and what it gains per second |
 | `hangar` | `fighters`, `carries` | How many fighters it holds, and which: `light-fighter` or `scout`. All hangars of a ship carry the same. Its mass includes them |
