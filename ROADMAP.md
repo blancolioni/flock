@@ -1227,8 +1227,9 @@ What we found:
   | 3 light fighters against 3 | 63 | 31 | 2 |
   | 10 light fighters against 10 | 76 | 20 | 0 |
 
-  `attack.s`, which never evades, does the same. The pilots in Ada still evade. We only tried this with Newtonian
-  flight, and against ships of the same design.
+  `attack.s`, which never evades, does the same. We only tried this with Newtonian flight, and against ships of
+  the same design. The pilots in Ada still evaded then: [milestone 48](#48-evading-fire-with-fixed-guns-done)
+  changed them, and `pilot.s` too.
 - With 19 contacts, it takes about 290 instructions to attack, and 390 to evade as well. Only when missiles come too
   does it need more than the 400 in a step, about 440. Then its orders are a step late. Scouts with a computer ten
   times as fast did no better, 10 against 10, so the program does not have to steer first and choose a target later.
@@ -1276,7 +1277,40 @@ What we found:
 Attack one target together, time waves of missiles, and perhaps keep a line, with nothing but the messages between
 computers. See [issue 8](https://github.com/blancolioni/flock/issues/8).
 
-### 48. Evading fire with fixed guns
+### 48. Evading fire with fixed guns (done)
 
-Find out whether the pilots of light fighters should stop evading fire, as they seem to do better without it in
-[milestone 45](#45-a-whole-pilot-in-a-program-done). See [issue 9](https://github.com/blancolioni/flock/issues/9).
+A ship with fixed guns cannot aim while it evades fire. Its pilot now evades only while it flees or has no target.
+Ships with turrets still evade whenever they are hit. `--evade` chooses for each team, and with `--evade=on` runs are
+the same as before, byte for byte.
+
+What we found, from 48 battles for each number, between equal teams of which one evades as before:
+
+- With Newtonian flight, the new pilots win. With classic flight they win small fights, but in larger ones only
+  Vipers clearly do:
+
+  | Won, lost and not decided | Classic, 3 against 3 | Classic, 10 against 10 | Newtonian, 3 | Newtonian, 10 |
+  |---|---|---|---|---|
+  | Light fighters | 32, 13, 3 | 21, 18, 9 | 37, 11, 0 | 34, 11, 3 |
+  | Vipers | 37, 11, 0 | 31, 17, 0 | 37, 11, 0 | 38, 10, 0 |
+  | Cobras | 30, 17, 1 | 21, 26, 1 | 24, 21, 3 | 39, 9, 0 |
+
+  In 120 more classic battles of 10 against 10, light fighters won 55 and lost 35, and Cobras won 62 and lost 58.
+- It can turn a battle against other ships around. With Newtonian flight, 14 light fighters beat 8 scouts in 39 of
+  48 battles instead of 10, and 8 Cobras beat 2 Thargoids in 38 instead of 17. In uneven battles it changes little.
+- Scouts, which have turrets, do as well with evading as without: 126 against 114.
+- Whether these ships evade while they flee or have no target makes no difference: 328 against 348.
+- `pilot.s` does the same now, and is still as good as the pilot. In 96 battles for each, light fighters
+  win 44 and lose 44 with 3 against 3, and 45 and 45 with 10 against 10. Scouts win 48 and lose 48, and 48 and 46.
+
+Some results of earlier milestones, which were with pilots who always evaded, are different now. With Newtonian flight:
+
+| | Before | Now |
+|---|---|---|
+| 20 Vipers against 5 Thargoids, won of 40 | 3 | 12 |
+| The same, but they go for the motherships first | 28 | 38 |
+| Traders that arrive of 6, without an escort | 0.6 | 0.1 |
+| Traders that arrive of 6, with 4 scouts | 3.1 | 2.5 |
+| Cobras that share targets, won of 120, without missiles | 19 | 49 |
+
+The conclusions still hold, but light fighters are more dangerous to a convoy, and it costs less to attack the same
+target together.

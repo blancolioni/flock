@@ -33,6 +33,7 @@ package body Flock.Behaviours.Evading is
       if World.Time - Boid.Last_Hit > Behaviour.Duration
         or else Line = Zero
         or else Flock.Ships.Is_Large (Boid.Ship)
+        or else not World.May_Evade (Boid)
         or else (not Boid.Retreating
                  and then Boid.Target = Boid.Hit_By
                  and then (not Flock.Ships.Must_Aim (Boid.Ship)

@@ -11,7 +11,8 @@ package Flock.Behaviours.Evading is
       end record;
    --  After a hit, move sideways out of the line of fire, one way and then
    --  another. A boid that is itself pointing at the ship that hit it does
-   --  not evade, but fights it out.
+   --  not evade, but fights it out, and nor does one whose habits are against
+   --  it: see May_Evade in Flock.Worlds.
 
    overriding function Force
      (Behaviour : Evading_Behaviour;

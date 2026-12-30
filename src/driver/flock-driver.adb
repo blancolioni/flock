@@ -55,6 +55,7 @@ procedure Flock.Driver is
    Best_Side   : aliased GNAT.Strings.String_Access;
    Close_In    : aliased GNAT.Strings.String_Access;
    Concentrate : aliased GNAT.Strings.String_Access;
+   Evade       : aliased GNAT.Strings.String_Access;
    Guard_Walls : aliased GNAT.Strings.String_Access;
    Pods        : aliased GNAT.Strings.String_Access;
    Roll_Away   : aliased GNAT.Strings.String_Access;
@@ -219,6 +220,7 @@ procedure Flock.Driver is
      (Alone, Fight, Flock_Together, Focus, Line, Motherships, Pincer,
       Spread);
 
+   function Chosen_Evasion (Team : Team_Id) return Flock.Worlds.Evade_Choice;
    function Chosen_Pods (Team : Team_Id) return Natural;
    function Chosen_Roll (Team : Team_Id) return Flock.Worlds.Roll_Choice;
 
@@ -326,6 +328,25 @@ procedure Flock.Driver is
       end loop;
    end Check_Names;
 
+   --------------------
+   -- Chosen_Evasion --
+   --------------------
+
+   function Chosen_Evasion (Team : Team_Id) return Flock.Worlds.Evade_Choice
+   is
+      Choice : constant String := Item (Evade.all, Positive (Team));
+   begin
+      if Choice in "" | "idle" then
+         return Flock.Worlds.When_Idle;
+      elsif Choice = "on" then
+         return Flock.Worlds.Always;
+      elsif Choice = "off" then
+         return Flock.Worlds.Never;
+      else
+         raise Usage_Error with "--evade must be on, idle or off";
+      end if;
+   end Chosen_Evasion;
+
    -------------------
    -- Chosen_Habits --
    -------------------
@@ -343,6 +364,7 @@ procedure Flock.Driver is
        Keeps_Line => Chosen_Tactics (Team) in Line | Pincer,
        Splits => Chosen_Tactics (Team) = Pincer,
        Rolls_Away => Chosen_Roll (Team),
+       Evades => Chosen_Evasion (Team),
        Pods => Chosen_Pods (Team),
        Guards_Walls =>
          Is_On ("--guard-walls", Guard_Walls.all, Team, True),
@@ -953,6 +975,15 @@ procedure Flock.Driver is
            & " --tactics=line and pincer. A,B gives each team its own.",
          Argument    => "FOCUS");
       Define_Switch
+        (Config, Evade'Access,
+         Long_Switch => "--evade=",
+         Help        =>
+           "on, idle (default) or off: whether small ships move aside after"
+           & " a hit, for battle and convoy. With idle, those with fixed"
+           & " guns only do so when they flee or have no target, because"
+           & " they cannot aim meanwhile. A,B gives each team its own.",
+         Argument    => "EVADE");
+      Define_Switch
         (Config, Guard_Walls'Access,
          Long_Switch => "--guard-walls=",
          Help        =>
@@ -1236,6 +1267,8 @@ begin
       elsif Concentrate.all /= "" then
          raise Usage_Error
            with "--concentrate is only for battle and convoy";
+      elsif Evade.all /= "" then
+         raise Usage_Error with "--evade is only for battle and convoy";
       elsif Guard_Walls.all /= "" then
          raise Usage_Error
            with "--guard-walls is only for battle and convoy";

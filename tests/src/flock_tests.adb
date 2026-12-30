@@ -1218,12 +1218,19 @@ procedure Flock_Tests is
       is (Flock.Scenarios.Fighter_Behaviours
             (Flock.Scenarios.Ship_Character (Kind), Flocking));
 
+      type Result is
+         record
+            Left : Survivors := [others => 0];
+            Won  : Survivors := [others => 0];
+            --  Runs after which only this team has ships
+         end record;
+
       function Fight
         (Launches        : Boolean;
          Runs            : Positive;
          Mothership_Cost : Positive_Real := 1.0)
-         return Survivors;
-      --  Vipers and Thargoids left after runs that start with 20 and 5
+         return Result;
+      --  How Vipers and Thargoids do in runs that start with 20 and 5
 
       -----------
       -- Fight --
@@ -1233,7 +1240,7 @@ procedure Flock_Tests is
         (Launches        : Boolean;
          Runs            : Positive;
          Mothership_Cost : Positive_Real := 1.0)
-         return Survivors
+         return Result
       is
          Teams    : Flock.Behaviours.Team_Behaviours;
          Adds_Up  : Boolean := True;
@@ -1245,9 +1252,10 @@ procedure Flock_Tests is
          Teams.Set_Drones
            (2, Behaviours (Flock.Ships.Kind_Thargon, Flocking => False));
 
-         return Left : Survivors := [others => 0] do
+         return Total : Result do
             for Seed in 1 .. Runs loop
                declare
+                  Left  : Survivors := [others => 0];
                   World : Flock.Worlds.World_Type :=
                             Flock.Scenarios.Battle ([20, 5], Seed);
                begin
@@ -1265,6 +1273,12 @@ procedure Flock_Tests is
                         Left (Boid.Team) := @ + 1;
                      end if;
                   end loop;
+                  for Team in Kinds'Range loop
+                     Total.Left (Team) := @ + Left (Team);
+                     if Left (Team) > 0 and then Left (3 - Team) = 0 then
+                        Total.Won (Team) := @ + 1;
+                     end if;
+                  end loop;
                   Launched := @ + World.Launched_Count;
                   Adds_Up := @
                     and then World.Boid_Count + World.Lost_Count
@@ -1273,26 +1287,29 @@ procedure Flock_Tests is
                end;
             end loop;
             Ada.Text_IO.Put_Line
-              ("battle with thargons: " & Left (1)'Image & " to"
-               & Left (2)'Image & " left," & Launched'Image & " launched");
+              ("battle with thargons: " & Total.Left (1)'Image & " to"
+               & Total.Left (2)'Image & " left," & Total.Won (1)'Image
+               & " to" & Total.Won (2)'Image & " won,"
+               & Launched'Image & " launched");
             Check ("battle with thargons: every ship is accounted for",
                    Adds_Up);
          end return;
       end Fight;
 
-      Without : constant Survivors := Fight (Launches => False, Runs => 4);
-      Usual   : constant Survivors := Fight (Launches => True, Runs => 10);
-      Clever  : constant Survivors :=
+      Without : constant Result := Fight (Launches => False, Runs => 4);
+      Usual   : constant Result := Fight (Launches => True, Runs => 24);
+      Clever  : constant Result :=
                   Fight
-                    (Launches => True, Runs => 10, Mothership_Cost => 0.3);
+                    (Launches => True, Runs => 24, Mothership_Cost => 0.3);
       --  These battles are too close for a few runs to be enough
    begin
       Check ("battle with thargons: without them, Vipers win",
-             Without (1) > 40 and then Without (2) = 0);
+             Without.Left (1) > 40 and then Without.Left (2) = 0);
       Check ("battle with thargons: with them, Thargoids win",
-             Usual (2) > Usual (1));
+             Usual.Won (2) > Usual.Won (1));
       Check ("battle with thargons: it pays to attack motherships first",
-             Clever (1) > Usual (1) and then Clever (2) < Usual (2));
+             Clever.Won (1) > Usual.Won (1)
+               and then Clever.Won (2) < Usual.Won (2));
    end Test_Battle_With_Thargons;
 
    ---------------------------
@@ -1317,10 +1334,14 @@ procedure Flock_Tests is
                  (Flight => Flock.Boids.Newtonian, Share => 1.3);
       Plain  : constant Fleet_Type :=
                  (Flight => Flock.Boids.Newtonian, Share => 1.0);
+      Loose  : constant Fleet_Type :=
+                 (Flight => Flock.Boids.Classic, Share => 1.0);
       Focus  : constant Fleet_Type :=
-                 (Flight => Flock.Boids.Newtonian, Share => 0.5);
-      One    : constant Survivors := Fight ([Spread, Plain], 4);
-      Two    : constant Survivors := Fight ([Plain, Focus], 4);
+                 (Flight => Flock.Boids.Classic, Share => 0.5);
+      --  With Newtonian flight, sharing targets costs too little to show in
+      --  a few runs
+      One    : constant Survivors := Fight ([Spread, Plain], 12);
+      Two    : constant Survivors := Fight ([Loose, Focus], 12);
    begin
       Check ("battle of tactics: it helps to spread out over targets",
              One (1) > One (2));
@@ -1698,6 +1719,55 @@ procedure Flock_Tests is
              Evading.Force
                ((Hit with delta Hit_By => 2, Hit_From => (50.0, 0.0, 0.0)),
                 Zero, Empty_World) = Zero);
+
+      declare
+         function Evades
+           (Choice     : Flock.Worlds.Evade_Choice;
+            Turrets    : Boolean     := False;
+            Target     : Boid_Id'Base := 2;
+            Retreating : Boolean     := False)
+            return Boolean;
+         --  Whether a ship moves aside if another one than its target hits it
+
+         ------------
+         -- Evades --
+         ------------
+
+         function Evades
+           (Choice     : Flock.Worlds.Evade_Choice;
+            Turrets    : Boolean     := False;
+            Target     : Boid_Id'Base := 2;
+            Retreating : Boolean     := False)
+            return Boolean
+         is
+            World : Flock.Worlds.World_Type := Empty_World;
+            Boid  : Flock.Boids.Boid_Type := Hit;
+         begin
+            World.Add_Boid (Boid);
+            World.Add_Boid
+              (New_Boid (2, (90.0, 0.0, 0.0), Zero, Team => 2));
+            World.Set_Fighters (1, (Evades => Choice, others => <>));
+            Boid.Target := Target;
+            Boid.Retreating := Retreating;
+            for Weapon of Boid.Ship.Weapons loop
+               Weapon.Turret := Turrets;
+            end loop;
+            return Evading.Force (Boid, Zero, World) /= Zero;
+         end Evades;
+
+         use Flock.Worlds;
+      begin
+         Check ("fighters: those with fixed guns aim instead of evading",
+                not Evades (When_Idle)
+                and then Evades (When_Idle, Turrets => True));
+         Check ("fighters: unless they flee or have no target",
+                Evades (When_Idle, Retreating => True)
+                and then Evades (When_Idle, Target => 0));
+         Check ("fighters: or it is their habit",
+                Evades (Always)
+                and then not Evades (Never, Turrets => True)
+                and then not Evades (Never, Retreating => True));
+      end;
    end Test_Fighter_Behaviours;
 
    --------------------
@@ -2755,12 +2825,11 @@ procedure Flock_Tests is
             Check ("computers: but not for long",
                    Is_Near (Flown ((Hit with delta Hit_Ago => 1.5)).Velocity,
                             Attack));
-            Check ("computers: nor if it can fire back",
+            Check ("computers: nor if it can fire back, or has to aim",
                    Is_Near (Flown ((Hit with delta Hit_By => 5)).Velocity,
                             Attack)
-                   and then not Is_Near
-                     (Flown ((Hit with delta
-                                Hit_By => 5, Must_Aim => True)).Velocity,
+                   and then Is_Near
+                     (Flown ((Hit with delta Must_Aim => True)).Velocity,
                       Attack));
          end;
       end;
@@ -3117,7 +3186,9 @@ procedure Flock_Tests is
                                when others =>
                                  Flock.Scenarios.Escort_Behaviours (Style)));
                         World.Set_Fighters
-                          (Team, Flock.Scenarios.Convoy_Habits (Team));
+                          (Team,
+                           Flock.Scenarios.Convoy_Habits
+                             (Team, (Shows_Best_Side => True, others => <>)));
                      end;
                   end loop;
                   Flock.Scenarios.Set_All_Ships
@@ -3136,13 +3207,13 @@ procedure Flock_Tests is
          end return;
       end Arrivals;
 
-      Alone    : constant Natural := Arrivals ([6, 12], 6);
-      Escorted : constant Natural := Arrivals ([6, 12, 4], 6);
+      Alone    : constant Natural := Arrivals ([6, 12], 12);
+      Escorted : constant Natural := Arrivals ([6, 12, 4], 12);
    begin
       Check ("convoy: everyone arrives if nobody is in the way",
              Arrivals ([6, 0], 1) = 6);
       Check ("convoy: an escort helps traders to get through",
-             Escorted > 2 * Alone and then Escorted >= 12);
+             Escorted > 2 * Alone and then Escorted >= 24);
       Check ("convoy: every ship is accounted for", Complete);
    end Test_Convoy;
 

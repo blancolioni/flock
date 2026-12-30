@@ -93,7 +93,8 @@ forces up as equals. To add a behaviour, implement
 - Attacking: fly to where the ship's laser can hit its target. Classic ships
   that have passed their target fly on for a while before they turn back.
 - Escorting: stay near the centre of the team to protect, and keep up with it
-- Evading: move sideways after a hit, unless the ship can fire back
+- Evading: move sideways after a hit, unless the ship can fire back. A ship that has to point itself to
+  aim only evades while it flees or has no target.
 - Dodging: run from a missile until it gives up, unless the ship can shoot it down
 
 ## Flight
@@ -330,6 +331,10 @@ turrets can fire at the target, also while they keep a course. If one end of the
 take at least 15% more than the other, because of armour or shields, a pilot who does not
 have to point the ship to fire turns that end to the target. `--best-side=off` stops both,
 and `--best-side=on,off` leaves them to team 1.
+
+A ship with fixed guns cannot aim while it evades fire, so its pilot attacks instead, and only evades while
+it flees or has no target. Ships with turrets evade whenever they are hit. `--evade=on` lets every ship do
+that, `--evade=off` none, and `--evade=idle,on` compares the default with the first.
 
 These ships fly with Newtonian flight unless `--flight` says otherwise. Against ships
 from Elite, use `--flight=newtonian` for a fair fight, because those still fly classic
@@ -612,7 +617,7 @@ in comparison.
 `ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are six more to try in its
 place: `close-in.s` does the same as `--close-in=on`, and `keep-away.s` stays 140 m from the target, which is a
 good way to fight light fighters with `--flight=newtonian`. `attack.s` steers the ship itself, and
-`pilot.s` does that too, but also flees, dodges missiles and evades fire. Both are for small ships with that same
+`pilot.s` does that too, but also flees, dodges missiles and evades fire when the pilot would. Both are for small ships with that same
 flight. `best-side.s` rolls and turns a small ship like this one, and `wall.s` a [ship of the
 wall](#ships-of-the-wall), while the pilot steers. Change the `program` line of the ship to use them.
 

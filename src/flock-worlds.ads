@@ -93,6 +93,12 @@ package Flock.Worlds is
    --  because rolling is no help against missiles from ahead or behind. The
    --  second only helps a lone ship to survive.
 
+   type Evade_Choice is (Never, When_Idle, Always);
+   --  When the pilot of a small ship moves aside after a hit, unless it can
+   --  fire back already. A ship with fixed guns cannot aim meanwhile, so
+   --  When_Idle it only does this while it retreats or has no target. That
+   --  wins battles. Those with nothing but turrets evade as with Always.
+
    type Fighter_Type is
       record
          Sight      : Positive_Real := 250.0;
@@ -145,6 +151,7 @@ package Flock.Worlds is
          --  to attack it from two sides. Only with Keeps_Line.
          Rolls_Away          : Roll_Choice := From_Waves;
          --  Only for pilots of ships with bands who show their best side
+         Evades              : Evade_Choice := When_Idle;
          Pods                : Natural range 0 .. Flock.Ships.Max_Pods := 0;
          --  How many missile pods each ship with bands tows at first. It
          --  launches them one after another as soon as its target is in
@@ -215,6 +222,12 @@ package Flock.Worlds is
    --  Where a large ship has to push, starting about now, or it will hit an
    --  obstacle. Zero if it does not have to yet, and can still fight. Planets
    --  are left to the behaviours that keep a ship up.
+
+   function May_Evade
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether it is the habit of its team that Boid evades fire now
 
    function Backs_Away
      (World : World_Type;
@@ -765,6 +778,20 @@ private
    is (if World.Order_Book.Contains (Boid.Id)
        then World.Order_Book (Boid.Id)
        else (others => <>));
+
+   function May_Evade
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (not World.Is_Fighter (Boid.Team)
+       or else
+         (case World.Fighters (Boid.Team).Evades is
+             when Never     => False,
+             when When_Idle =>
+               not Flock.Ships.Must_Aim (Boid.Ship)
+               or else Boid.Retreating
+               or else World.Find (Boid.Target) = 0,
+             when Always    => True));
 
    function Is_Steered
      (World : World_Type;

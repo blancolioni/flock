@@ -254,7 +254,8 @@ fast:   mulfv ac0, v2
         addv v1, v2
 
 ; v2 is now the velocity that we want, and ac2 how soon. If something else
-; than our target hit us, or we cannot fire back, go to a side as well.
+; than our target hit us, go to a side as well. A ship that has to aim only
+; does that when it flees.
 
 evade:  ldf @#ago, ac0
         cmpf @#lasting, ac0
@@ -265,13 +266,10 @@ evade:  ldf @#ago, ac0
         beq give
         bit #1, @#state
         bne aside
-        cmp @#hitter, @#target
-        bne aside
         bit #2, @#state
+        bne give
+        cmp @#hitter, @#target
         beq give
-        mulf @#facing, ac0
-        cmpf @#origin, ac0
-        bgt give
 
 aside:  ldv v2, v1              ; v1 is the acceleration that we want
         ldv @#own, v3
@@ -386,7 +384,6 @@ hard:   .float 0.94             ; of our thrust, to dodge
 most:   .float 0.78             ; of our thrust, to evade
 spare:  .float 0.6257795        ; what is left then, at right angles
 lasting: .float 1.45            ; seconds
-facing: .float 0.95
 cos24:  .float -0.7373937
 sin24:  .float 0.6754632
 
