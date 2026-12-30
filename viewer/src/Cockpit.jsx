@@ -46,6 +46,18 @@ const COMPONENTS = {
       {target.strength !== undefined && <Bar kind="hull" name="Its strength" value={target.strength} />}
     </Instrument>
   ),
+  computer: ({ now: { computer }, colours }) => computer && (
+    <Instrument name={computer.states.length > 1 ? 'Computers' : 'Computer'}>
+      <span className="computers">
+        {computer.states.map((state, i) => <b className={state} key={i}>{state}</b>)}
+      </span>
+      {computer.ordered && (
+        <small>
+          Orders: attack <span style={{ color: colours[computer.ordered.team] }}>{computer.ordered.name}</span>
+        </small>
+      )}
+    </Instrument>
+  ),
   scanner: Scanner,
   speed: ({ now: { speed } }) => (
     <Instrument name="Speed"><strong>{speed.toFixed(1)} m/s</strong></Instrument>

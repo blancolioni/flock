@@ -9,7 +9,7 @@ export const COCKPIT_FOV = 60; // degrees from the bottom of the view to the top
 // For ships whose design does not say what goes where. The names are those in design files,
 // but with underscores. Components that a ship has nothing to show on are left out.
 export const DEFAULT_LAYOUT = {
-  top_left: ['target'],
+  top_left: ['target', 'computer'],
   top: ['warnings'],
   top_right: ['damage'],
   centre: ['crosshair', 'markers'],
@@ -129,6 +129,11 @@ export function readings(recording, boid, time) {
   if (fuel < LITTLE_FUEL) warnings.push({ text: fuel > 0 ? 'Low fuel' : 'No fuel', urgent: true });
   if (walls && !hasBands) warnings.push({ text: 'No bands', urgent: true });
   if (blind) warnings.push({ text: 'No sensors', urgent: true });
+  const computers = boid.computers?.[frame];
+  computers?.forEach((state, i) => {
+    if (state === 'runs') return;
+    warnings.push({ text: `Computer ${computers.length > 1 ? `${i + 1} ` : ''}${state}`, urgent: true });
+  });
   if (frame >= (boid.deadFrom ?? Infinity)) warnings.push({ text: 'Adrift', urgent: true });
   if (boid.hiding?.has(frame)) warnings.push({ text: 'Behind a band' });
   if (stock?.left === 0) warnings.push({ text: 'No missiles' });
@@ -145,6 +150,8 @@ export function readings(recording, boid, time) {
     stock: stock ?? null,
     pods: boid.pods ? podStates(recording, boid, frame) : null,
     target: target && { ...place(target), strength: target.boid.energies?.[frame] },
+    computer: computers
+      ? { states: computers, ordered: boids.find(({ id }) => id === boid.ordered?.[frame]) ?? null } : null,
     range,
     contacts: contacts.filter((c) => c.distance <= range).slice(0, MOST_CONTACTS).map(place),
     missiles: incoming.map(place),

@@ -146,7 +146,7 @@ package body Flock.Worlds is
       Offset : constant Vector_3 := Haven.Position - Boid.Position;
    begin
       return Boid.Flight not in Flock.Boids.Ship_Flight
-        or else Boid.Ship.Acceleration > 0.0
+        or else (Boid.Ship.Acceleration > 0.0 and then not Boid.Inert)
         or else (Dot (Offset, Boid.Velocity) > 0.0
                  and then Miss_Distance (Offset, Normalise (Boid.Velocity))
                           <= Haven.Radius);
@@ -261,6 +261,39 @@ package body Flock.Worlds is
          Index := @ + 1;
       end loop;
    end Catch_Prey;
+
+   ---------------------
+   -- Computer_States --
+   ---------------------
+
+   function Computer_States
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Computer_State_Array
+   is
+   begin
+      if not World.Computers.Contains (Id) then
+         return [];
+      end if;
+
+      declare
+         Units  : constant Flock.Computers.Unit_Array :=
+                    World.Builds (Id).Computers;
+         Rack   : Rack_Type renames
+                    World.Computers.Constant_Reference (Id).Element.all;
+         Result : Computer_State_Array (1 .. Rack.List.Last_Index);
+      begin
+         for I in Result'Range loop
+            Result (I) :=
+              (if Units (I).Health = 0.0 then Broken
+               elsif Units (I).Speed = 0.0
+                 or else Flock.Computers.Failure (Rack.List (I).Computer) /= ""
+               then Stopped
+               else Runs);
+         end loop;
+         return Result;
+      end;
+   end Computer_States;
 
    --------------------
    -- Count_Contacts --
@@ -382,7 +415,11 @@ package body Flock.Worlds is
                   Number => I, Count => Units'Length);
                Note_Failure (World, Id, Computer);
                Rack.List.Append
-                 (Computer_Record'(Computer => Computer, others => <>));
+                 (Computer_Record'
+                    (Computer   => Computer,
+                     Health     => Units (I).Health,
+                     Stopped_At => World.Time,
+                     others     => <>));
             end;
          end loop;
          World.Computers.Insert (Id, Rack);
@@ -914,12 +951,14 @@ package body Flock.Worlds is
    begin
       if not World.Fighters.Is_Empty then
          for I in Aims'Range loop
-            Rolls (I) := Combat.Roll (World, World.Boids (I));
-            if Flock.Vectors."="
-                 (World.Way_From_Rock (World.Boids (I)), Flock.Vectors.Zero)
-            then
-               Aims (I) := Combat.Aim (World, World.Boids (I), Time_Step);
-               Urgent (I) := Combat.Holds_Aim (World, World.Boids (I));
+            if not World.Boids (I).Inert then
+               Rolls (I) := Combat.Roll (World, World.Boids (I));
+               if Flock.Vectors."="
+                    (World.Way_From_Rock (World.Boids (I)), Flock.Vectors.Zero)
+               then
+                  Aims (I) := Combat.Aim (World, World.Boids (I), Time_Step);
+                  Urgent (I) := Combat.Holds_Aim (World, World.Boids (I));
+               end if;
             end if;
          end loop;
       end if;

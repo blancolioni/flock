@@ -182,7 +182,10 @@ function buildTracks(frames, key) {
         track.parts ??= [];
         track.parts[index] = item.parts;
       }
-      if (item.inert) track.deadFrom ??= index; // a thargon without a mothership
+      if (item.computers) (track.computers ??= [])[index] = item.computers; // how each of them is
+      if (item.ordered) (track.ordered ??= [])[index] = item.ordered; // the target that they chose
+      // A thargon without a mothership, or a ship that has lost all its computers
+      if (item.inert) track.deadFrom ??= index;
       if (item.engine !== undefined) {
         track.engines ??= new Float32Array(frames.length); // Newtonian flight
         track.engines[index] = item.engine;
@@ -284,8 +287,8 @@ function perpendicular(v, axis) {
   return length > 1e-3 ? across.map((value) => value / length) : null;
 }
 
-// The box around every boid, whole obstacle and goal, over all frames. Dead
-// thargons do not count, since they can drift very far.
+// The box around every boid, whole obstacle and goal, over all frames. Ships
+// that nobody flies do not count, since they can drift very far.
 function findBounds({ boids, obstacles, goals }) {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];

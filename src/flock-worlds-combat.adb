@@ -59,14 +59,6 @@ package body Flock.Worlds.Combat is
    --  A pilot starts to roll a band to a lance this many seconds before it
    --  can fire again. That is about how long it takes.
 
-   type Hash is mod 2 ** 64;
-
-   function Chance
-     (Seed : Hash)
-      return Real;
-   --  A number from 0 to 1 that seems random, but is always the same for the
-   --  same Seed. Runs are repeatable, and shots do not disturb each other.
-
    function Is_Armed
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
@@ -213,6 +205,9 @@ package body Flock.Worlds.Combat is
 
    procedure Stop_Drones (World : in out World_Type'Class);
    --  Thargons go dead if their team has no mothership left
+
+   procedure Stop_Uncontrolled (World : in out World_Type'Class);
+   --  Ships that had computers drift once all of them are broken
 
    ---------
    -- Aim --
@@ -716,6 +711,7 @@ package body Flock.Worlds.Combat is
          end if;
       end loop;
 
+      Stop_Uncontrolled (World);
       for Boid of World.Boids loop
          if Is_Armed (World, Boid) then
             Update_Retreat (Boid, World.Fighters (Boid.Team));
@@ -1395,6 +1391,27 @@ package body Flock.Worlds.Combat is
          end if;
       end loop;
    end Stop_Drones;
+
+   -----------------------
+   -- Stop_Uncontrolled --
+   -----------------------
+
+   procedure Stop_Uncontrolled (World : in out World_Type'Class) is
+   begin
+      for Boid of World.Boids loop
+         if Is_Armed (World, Boid)
+           and then World.Computers.Contains (Boid.Id)
+           and then (for all Unit of World.Builds (Boid.Id).Computers =>
+                       Unit.Health = 0.0)
+         then
+            Boid.Inert := True;
+            Boid.Retreating := False;
+            Boid.Hiding := False;
+            Boid.Alarm := 0.0;
+            World.Order_Book.Exclude (Boid.Id);
+         end if;
+      end loop;
+   end Stop_Uncontrolled;
 
    -------------------
    -- Wave_Is_Close --

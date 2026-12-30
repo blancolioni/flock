@@ -290,7 +290,7 @@ package Flock.Builds.Modular is
    overriding function Computers
      (Build : Modular_Build)
       return Flock.Computers.Unit_Array;
-   --  With less power than its parts need, a ship also thinks more slowly
+   --  With less power than its parts need, or damage, they are slower
 
    overriding function Part_Reports
      (Build : Modular_Build)

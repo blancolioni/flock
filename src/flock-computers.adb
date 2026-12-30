@@ -364,6 +364,14 @@ package body Flock.Computers is
            Ada.Strings.Unbounded.To_Unbounded_String
              (Hardware.Machine.Fault_Message);
       end if;
+   exception
+      --  The emulator does not have a fault for everything that damaged
+      --  programs try to do
+      when E : others =>
+         Hardware.Failure :=
+           Ada.Strings.Unbounded.To_Unbounded_String
+             ("impossible instruction: "
+              & Ada.Exceptions.Exception_Message (E));
    end Execute;
 
    -------------
@@ -702,7 +710,8 @@ package body Flock.Computers is
 
    procedure Show
      (Computer  : in out Computer_Type;
-      Situation : Situation_Type)
+      Situation : Situation_Type;
+      Dead      : Line_Set := [others => False])
    is
       Ship     : Ship_Report renames Situation.Ship;
       Parts    : Part_Report_Array renames Situation.Part_List;
@@ -733,12 +742,33 @@ package body Flock.Computers is
       is (if Share > 0.0 then Natural (Real'Ceiling (100.0 * Share)) else 0);
       --  Only a part that is broken has zero
 
+      procedure Clear
+        (Table : in out Block_Type;
+         Base  : Address_Type);
+      --  The dead lines of the table at this address
+
       Tiny : constant := 1.0E-6;
       --  Rounding errors do not make a tenth of a second more
 
       function Tenths (Seconds : Non_Negative_Real) return Natural
       is (Natural
             (Real'Ceiling (10.0 * Real'Min (Seconds, 6_000.0) - Tiny)));
+
+      -----------
+      -- Clear --
+      -----------
+
+      procedure Clear
+        (Table : in out Block_Type;
+         Base  : Address_Type)
+      is
+      begin
+         for I in Table.Bytes'Range loop
+            if Dead (Natural (Base - Ship_Base + I) / Line_Size) then
+               Table.Bytes (I) := 0;
+            end if;
+         end loop;
+      end Clear;
 
       function Flags (Contact : Contact_Report) return Natural
       is ((if Contact.Is_Enemy then 8#01# else 0)
@@ -922,6 +952,16 @@ package body Flock.Computers is
             Put (Weapon_Table, Base + Weapon_Limit, Weapon.Limit);
          end;
       end loop;
+
+      if (for some Line of Dead => Line) then
+         Clear (Ship_Table, Ship_Base);
+         Clear (Part_Table, Parts_Base);
+         Clear (Contact_Table, Contacts_Base);
+         Clear (Missile_Table, Missiles_Base);
+         Clear (Teammate_Table, Team_Base);
+         Clear (Letter_Table, Letters_Base);
+         Clear (Weapon_Table, Weapons_Base);
+      end if;
    end Show;
 
    --------------------

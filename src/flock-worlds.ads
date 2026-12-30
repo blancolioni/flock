@@ -251,8 +251,8 @@ package Flock.Worlds is
    --  Whether these are the same team, or fighters on the same side
 
    function Has_Enemies (World : World_Type) return Boolean;
-   --  Whether ships of different teams are left to fight each other. Dead
-   --  thargons do not count.
+   --  Whether ships of different teams are left to fight each other. Those
+   --  that nobody flies do not count.
 
    type Alarm_Type is
       record
@@ -489,8 +489,8 @@ package Flock.Worlds is
          Time    : Non_Negative_Real;
          Message : Ada.Strings.Unbounded.Unbounded_String;
       end record;
-   --  A program that stopped because of a mistake in it. From then on the
-   --  pilot of the ship decides everything.
+   --  A program that stopped, because of a mistake or damage. After a while
+   --  it starts again.
 
    package Computer_Failure_Vectors is
      new Ada.Containers.Vectors (Positive, Computer_Failure);
@@ -499,6 +499,17 @@ package Flock.Worlds is
      (World : World_Type)
       return Computer_Failure_Vectors.Vector;
    --  All of them so far, in order
+
+   type Computer_State is (Runs, Stopped, Broken);
+   --  It stops when its program fails, or without power
+
+   type Computer_State_Array is array (Positive range <>) of Computer_State;
+
+   function Computer_States
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Computer_State_Array;
+   --  Those of the computers of this ship, or nothing if it never had any
 
    type Missile_Counts_Type is
       record
@@ -642,7 +653,12 @@ private
          Works    : Boolean := False;
          --  Whether it did in the last step
          Orders   : Flock.Computers.Orders_Type;
-         --  Its own. Those of the ship are in the order book.
+         --  Its own. Those of the ship are in the order book. They stand
+         --  when the program stops.
+         Health   : Non_Negative_Real := 1.0;
+         --  In the last step
+         Stopped_At : Non_Negative_Real := 0.0;
+         --  When the program failed, if it did
       end record;
 
    package Computer_Vectors is

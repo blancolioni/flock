@@ -257,6 +257,7 @@ package body Flock.Worlds.Launching is
    begin
       for I in 1 .. World.Boids.Last_Index loop
          if Has_Hangar (World, World.Boids (I).Id)
+           and then not World.Boids (I).Inert
            and then Can_Launch (World, World.Boids (I))
          then
             declare

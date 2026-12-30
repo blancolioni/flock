@@ -1063,8 +1063,8 @@ clock of the emulator is no use here: it counts the time of the computer, which 
 - `Flock.Worlds.Advice` tells the computers what their pilots know, and ignores orders that make no sense. It runs
   them in `Choose_Targets`, before any pilot changes its target.
 - A copy of a world has copies of its computers, which go on by themselves.
-- A program that fails gives no more orders, and its pilot decides. The driver says why it failed. Starting it
-  again is for [milestone 43](#43-computers-that-break-design).
+- A program that fails gives no more orders, and its pilot decides. The driver says why it failed. Since
+  [milestone 43](#43-computers-that-break-done) it starts again.
 - Everything stays repeatable: a program has no clock but the time in its tables, and no random numbers.
 
 **First, outside flock:**
@@ -1140,28 +1140,57 @@ What we found:
   same as `closest.s` when its computer is fast enough. In four battles of 3 against 3, the usual speed is enough.
   With 10 against 10 it needs more than a step to decide, and the battles go differently.
 
-### 43. Computers that break (design)
+### 43. Computers that break (done)
 
-A computer is hit like any other part. What happens depends on what is damaged:
+A computer is hit like any other part. What happens depends on what is damaged. The [README](README.md#damage-to-computers)
+has the details.
 
-- **The computer:** its speed goes down with its health. The same program then thinks more slowly, and an
-  answer that took one step may take five. Each hit also flips a few bits in its memory.
-- **The sensors:** broken sensors leave the few contacts that the pilot can see without them, as now.
-  Damaged ones could lose contacts now and then, or report where they were a second ago. The program is not
-  told.
-- **The program:** flipped bits, or a bug, can end in a fault. The last orders stand. After 3 seconds a
-  watchdog loads the program again, which also repairs its memory.
-- **For good:** when the computer is broken, nobody flies the ship. It drifts: it keeps its speed and
-  heading, and does not steer, brake or fire. Ships that never had a computer are flown as before.
+- **The computer:** its speed goes down with its health, and more and more lines of 32 bytes in its tables have only
+  zeros. The program is in ROM, more or less: damage does not change it, nor what it remembers.
+- **The sensors:** broken sensors leave the few contacts that the pilot can see without them, as before. Damaged ones
+  lose contacts now and then, or report where they were a second ago. The program is not told.
+- **The program:** after a fault the last orders stand. After 3 seconds a watchdog loads the program again.
+  If another computer of the ship works, its orders come first.
+- **For good:** when all its computers are broken, nobody flies the ship, and it drifts. Ships that never had a
+  computer are flown as before.
 
-Which bits flip comes from the same `Chance` as shots, so that runs stay repeatable. The cockpit shows
-whether the computer runs, has stopped or is broken, and the target that it ordered.
+Which lines go comes from the same `Chance` as shots, so runs stay repeatable. The cockpit shows whether each computer
+runs, has stopped or is broken, and the target that they order.
 
-Two things to find out:
+What we found:
 
-- When is a battle over? Ships that drift are not destroyed, so a team may have only those left, and never
-  lose. They could count as lost.
-- Does it pay to carry two computers, or to put one deep inside the hull?
+- A battle is over when one side has only ships that drift, just as with dead thargons. Others do not fire at them.
+- **The size of a computer matters most.** The scout first had one of 0.6 by 0.4 by 0.6 m, which breaks after a
+  few hits. 10 of those lost all 32 battles against 10 scouts with a pilot, and 306 of the 320 ships drifted. Now it
+  has one of 0.2 by 0.15 by 0.2 m.
+- **Inside the hull is far better than outside, and behind another part is safest.** Each row is 96 battles of 10
+  against 10 scouts, where the computers have a program that decides as a pilot does:
+
+  | Small computers | Against | Won | Lost | Neither | Adrift, of 960 |
+  |---|---|---|---|---|---|
+  | One a little ahead of the middle | pilots | 43 | 53 | 0 | 41 |
+  | One in the middle | pilots | 45 | 51 | 0 | 26 |
+  | One in the power plant | pilots | 50 | 46 | 0 | 0 |
+  | One outside the hull | pilots | 17 | 78 | 1 | 264 |
+  | Two | pilots | 42 | 53 | 1 | 2 |
+  | One twice as strong | pilots | 44 | 52 | 0 | 0 |
+  | Two | one | 46 | 49 | 1 | 2, and 43 of theirs |
+  | Three | one | 48 | 47 | 1 | 0, and 38 of theirs |
+
+- **A second computer only pays if the first is easy to hit.** Of the large ones, two won 28 of 32 battles against one.
+  With small ones few ships drift, and the difference in battles won is no more than chance. One that is twice as strong does as
+  well as two.
+- The table counts the ships that drift at the end. Those that were already destroyed are not in it.
+- Ships of the wall are so large that a computer is hardly ever hit: at most one of 128 drifted, wide as those
+  computers were.
+- The first design flipped bits in the memory of the computer. That made programs do things that nobody would write,
+  and some instructions that the emulator has no fault for, which stopped the simulator. Zeros in the tables are
+  damage that a program can deal with. flock still takes any error of the emulator as a failed program.
+- No program failed in 72 battles with `pilot.s`, `attack.s` or `closest.s`, although the first two divide.
+- The watchdog only sees faults. It cannot tell a program that goes round in circles from a slow one, so that one keeps
+  its last orders until the computer breaks.
+- Runs without computers are the same as before, byte for byte, except that the cockpits of two designs list the new
+  component.
 
 ### 44. Programs that steer (done)
 

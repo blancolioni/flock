@@ -317,7 +317,7 @@ meets it before the hull. A missile's blast is spread over the side that faces i
 not get through the hull. Where a shot hits is chance, but the same seed always gives the
 same run.
 
-Damaged drives, thrusters, power plants and armour do less. Other parts work until they
+Damaged drives, thrusters, power plants, armour and [computers](#damage-to-computers) do less. Other parts work until they
 break. Without enough power everything gets slower, a broken tank loses its fuel, a broken
 rack loses its missiles, and without sensors a pilot sees only 50 m. A ship is destroyed
 when its hull is gone, and flees when it has less than 25% of it left or nothing to fight
@@ -604,8 +604,9 @@ what you list. Otherwise you get the default, which has all of these:
 | `shields`, `walls` | For ships that have them |
 | `missiles` | How many are left aboard, for ships that carry them |
 | `pods` | A light for each missile pod: bright while the ship tows it, dark once it is launched, and red if it was destroyed |
+| `computer` | Whether each [computer](#ship-computers) runs, has stopped or is broken, and the target that they order |
 | `damage` | A small bar for each part, for ships made from parts: green as new, yellow down to 50%, orange down to 25%, and red below that. A broken part is an empty red box |
-| `warnings` | Missiles that come in, a hull that is nearly gone, little fuel, no missiles left, and lost bands or sensors |
+| `warnings` | Missiles that come in, a hull that is nearly gone, little fuel, no missiles left, lost bands or sensors, computers that do not run, and a ship that nobody flies |
 
 `ships/ship-of-the-wall.ship` and `ships/missile-ship.ship` have a cockpit of their own.
 
@@ -662,13 +663,14 @@ The computer is a part of the design:
 
     computer
       mass      1
-      size      0.6 0.4 0.6
+      size      0.2 0.15 0.2
       strength  10
       needs     1
       speed     20
       program   closest.bin
 
-A ship can have [several](#several-computers).
+A ship can have [several](#several-computers). A small one inside the hull is safest, because a ship without a
+working computer [drifts](#damage-to-computers).
 
 With a `speed` of 20, a program gets 2 ms of its own time in each step of 0.1 s. That is about 400
 instructions. With less power than the ship needs, it gets less.
@@ -829,14 +831,37 @@ have to shoot those down. Weapons that only fire at missiles have no other targe
 lance only fires at a ship that shows it a wall. When a weapon breaks, those after it move up in the table.
 
 The contacts are the ships that the pilot knows of, friends included. An order to attack anything but an enemy
-among them is ignored, and the pilot chooses as usual. That also happens when the computer is broken, or when its
-program makes a mistake, such as writing to a table. A program that has failed does not start again. The end of
-the run says so:
+among them is ignored, and the pilot chooses as usual.
 
-    Computers: 6 failed, first that of boid 1 after 0.0 s: ...
+A program can also make a mistake, such as writing to a table. Then it stops, and its last orders stand. After 3
+seconds it is loaded again and starts from the beginning. The end of the run says how often this happened:
+
+    Computers: 6 failures, first that of boid 1 after 0.0 s: ...
 
 `closest.s` does the same as a pilot without orders, except that it measures the distance to large ships
 between the hulls, and not between their keels.
+
+### Damage to computers
+
+A computer can be hit like any other part. The more damage it has, the slower it is, and the more of its tables is
+gone. They are in lines of 32 bytes, from 100000 to 117777. That is a line for each contact, missile and weapon. With
+75% of its health left, about a quarter of the lines have only zeros, and those never recover. The program itself,
+its variables, its orders and the memory at 140000 are safe.
+
+So a contact can be missing from the table, although the program counts it. Its number and flags are zero, which
+means that it is no enemy. Look at the flags before the distance, because that is zero too. Other zeros can be a
+surprise as well, such as a top speed of zero. A program that divides by one stops. It is loaded again after 3 seconds,
+but the line is still gone.
+
+The watchdog that does this only sees programs that stop. One that goes round in circles is not loaded again.
+
+When all computers of a ship are broken, nobody flies it. It drifts on with the same speed and heading, and does not
+fire. Others leave it alone, and it counts as lost when they decide whether the battle is over. A ship that never had
+a computer is flown by its pilot, and so is one whose computer has no power.
+
+Sensors that are damaged, but not broken, mislead a program without telling it. For a second at a time a ship can be
+missing from the tables, or be where it was a second ago. At half health that happens to half of the ships, and to
+each in its own time. The pilot is not misled: an order to attack a ship that the tables leave out is fine.
 
 ### Messages
 
@@ -886,8 +911,8 @@ They all get the same tables, and a slow program does not hold up the others. Fo
 the design that gives one wins, and 0 leaves it to the next, or in the end to the pilot. The velocity and the seconds
 at 160040 are one order, and so are the bow and the 1 that keeps it there. Each weapon has an order of its own.
 
-If a computer breaks or its program fails, its orders are gone, and the others go on. So a second one with the same
-program takes over when the first is hit.
+If a computer breaks its orders are gone, and the others go on. The last orders of a program that has failed only
+count where the others have none. So a second computer with the same program takes over when the first is hit.
 
 They share the memory at 140000. It is all zero at the start. In each step they work one after the other, in the order
 of the design, so each finds what those before it wrote in the same step. A program can be stopped halfway through
@@ -974,7 +999,8 @@ One JSON document, with one frame per line:
                    "energy", "fuel", "missiles", "target", "shot": {"end", "hit", "shielded", "lance", "from"},
                    "more_shots": [{"end", "hit", "shielded", "lance", "from"}],
                    "shields": [front, back], "walls": [left, right],
-                   "hiding", "pods", "parts": [...]}]}
+                   "hiding", "pods", "parts": [...],
+                   "computers": [...], "ordered"}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
@@ -1003,8 +1029,9 @@ ships that have them, and `shielded` is true for a shot that one of them, a wall
 `walls` is how full the walls of a [ship of the wall](#ships-of-the-wall) are. It is left out when
 its bands do not work. `hiding` is true while its pilot rolls to put one in the way. `pods` has the
 numbers of the missile pods that it still tows, from 1. `parts` has the condition of each part of a damaged ship, from 0
-for a broken one to 1, in the same order as in `designs`. A thargon also has `ship`, because it differs
-from that of its team, and `inert`, which is true once it has gone dead. Thargons
+for a broken one to 1, in the same order as in `designs`. `computers` says whether each computer
+`runs`, has `stopped` or is `broken`, and `ordered` is the id of the target that they order. A thargon also has `ship`, because it differs
+from that of its team. `inert` is true for one that has gone dead, and for a ship that has lost all its computers. Thargons
 appear in `boids` when they are launched, with new ids. So do the fighters of a carrier,
 which have `ship` too, and `returning` when they are on their way back. `aboard` lists those
 that have landed. They are not in `boids` until they go out again, with the same id.

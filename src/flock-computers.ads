@@ -37,6 +37,8 @@ package Flock.Computers is
          Speed   : Non_Negative_Real := 0.0;
          --  Milliseconds of its own time that the program gets in each
          --  second. Zero if the computer does not work.
+         Health  : Non_Negative_Real := 1.0;
+         --  From zero for a broken one to one
       end record;
 
    type Unit_Array is array (Positive range <>) of Unit_Type;
@@ -326,9 +328,15 @@ package Flock.Computers is
    with Pre => Program /= No_Program and then Number <= Count;
    --  The same for one of several in a ship, that can know which it is
 
+   Line_Size : constant := 32;
+   type Line_Set is array (0 .. 255) of Boolean;
+   --  The memory of the tables, in lines of this many bytes. A contact, a
+   --  missile and a weapon take one each.
+
    procedure Show
      (Computer  : in out Computer_Type;
-      Situation : Situation_Type)
+      Situation : Situation_Type;
+      Dead      : Line_Set := [others => False])
    with Pre =>
      (for all Contact of Situation.Contact_List => Contact.Id <= Highest_Id)
      and then (for all Teammate of Situation.Teammate_List =>
@@ -340,7 +348,8 @@ package Flock.Computers is
    --  without the tables changing. A program that has never taken an interrupt
    --  gets new tables every time. Letters on other channels than its own are
    --  left out, and so is what does not fit, so put what matters most first.
-   --  A teammate has to be among the contacts that fit.
+   --  A teammate has to be among the contacts that fit. The program finds only
+   --  zeros in Dead lines.
 
    procedure Run
      (Computer     : in out Computer_Type;

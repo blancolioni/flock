@@ -19,6 +19,8 @@ package Flock.Cockpits is
       Target, Scanner, Speed, Engine, Fuel, Hull, Shields, Walls,
       Missiles, Pods,
       --  Those that are left
+      Computer,
+      --  Whether it works, and what it orders
       Damage,
       --  How well each part is
       Warnings);

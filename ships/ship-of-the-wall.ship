@@ -418,4 +418,4 @@ cockpit                     # a bridge on top. Its guns fire to the sides, so no
   top-left     damage
   bottom-left  hull walls missiles pods
   bottom       scanner
-  bottom-right target speed engine fuel
+  bottom-right target computer speed engine fuel

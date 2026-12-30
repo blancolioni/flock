@@ -1897,7 +1897,7 @@ procedure Flock_Tests is
         (Program : Program_Type;
          Speed   : Non_Negative_Real := 20.0)
          return Modular_Build;
-      --  The scout with this in its computer
+      --  The scout with this in its computer, which is too small to hit
 
       function Program_File (Name : String) return Program_Type;
       --  One that is in the folder with the ships
@@ -2100,6 +2100,7 @@ procedure Flock_Tests is
             if Part.Kind = Computer then
                Part.Program := Program;
                Part.Speed := Speed;
+               Part.Extent := (1.0E-4, 1.0E-4, 1.0E-4);
             end if;
          end loop;
          return Create (Flock.Ships.Kind_Scout, Parts, "computer scout");
@@ -2365,6 +2366,7 @@ procedure Flock_Tests is
       declare
          Broken  : Part_Array := Scout.Parts;
          Hungry  : Part_Array := Scout.Parts;
+         Hurt    : Part_Array := Scout.Parts;
          Reports : constant Part_Report_Array := Scout.Part_Reports;
       begin
          for Part of Broken loop
@@ -2373,14 +2375,27 @@ procedure Flock_Tests is
                              else 0.0);
             end if;
          end loop;
+         for Part of Hurt loop
+            if Part.Kind = Computer then
+               Part.Worn := Part.Strength / 4.0;
+            end if;
+         end loop;
          for Part of Hungry loop
             if Part.Kind = Power_Plant then
                Part.Output := @ / 2.0;
             end if;
          end loop;
          Check ("computers: a broken one does nothing",
-                Create (Flock.Ships.Kind_Scout, Broken).Computers (1).Speed
-                = 0.0);
+                Create (Flock.Ships.Kind_Scout, Broken).Computers
+                = [(Program => Scout.Computers (1).Program,
+                    Speed   => 0.0, Health => 0.0)]);
+         Check ("computers: a damaged one is slower",
+                Close
+                  (Create (Flock.Ships.Kind_Scout, Hurt).Computers (1).Speed,
+                   15.0)
+                and then Close
+                  (Create (Flock.Ships.Kind_Scout, Hurt).Computers (1).Health,
+                   0.75));
          Check ("computers: with half the power they are half as fast",
                 Close
                   (Create (Flock.Ships.Kind_Scout, Hungry).Computers (1).Speed,
@@ -2459,6 +2474,7 @@ procedure Flock_Tests is
 
       declare
          type Program_List is array (Positive range <>) of Program_Type;
+         type Name_List is array (Positive range <>) of String (1 .. 12);
 
          function Order_Of (Address, Value : Word) return Program_Type
          is (With_Order (Address, Value).Computers (1).Program);
@@ -2467,34 +2483,52 @@ procedure Flock_Tests is
          is (Code ([8#013737#, From, To, 8#000774#]));
          --  mov @#from, @#to, again and again
 
+         function Flown
+           (Programs : Program_List;
+            Broken   : Natural := 0;
+            Steps    : Natural := 3;
+            Sensors  : Real := 1.0;
+            Computer : Real := 1.0)
+            return Flock.Worlds.World_Type;
+         --  A scout with these computers, near its friend 2 and enemies 3 and
+         --  4, after this many steps. One of them can be Broken, and its
+         --  Sensors or each Computer damaged.
+
          function Ordered
            (Programs : Program_List;
             Broken   : Natural := 0;
             Steps    : Positive := 3)
             return Orders_Type;
-         --  What a scout with these computers does, near enemies 3 and 4.
-         --  One of them can be Broken.
+         --  What that scout does
 
-         -------------
-         -- Ordered --
-         -------------
+         -----------
+         -- Flown --
+         -----------
 
-         function Ordered
+         function Flown
            (Programs : Program_List;
             Broken   : Natural := 0;
-            Steps    : Positive := 3)
-            return Orders_Type
+            Steps    : Natural := 3;
+            Sensors  : Real := 1.0;
+            Computer : Real := 1.0)
+            return Flock.Worlds.World_Type
          is
             World : Flock.Worlds.World_Type := Empty_World;
+            Eyes  : constant Part_Kind := Flock.Builds.Modular.Sensors;
             Parts : constant Part_Array :=
                       Part_Array'
                         ([for Part of Scout.Parts
-                            when Part.Kind /= Computer => Part])
+                            when Part.Kind /= Flock.Builds.Modular.Computer =>
+                              (if Part.Kind = Eyes
+                               then (Part with delta
+                                       Worn => Part.Strength * (1.0 - Sensors))
+                               else Part)])
                       & Part_Array'([for I in Programs'Range =>
-                           (Kind    => Computer,
+                           (Kind    => Flock.Builds.Modular.Computer,
                             Mass    => 0.1,
                             Extent  => (0.1, 0.1, 0.1),
-                            Worn    => (if I = Broken then 10.0 else 0.0),
+                            Worn    => (if I = Broken then 10.0
+                                        else 10.0 * (1.0 - Computer)),
                             Speed   => 20.0,
                             Program => Programs (I),
                             others  => <>)]);
@@ -2517,6 +2551,22 @@ procedure Flock_Tests is
             for Step in 1 .. Steps loop
                World.Step ([1 .. 4 => Zero], 0.1);
             end loop;
+            return World;
+         end Flown;
+
+         -------------
+         -- Ordered --
+         -------------
+
+         function Ordered
+           (Programs : Program_List;
+            Broken   : Natural := 0;
+            Steps    : Positive := 3)
+            return Orders_Type
+         is
+            World : constant Flock.Worlds.World_Type :=
+                      Flown (Programs, Broken, Steps);
+         begin
             return World.Orders (World.Boid (1));
          end Ordered;
 
@@ -2546,10 +2596,196 @@ procedure Flock_Tests is
                 Ordered ([Flee, Flee, Copy_Of (8#100310#, Order)]).Target = 3
                 and then Ordered ([Copy_Of (8#100312#, Order),
                                    Flee, Flee, Flee]).Target = 4);
+
+         declare
+            function Found (Address : Word; Dead : Natural) return Word;
+            --  What a program reads there if this line is dead
+
+            -----------
+            -- Found --
+            -----------
+
+            function Found (Address : Word; Dead : Natural) return Word is
+               Computer : Computer_Type :=
+                            Create (Copy_Of (Address, Order));
+               Lines    : Line_Set := [others => False];
+            begin
+               Lines (Dead) := True;
+               Show (Computer, Situation ([Near, Far, Friend]), Lines);
+               Run (Computer, 1.0);
+               return Word (Orders (Computer).Target);
+            end Found;
+         begin
+            Check ("computers: a dead line in the tables has only zeros",
+                   Found (8#102000#, 32) = 0
+                   and then Found (8#102000#, 33) = Word (Near.Id)
+                   and then Found (8#102040#, 33) = 0
+                   and then Found (8#102040#, 32) = Word (Far.Id)
+                   and then Found (8#100004#, 0) = 0
+                   and then Found (8#100004#, 255) = 3
+                   and then Found (8#116004#, 224) = 0);
+         end;
+
+         declare
+            Failed : Natural := 0;
+         begin
+            for Name of Name_List'
+              ["closest.bin ", "pilot.bin   ", "gunner.bin  ", "volley.bin  "]
+            loop
+               for Period in 2 .. 60 loop
+                  declare
+                     Computer : Computer_Type :=
+                                  Create
+                                    (Program_File
+                                       (Ada.Strings.Fixed.Trim
+                                          (Name, Ada.Strings.Right)));
+                  begin
+                     for Step in 1 .. 5 loop
+                        exit when Failure (Computer) /= "";
+                        Show
+                          (Computer, Situation ([Near, Far, Friend]),
+                           Dead => [for I in Line_Set'Range =>
+                                      (I * 37 + Period) mod Period < 2]);
+                        Run (Computer, 2.0);
+                     end loop;
+                     Failed := @ + (if Failure (Computer) = "" then 0 else 1);
+                  end;
+               end loop;
+            end loop;
+            Check ("computers: our programs can work with dead lines",
+                   Failed = 0);
+         end;
+
+         declare
+            Lookouts : constant Program_List :=
+                         [for I in 1 .. 8 =>
+                            Copy_Of (8#102040#, 8#160176# + 2 * Word (I))];
+            --  Each lets another weapon fire at the second contact, enemy 3
+
+            function Sees (Health : Real; Steps : Positive) return Natural;
+            --  How many of the computers find it in their tables
+
+            ----------
+            -- Sees --
+            ----------
+
+            function Sees (Health : Real; Steps : Positive) return Natural is
+               World : constant Flock.Worlds.World_Type :=
+                         Flown (Lookouts, Steps => Steps, Computer => Health);
+            begin
+               return
+                 [for Weapon of World.Orders (World.Boid (1)).Weapons
+                    when Weapon.Target = 3 => 1]'Reduce ("+", 0);
+            end Sees;
+         begin
+            Check ("computers: damaged ones have dead lines, that stay dead",
+                   Sees (1.0, 3) = 8
+                   and then Sees (0.5, 3) in 1 .. 7
+                   and then Sees (0.2, 3) < Sees (0.5, 3)
+                   and then (for all Steps in 4 .. 12 =>
+                               Sees (0.5, Steps) = Sees (0.5, 3)));
+         end;
+
+         declare
+            use Flock.Worlds;
+            Tired : constant Program_Type :=
+                      Code ([8#012737#, 4, Order, 8#012700#, 5,
+                             8#013701#, 8#100000#,
+                             8#023701#, 8#100000#, 8#001775#, 8#077006#, 0]);
+            --  mov #4, @#160000, wait until the time in the table has
+            --  changed 5 times, and halt
+
+            function Target (Steps : Positive) return Boid_Id'Base
+            is (Ordered ([Tired], Steps => Steps).Target);
+
+            function Spare (Steps : Positive) return Boid_Id'Base
+            is (Ordered ([Tired, Attack_3], Steps => Steps).Target);
+
+            function State
+              (Programs : Program_List;
+               Broken   : Natural := 0;
+               Steps    : Natural := 20)
+               return Computer_State_Array
+            is (Flown (Programs, Broken, Steps).Computer_States (1));
+         begin
+            Check ("computers: they run, stop or are broken",
+                   State ([Attack_4, Attack_3], Broken => 2) = [Runs, Broken]
+                   and then State ([Tired], Steps => 3) = [Runs]
+                   and then State ([Tired]) = [Stopped]
+                   and then Flown ([Tired]).Computer_States (2) = [Runs]);
+            Check ("computers: when a program fails its last orders stand",
+                   (for all Steps in 1 .. 30 => Target (Steps) = 4));
+            Check ("computers: but another computer comes first then",
+                   Spare (1) = 4 and then Spare (20) = 3);
+            Check ("computers: after 3 seconds the program starts again",
+                   State ([Tired], Steps => 28) = [Stopped]
+                   and then (for some Steps in 33 .. 42 =>
+                               State ([Tired], Steps => Steps) = [Runs]
+                               and then Spare (Steps) = 4)
+                   and then State ([Tired], Steps => 55) = [Stopped]);
+         end;
+
+         declare
+            Contact : constant Word := 8#102000#;
+            Look    : constant Program_Type :=
+                        Code ([8#013737#, Contact + 8#10#, 8#160040#,
+                               8#013737#, Contact + 8#12#, 8#160042#,
+                               8#012737#, 8#037600#, 8#160056#,
+                               8#000766#]);
+            --  Steer in the direction in which the closest contact is ahead,
+            --  within a second, again and again
+
+            type Count_Array is array (1 .. 4) of Natural;
+
+            Places  : constant array (Count_Array'Range) of Real :=
+                        [40.0, 39.0, 80.0, 79.0];
+
+            function Seen_At (Sensors : Real) return Count_Array;
+            --  In how many of 100 steps the closest contact was the friend,
+            --  40 m ahead, where that was a second ago, the next ship, and
+            --  where that was
+
+            -------------
+            -- Seen_At --
+            -------------
+
+            function Seen_At (Sensors : Real) return Count_Array is
+               World : Flock.Worlds.World_Type :=
+                         Flown ([Look], Steps => 0, Sensors => Sensors);
+            begin
+               return Result : Count_Array := [others => 0] do
+                  for Step in 1 .. 100 loop
+                     World.Step ([1 .. 4 => Zero], 0.1);
+                     declare
+                        X : constant Real :=
+                              World.Orders (World.Boid (1)).Velocity.X;
+                     begin
+                        for I in Result'Range loop
+                           if Close (X, Places (I), 0.01) then
+                              Result (I) := @ + 1;
+                           end if;
+                        end loop;
+                     end;
+                  end loop;
+               end return;
+            end Seen_At;
+
+            Well : constant Count_Array := Seen_At (1.0);
+            Hurt : constant Count_Array := Seen_At (0.4);
+         begin
+            Check ("computers: sensors that work show where ships are",
+                   Well = [100, 0, 0, 0]);
+            Check ("computers: damaged ones miss some, or are late",
+                   Hurt (1) in 20 .. 70
+                   and then Hurt (2) >= 10
+                   and then Hurt (3) + Hurt (4) >= 10);
+         end;
       end;
 
       declare
-         Ordered : Flock.Worlds.World_Type := Fight (Scout, Scout);
+         Closest : constant Modular_Build :=
+                     With_Program (Scout.Computers (1).Program);
+         Ordered : Flock.Worlds.World_Type := Fight (Closest, Closest);
          Free    : Flock.Worlds.World_Type := Fight (Pilot, Pilot);
          Copy    : Flock.Worlds.World_Type;
       begin
@@ -2739,7 +2975,13 @@ procedure Flock_Tests is
          for Step in 1 .. 300 loop
             Go_On (World, 1);
             for Boid of World.Boids loop
-               if World.Is_Steered (Boid) then
+               --  Damaged sensors do not mislead a pilot
+               if World.Is_Steered (Boid)
+                 and then
+                   (for all I in Scout.Parts'Range =>
+                      (if Scout.Parts (I).Kind = Sensors
+                       then World.Part_Conditions (Boid.Id) (I) = 1.0))
+               then
                   Count := @ + 1;
                   Worst := Real'Max
                     (@,
@@ -3903,12 +4145,60 @@ procedure Flock_Tests is
       begin
          Go_On (World, 200);
          Go_On (Free, 200);
-         Check ("computers: each failure is noted once",
-                World.Computer_Failures.Last_Index = 6
-                and then World.Computer_Failures.First_Element.Time = 0.0
+         Check ("computers: each failure is noted",
+                World.Computer_Failures.Last_Index in 7 .. 42
+                and then World.Computer_Failures.Element (6).Time = 0.0
+                and then World.Computer_Failures.Element (7).Time
+                         in 2.9 .. 3.2
                 and then Free.Computer_Failures.Is_Empty);
          Check ("computers: without one, pilots decide",
                 World.Boids = Free.Boids);
+      end;
+
+      declare
+         function Lost return Modular_Build;
+         --  A scout with a broken computer
+
+         ----------
+         -- Lost --
+         ----------
+
+         function Lost return Modular_Build is
+            Parts : Part_Array := Scout.Parts;
+         begin
+            for Part of Parts loop
+               if Part.Kind = Computer then
+                  Part.Worn := Part.Strength;
+               end if;
+            end loop;
+            return Create (Flock.Ships.Kind_Scout, Parts, "computer scout");
+         end Lost;
+
+         World  : Flock.Worlds.World_Type := Fight (Lost, Pilot);
+         Before : Flock.Worlds.World_Type;
+      begin
+         Go_On (World, 1);
+         Before := World;
+         Go_On (World, 100);
+         Check ("computers: nobody flies a ship when they are all broken",
+                (for all Boid of World.Boids =>
+                   (if Boid.Team = 1
+                    then Boid.Inert
+                      and then Boid.Target = 0
+                      and then
+                        (for some Other of Before.Boids =>
+                           Other.Id = Boid.Id
+                           and then Norm (Other.Attitude.Forward
+                                          - Boid.Attitude.Forward) < 1.0E-9
+                           and then Norm (Other.Attitude.Up
+                                          - Boid.Attitude.Up) < 1.0E-9
+                           and then Norm (Other.Velocity - Boid.Velocity)
+                                    < 1.0E-9))));
+         Check ("computers: and nobody fights it",
+                World.Destroyed.Is_Empty
+                and then World.Boids.Last_Index = 12
+                and then (for all Boid of World.Boids => Boid.Condition = 1.0)
+                and then not World.Has_Enemies);
       end;
    end Test_Computers;
 

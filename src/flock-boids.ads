@@ -118,7 +118,8 @@ package Flock.Boids is
          ECM_In     : Non_Negative_Real := 0.0;
          --  Seconds until it can use its ECM again
          Inert      : Boolean           := False;
-         --  A thargon without a mothership does nothing, and is left alone
+         --  A thargon without a mothership, or a ship that has lost all its
+         --  computers. It does nothing, and is left alone.
       end record;
 
    function Heading (Boid : Boid_Type) return Flock.Vectors.Vector_3

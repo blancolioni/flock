@@ -102,6 +102,22 @@ test('has a gauge for each part, by kind', () => {
     ['green', 'yellow', 'yellow', 'orange', 'orange', 'red', 'red']);
 });
 
+test('says how the computers are, and what they order', () => {
+  const r = recording([
+    ship(1, 1, [0, 0, 0], { computers: ['runs'], ordered: 3 }),
+    ship(2, 1, [0, 0, 9], { computers: ['broken', 'stopped', 'runs'] }),
+    ship(3, 2, [9, 0, 0], { computers: ['broken'], inert: true }),
+    ship(4, 2, [9, 0, 9]),
+  ]);
+  const [one, three, lost, none] = r.boids.map((boid) => readings(r, boid, 0));
+  assert.deepEqual([one.computer.states, one.computer.ordered.name], [['runs'], 'Viper 1']);
+  assert.deepEqual(one.warnings, []);
+  assert.deepEqual(three.computer, { states: ['broken', 'stopped', 'runs'], ordered: null });
+  assert.deepEqual(three.warnings.map((w) => w.text), ['Computer 1 broken', 'Computer 2 stopped']);
+  assert.deepEqual(lost.warnings.map((w) => w.text), ['Computer broken', 'Adrift']);
+  assert.equal(none.computer, null);
+});
+
 test('sees little without sensors', () => {
   const near = ship(2, 2, [0, 0, 40]);
   const far = ship(3, 2, [0, 0, 60]);

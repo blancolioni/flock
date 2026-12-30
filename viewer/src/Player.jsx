@@ -208,7 +208,7 @@ export default function Player({ recording, name }) {
   );
 }
 
-// Whether a thargon has lost its last mothership.
+// Whether nobody flies this ship any more.
 const isDead = (boid, frame) => frame >= (boid.deadFrom ?? Infinity);
 
 function Range({ axis, min, max }) {

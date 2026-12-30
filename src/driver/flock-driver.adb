@@ -1139,7 +1139,9 @@ procedure Flock.Driver is
          begin
             Ada.Text_IO.Put
               ("Computers:" & World.Computer_Failures.Last_Index'Image
-               & " failed, first that of boid" & First.Boid'Image
+               & (if World.Computer_Failures.Last_Index = 1
+                  then " failure, that" else " failures, first that")
+               & " of boid" & First.Boid'Image
                & " after ");
             Real_IO.Put (First.Time, 1, 1, 0);
             Ada.Text_IO.Put_Line

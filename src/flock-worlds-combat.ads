@@ -2,6 +2,14 @@ private package Flock.Worlds.Combat is
 
    --  Fights between the teams that World's fighters belong to
 
+   type Hash is mod 2 ** 64;
+
+   function Chance
+     (Seed : Hash)
+      return Real;
+   --  A number from 0 to 1 that seems random, but is always the same for the
+   --  same Seed. Runs are repeatable, and shots do not disturb each other.
+
    function Is_Enemy
      (World       : World_Type'Class;
       Boid, Other : Flock.Boids.Boid_Type)

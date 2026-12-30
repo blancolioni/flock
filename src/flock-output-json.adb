@@ -130,6 +130,12 @@ package body Flock.Output.Json is
    --  Only includes shots fired at or after the time Since, and Ship only if
    --  it was launched from another one
 
+   function Computers_To_Json
+     (World : Flock.Worlds.World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return String;
+   --  How they are, and the target that they order. Nothing if there are none.
+
    function Conditions_To_Json
      (Parts : Flock.Builds.Condition_Array)
       return String;
@@ -148,6 +154,7 @@ package body Flock.Output.Json is
       Fuel    : Flock.Ships.Condition_Type;
       Parts   : Flock.Builds.Condition_Array;
       Shields : Flock.Builds.Condition_Array;
+      Orders  : String;
       Fights  : Boolean;
       Since   : Real)
       return String
@@ -162,6 +169,7 @@ package body Flock.Output.Json is
           then Fight_To_Json (Boid, Ship, Fuel, Since)
                & Shields_To_Json (Shields)
                & Conditions_To_Json (Parts)
+               & Orders
           else "")
        & "}");
 
@@ -279,6 +287,30 @@ package body Flock.Output.Json is
         & (if Flock.Cockpits.Has_Layout (Cockpit)
            then ", ""cockpit"": {" & To_String (Layout) & "}" else "");
    end Cockpit_To_Json;
+
+   -----------------------
+   -- Computers_To_Json --
+   -----------------------
+
+   function Computers_To_Json
+     (World : Flock.Worlds.World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return String
+   is
+      use Ada.Strings.Unbounded;
+      Target : constant Boid_Id'Base :=
+                 World.Orders (Boid).Target;
+      Result : Unbounded_String;
+   begin
+      for State of World.Computer_States (Boid.Id) loop
+         Append (Result,
+                 (if Result = "" then ", ""computers"": [" else ", ")
+                 & """" & Ada.Characters.Handling.To_Lower (State'Image)
+                 & """");
+      end loop;
+      return To_String (Result) & (if Result = "" then "" else "]")
+        & (if Target > 0 then ", ""ordered"": " & Trim (Target'Image) else "");
+   end Computers_To_Json;
 
    ------------------------
    -- Conditions_To_Json --
@@ -622,6 +654,7 @@ package body Flock.Output.Json is
                        Fuel    => World.Fuel_Share (Boid.Id),
                        Parts   => World.Part_Conditions (Boid.Id),
                        Shields => World.Shield_Conditions (Boid.Id),
+                       Orders  => Computers_To_Json (World, Boid),
                        Fights  => World.Is_Fighter (Boid.Team),
                        Since   => Writer.Last_Time));
          First := False;
