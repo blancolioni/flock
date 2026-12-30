@@ -21,6 +21,7 @@ package body Flock.Computers is
    Missiles_Base : constant Address_Type := 8#106000#;
    Team_Base     : constant Address_Type := 8#112000#;
    Letters_Base  : constant Address_Type := 8#114000#;
+   Weapons_Base  : constant Address_Type := 8#116000#;
    Orders_Base   : constant Address_Type := 8#160000#;
 
    Part_Size     : constant := 8;
@@ -28,6 +29,7 @@ package body Flock.Computers is
    --  Also of a missile
    Teammate_Size : constant := 16;
    Letter_Size   : constant := 16;
+   Weapon_Size   : constant := 32;
 
    Tables_Vector : constant Address_Type := 8#100#;
    --  Where the program says what to do when there are new tables
@@ -58,6 +60,12 @@ package body Flock.Computers is
    Ship_Reach     : constant Address_Type := 8#124#;
    Ship_Turn_Time : constant Address_Type := 8#130#;
    Ship_Flags     : constant Address_Type := 8#134#;
+   Ship_Weapons   : constant Address_Type := 8#136#;
+   Ship_Id        : constant Address_Type := 8#140#;
+   Ship_Hit_By    : constant Address_Type := 8#142#;
+   Ship_Hit_Ago   : constant Address_Type := 8#144#;
+   Ship_Hit_From  : constant Address_Type := 8#150#;
+   Ship_Acceleration : constant Address_Type := 8#164#;
 
    Part_Kind      : constant Address_Type := 8#0#;
    Part_Health    : constant Address_Type := 8#2#;
@@ -80,6 +88,12 @@ package body Flock.Computers is
 
    Letter_Sender  : constant Address_Type := 8#00#;
    Letter_Message : constant Address_Type := 8#02#;
+
+   Weapon_Flags     : constant Address_Type := 8#00#;
+   Weapon_Loaded_In : constant Address_Type := 8#02#;
+   Weapon_Reach     : constant Address_Type := 8#04#;
+   Weapon_Mount     : constant Address_Type := 8#10#;
+   Weapon_Limit     : constant Address_Type := 8#24#;
 
    Orders_Target    : constant Address_Type := 8#00#;
    Orders_Launch    : constant Address_Type := 8#02#;
@@ -137,7 +151,8 @@ package body Flock.Computers is
       Value   : Word_16);
 
    type Block_Name is
-     (Program, Ship, Parts, Contacts, Missiles, Teammates, Letters, Orders);
+     (Program, Ship, Parts, Contacts, Missiles, Teammates, Letters, Weapons,
+      Orders);
 
    type Block_Set is array (Block_Name) of Block_Reference;
 
@@ -238,6 +253,8 @@ package body Flock.Computers is
            New_Block (Team_Base, Max_Teammates * Teammate_Size, False),
          Letters           =>
            New_Block (Letters_Base, Max_Letters * Letter_Size, False),
+         Weapons           =>
+           New_Block (Weapons_Base, Max_Weapons * Weapon_Size, False),
          Orders            => New_Block (Orders_Base, 8#100#, True)];
       Connect (Hardware.all);
       for I in Program.Image'Range loop
@@ -558,6 +575,7 @@ package body Flock.Computers is
       Missile_Table  : Block_Type renames Blocks (Missiles).all;
       Teammate_Table : Block_Type renames Blocks (Teammates).all;
       Letter_Table   : Block_Type renames Blocks (Letters).all;
+      Weapon_Table   : Block_Type renames Blocks (Weapons).all;
 
       Part_Count     : constant Natural :=
                          Natural'Min (Parts'Length, Max_Parts);
@@ -568,6 +586,8 @@ package body Flock.Computers is
       Teammate_Count : Natural := 0;
       Letter_Count   : constant Natural :=
                          Natural'Min (Situation.Letters, Max_Letters);
+      Weapon_Count   : constant Natural :=
+                         Natural'Min (Situation.Weapons, Max_Weapons);
 
       function Percent (Share : Non_Negative_Real) return Natural
       is (if Share > 0.0 then Natural (Real'Ceiling (100.0 * Share)) else 0);
@@ -575,6 +595,10 @@ package body Flock.Computers is
 
       Tiny : constant := 1.0E-6;
       --  Rounding errors do not make a tenth of a second more
+
+      function Tenths (Seconds : Non_Negative_Real) return Natural
+      is (Natural
+            (Real'Ceiling (10.0 * Real'Min (Seconds, 6_000.0) - Tiny)));
 
       function Flags (Contact : Contact_Report) return Natural
       is ((if Contact.Is_Enemy then 8#01# else 0)
@@ -602,7 +626,15 @@ package body Flock.Computers is
       Put (Ship_Table, Ship_Position, Ship.Position);
       Put (Ship_Table, Ship_Reach, Ship.Reach);
       Put (Ship_Table, Ship_Turn_Time, Ship.Turn_Time);
-      Put (Ship_Table, Ship_Flags, (if Ship.Retreats then 1 else 0));
+      Put (Ship_Table, Ship_Flags,
+           (if Ship.Retreats then 1 else 0)
+           + (if Ship.Must_Aim then 2 else 0));
+      Put (Ship_Table, Ship_Weapons, Weapon_Count);
+      Put (Ship_Table, Ship_Id, Natural (Ship.Id));
+      Put (Ship_Table, Ship_Hit_By, Natural (Ship.Hit_By));
+      Put (Ship_Table, Ship_Hit_Ago, Ship.Hit_Ago);
+      Put (Ship_Table, Ship_Hit_From, Ship.Hit_From);
+      Put (Ship_Table, Ship_Acceleration, Ship.Acceleration);
 
       Part_Table.Bytes := [others => 0];
       for I in 1 .. Part_Count loop
@@ -613,10 +645,7 @@ package body Flock.Computers is
             Put (Part_Table, Base + Part_Kind, Part.Kind);
             Put (Part_Table, Base + Part_Health, Percent (Part.Health));
             Put (Part_Table, Base + Part_Full, Percent (Part.Full));
-            Put (Part_Table, Base + Part_Loaded_In,
-                 Natural
-                   (Real'Ceiling
-                      (10.0 * Real'Min (Part.Loaded_In, 6_000.0) - Tiny)));
+            Put (Part_Table, Base + Part_Loaded_In, Tenths (Part.Loaded_In));
          end;
       end loop;
 
@@ -692,6 +721,26 @@ package body Flock.Computers is
                     Base + Letter_Message + Address_Type (2 * (J - 1)),
                     Natural (Letter.Message (J)));
             end loop;
+         end;
+      end loop;
+
+      Weapon_Table.Bytes := [others => 0];
+      for I in 1 .. Weapon_Count loop
+         declare
+            Weapon : Weapon_Report renames Situation.Weapon_List (I);
+            Base   : constant Address_Type :=
+                       Address_Type ((I - 1) * Weapon_Size);
+         begin
+            Put (Weapon_Table, Base + Weapon_Flags,
+                 (if Weapon.Turret then 8#01# else 0)
+                 + (if Weapon.Point_Defence then 8#02# else 0)
+                 + (if Weapon.Lance then 8#04# else 0)
+                 + (if Weapon.In_Bands then 8#10# else 0));
+            Put (Weapon_Table, Base + Weapon_Loaded_In,
+                 Tenths (Weapon.Loaded_In));
+            Put (Weapon_Table, Base + Weapon_Reach, Weapon.Reach);
+            Put (Weapon_Table, Base + Weapon_Mount, Weapon.Mount);
+            Put (Weapon_Table, Base + Weapon_Limit, Weapon.Limit);
          end;
       end loop;
    end Show;

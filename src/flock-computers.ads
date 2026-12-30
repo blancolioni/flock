@@ -52,6 +52,18 @@ package Flock.Computers is
          Turn_Time : Non_Negative_Real := 0.0;
          --  Seconds that it takes to turn around
          Retreats  : Boolean := False;
+         Must_Aim  : Boolean := False;
+         --  Whether it has to point its bow at a target to use all weapons
+         Id        : Boid_Id'Base := 0;
+         Hit_By    : Boid_Id'Base := 0;
+         --  The ship that hit it last, or zero
+         Hit_Ago   : Non_Negative_Real := Real (Float'Last);
+         --  Seconds since then
+         Hit_From  : Flock.Vectors.Vector_3;
+         --  Where that ship was then, from where this one is now, and in its
+         --  directions
+         Acceleration : Non_Negative_Real := 0.0;
+         --  The most that its engine can do
       end record;
 
    type Part_Report is
@@ -71,6 +83,26 @@ package Flock.Computers is
       end record;
 
    type Part_Report_Array is array (Positive range <>) of Part_Report;
+
+   type Weapon_Report is
+      record
+         Reach         : Non_Negative_Real := 0.0;
+         Mount         : Flock.Vectors.Vector_3 := (1.0, 0.0, 0.0);
+         --  Which way it points when at rest, in the directions of the ship.
+         --  Zero for a turret that the ship is never in the way of.
+         Limit         : Real := 1.0;
+         --  The cosine of the largest angle from there at which it can fire
+         Loaded_In     : Non_Negative_Real := 0.0;
+         --  Seconds until it can fire
+         Turret        : Boolean := False;
+         Point_Defence : Boolean := False;
+         Lance         : Boolean := False;
+         In_Bands      : Boolean := False;
+         --  Whether the bands stop its shots, so that it only fires out of
+         --  the face that it is on
+      end record;
+
+   type Weapon_Report_Array is array (Positive range <>) of Weapon_Report;
 
    type Contact_Report is
       record
@@ -137,10 +169,11 @@ package Flock.Computers is
    type Letter_Array is array (Positive range <>) of Letter_Type;
 
    type Situation_Type
-     (Parts, Contacts, Missiles, Teammates, Letters : Natural) is
+     (Parts, Weapons, Contacts, Missiles, Teammates, Letters : Natural) is
       record
          Ship          : Ship_Report;
          Part_List     : Part_Report_Array (1 .. Parts);
+         Weapon_List   : Weapon_Report_Array (1 .. Weapons);
          Contact_List  : Contact_Report_Array (1 .. Contacts);
          Missile_List  : Missile_Report_Array (1 .. Missiles);
          Teammate_List : Teammate_Report_Array (1 .. Teammates);
@@ -149,6 +182,7 @@ package Flock.Computers is
    --  All that a program can know
 
    Max_Parts     : constant := 64;
+   Max_Weapons   : constant := 32;
    Max_Contacts  : constant := 64;
    Max_Missiles  : constant := 64;
    Max_Teammates : constant := 64;

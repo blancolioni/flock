@@ -1180,7 +1180,7 @@ What we found:
   flight. In a battle of 6 against 6 scouts, the acceleration that it asks for is always within 0.001 m/s^2 of
   what the pilot's would be. Against a large target it flies to the middle and not to the nearest part.
 - It leaves the steering to the pilot while the ship retreats or a missile chases it. It never evades after a hit,
-  because the tables do not say that there was one. That is for [milestone 45](#45-a-whole-pilot-in-a-program).
+  because the tables do not say that there was one. That is for [milestone 45](#45-a-whole-pilot-in-a-program-done).
 - Whole battles go differently, but not better or worse. Computer scouts with `attack.s` fought the same ships
   with `closest.s`, in 48 battles for each row:
 
@@ -1194,10 +1194,45 @@ What we found:
 - Runs without this order are the same as before, byte for byte: seven battles, a convoy, and one each of flock,
   tour, rock and hunt.
 
-### 45. A whole pilot in a program
+### 45. A whole pilot in a program (done)
 
-Add fleeing, dodging and evading to `attack.s`. The tables need to say who hit the ship last, from where and when,
-and where each weapon points and how far it can turn. See [issue 6](https://github.com/blancolioni/flock/issues/6).
+`ships/pilot.s` does all that the pilot of a small ship with Newtonian flight does in a fight: it attacks, flees,
+dodges missiles and evades fire. The pilot still avoids collisions, and patrols when there is no enemy. The tables
+now have the weapons, with where each points and how far it can turn, and who hit the ship last, from where and
+when. The [README](README.md#ship-computers) describes them.
+
+A pilot adds up what several behaviours want, and the first ones get their thrust first. The program is simpler. It
+dodges, or else it flees or attacks. Evading takes 78% of the thrust, and what is left at right angles goes to the
+attack.
+
+What we found:
+
+- It is as good as the pilot. Ships with `pilot.s` fought the same ships with `closest.s`, which leaves the
+  steering to the pilot, in 96 battles for each row:
+
+  | Ships | Won | Lost | Not decided |
+  |---|---|---|---|
+  | 3 scouts against 3 | 48 | 48 | 0 |
+  | 10 scouts against 10 | 48 | 46 | 2 |
+  | 3 light fighters against 3 | 42 | 51 | 3 |
+  | 10 light fighters against 10 | 48 | 45 | 3 |
+
+- Light fighters should not evade fire. Their guns are fixed, so while they evade they do not aim. The same
+  program without evading:
+
+  | Ships | Won | Lost | Not decided |
+  |---|---|---|---|
+  | 3 scouts against 3 | 48 | 47 | 1 |
+  | 10 scouts against 10 | 50 | 45 | 1 |
+  | 3 light fighters against 3 | 63 | 31 | 2 |
+  | 10 light fighters against 10 | 76 | 20 | 0 |
+
+  `attack.s`, which never evades, does the same. The pilots in Ada still evade. We only tried this with Newtonian
+  flight, and against ships of the same design.
+- With 19 contacts, it takes about 290 instructions to attack, and 390 to evade as well. Only when missiles come too
+  does it need more than the 400 in a step, about 440. Then its orders are a step late. Scouts with a computer ten
+  times as fast did no better, 10 against 10, so the program does not have to steer first and choose a target later.
+- Runs without computers are the same as before, byte for byte.
 
 ### 46. Programs that point and roll the ship
 

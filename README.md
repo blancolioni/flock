@@ -609,10 +609,11 @@ floating point, emulated by [pdp11](https://github.com/blancolioni/pdp11). Only 
 rigours of space. Or starships are so complicated that the most powerful computers of the future are PDP-11s
 in comparison.
 
-`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are three more to try in its
+`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are four more to try in its
 place: `close-in.s` does the same as `--close-in=on`, and `keep-away.s` stays 140 m from the target, which is a
-good way to fight light fighters with `--flight=newtonian`. `attack.s` steers the ship itself. It is for small
-ships with that same flight. Change the `program` line of the ship to use them.
+good way to fight light fighters with `--flight=newtonian`. `attack.s` steers the ship itself, and
+`pilot.s` does that too, but also flees, dodges missiles and evades fire. Both are for small ships with that same
+flight. Change the `program` line of the ship to use them.
 
     bin/flock-driver --scenario=battle --ships=ships/computer-scout.ship,scout --boids=10,10
 
@@ -674,12 +675,19 @@ use the memory below 100000 as it likes, and cannot write to its tables.
 | 100110 | Where the ship is in the world (vector, in the directions of the world) |
 | 100124 | The reach of the weapon that reaches furthest (float) |
 | 100130 | How many seconds the ship takes to turn around (float) |
-| 100134 | 1 if the ship retreats |
+| 100134 | Flags, added up: 1 the ship retreats, 2 it has to point its bow at a target to use all its weapons |
+| 100136 | How many weapons there are |
+| 100140 | The number of the ship itself |
+| 100142 | The number of the ship that hit it last, or zero |
+| 100144 | How many seconds ago that was (float) |
+| 100150 | Where that ship was then, from where this one is now (vector) |
+| 100164 | The most that the engine can do, in m/s^2 (float) |
 | 101000 | Up to 64 parts of 8 bytes, in the order of the design |
 | 102000 | Up to 64 contacts of 32 bytes, nearest first |
 | 106000 | Up to 64 missiles that chase the ship, of 32 bytes, nearest first |
 | 112000 | Up to 64 teammates of 16 bytes, nearest first |
 | 114000 | Up to 64 messages of 16 bytes |
+| 116000 | Up to 32 weapons of 32 bytes. Broken ones are left out |
 | 160000 | Orders |
 | 160020 | 7 words to tell the team |
 | 160040 | The velocity to steer for, and how soon |
@@ -711,6 +719,14 @@ A missile has the same as a contact, but no flags. The number is that of the mis
 | 6 | How well its ship is, in percent |
 | 10 | Missiles left |
 | 12 | The address of its contact, which says where it is |
+
+| In a weapon | What |
+|---|---|
+| 0 | Flags, added up, in octal: 1 turret, 2 only fires at missiles, 4 lance, 10 only fires out of the face that it is on, because of the bands |
+| 2 | Tenths of a second until it can fire |
+| 4 | Its reach, in metres (float) |
+| 10 | Which way it points at rest (vector). Zero for a turret that the ship is never in the way of |
+| 24 | The cosine of the largest angle from there at which it can fire (float) |
 
 An order stands until the program changes it, and zero always leaves the choice to the pilot:
 

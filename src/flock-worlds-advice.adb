@@ -72,7 +72,33 @@ package body Flock.Worlds.Advice is
        Reach     => Flock.Ships.Reach (Boid.Ship),
        Turn_Time =>
          Flock.Ships.Time_To_Turn (Boid.Ship, Flock.Boids.Full_Circle / 2.0),
-       Retreats  => Boid.Retreating);
+       Retreats  => Boid.Retreating,
+       Must_Aim  => Flock.Ships.Must_Aim (Boid.Ship),
+       Id        => Boid.Id,
+       Hit_By    => Boid.Hit_By,
+       Hit_Ago   => Real'Max (0.0, World.Time - Boid.Last_Hit),
+       Hit_From  =>
+         (if Boid.Hit_By = 0 then Zero
+          else Flock.Ships.To_Ship
+                 (Boid.Attitude, Boid.Hit_From - Boid.Position)),
+       Acceleration => Boid.Max_Thrust / Boid.Mass);
+
+   function Weapon
+     (Laser     : Flock.Ships.Laser_Type;
+      Loaded_In : Non_Negative_Real)
+      return Flock.Computers.Weapon_Report
+   is (Reach         => Laser.Reach,
+       Mount         =>
+         (if Laser.Turret then Laser.Mount else (1.0, 0.0, 0.0)),
+       Limit         =>
+         (if not Laser.Turret then 1.0
+          elsif Laser.Mount = Zero then -1.0
+          else -Laser.Overlap),
+       Loaded_In     => Loaded_In,
+       Turret        => Laser.Turret,
+       Point_Defence => Laser.Point_Defence,
+       Lance         => Laser.Breaks_Walls,
+       In_Bands      => Laser.In_Bands);
 
    ---------
    -- Ask --
@@ -109,12 +135,18 @@ package body Flock.Worlds.Advice is
          Mail      : constant Letter_Vectors.Vector := Letters (World, Boid);
          Situation : constant Flock.Computers.Situation_Type :=
            (Parts         => Reports'Length,
+            Weapons       => Natural (Boid.Ship.Weapon_Count),
             Contacts      => Known.Last_Index,
             Missiles      => Incoming.Last_Index,
             Teammates     => Team.Last_Index,
             Letters       => Mail.Last_Index,
             Ship          => Ship (World, Boid),
             Part_List     => Reports,
+            Weapon_List   =>
+              [for I in 1 .. Natural (Boid.Ship.Weapon_Count) =>
+                 Weapon
+                   (Boid.Ship.Weapons (Flock.Ships.Weapon_Index (I)),
+                    Boid.Reloads (Flock.Ships.Weapon_Index (I)))],
             Contact_List  => [for I in 1 .. Known.Last_Index => Known (I)],
             Missile_List  =>
               [for I in 1 .. Incoming.Last_Index => Incoming (I)],

@@ -1738,7 +1738,18 @@ procedure Flock_Tests is
                   Target    => 9,
                   Reach     => 150.0,
                   Turn_Time => 2.0,
-                  Retreats  => True);
+                  Retreats  => True,
+                  Must_Aim  => True,
+                  Id        => 12,
+                  Hit_By    => 300,
+                  Hit_Ago   => 0.5,
+                  Hit_From  => (0.0, 0.0, 16.0),
+                  Acceleration => 4.0);
+      Weapons : constant Weapon_Report_Array :=
+                 [(Reach => 100.0, others => <>),
+                  (Reach => 150.0, Mount => (0.0, 1.0, 0.0), Limit => -0.5,
+                   Loaded_In => 0.31, Turret => True, Lance => True,
+                   others => <>)];
       Parts  : constant Part_Report_Array :=
                  [(Kind => 1, Health => 0.001, others => <>),
                   (Kind => 7, Health => 1.0, Full => 0.25,
@@ -1758,15 +1769,19 @@ procedure Flock_Tests is
         (Contacts  : Contact_Report_Array;
          Missiles  : Missile_Report_Array := [];
          Teammates : Teammate_Report_Array := [];
-         Letters   : Letter_Array := [])
+         Letters   : Letter_Array := [];
+         Now       : Ship_Report := Ship;
+         Guns      : Weapon_Report_Array := Weapons)
          return Situation_Type
       is (Parts         => Parts'Length,
+          Weapons       => Guns'Length,
           Contacts      => Contacts'Length,
           Missiles      => Missiles'Length,
           Teammates     => Teammates'Length,
           Letters       => Letters'Length,
-          Ship          => Ship,
+          Ship          => Now,
           Part_List     => Parts,
+          Weapon_List   => Guns,
           Contact_List  => Contacts,
           Missile_List  => Missiles,
           Teammate_List => Teammates,
@@ -2023,7 +2038,24 @@ procedure Flock_Tests is
              and then Seen (8#100122#) = 16#4100#
              and then Seen (8#100126#) = 16#4316#
              and then Seen (8#100132#) = 16#4000#
-             and then Seen (8#100134#) = 1);
+             and then Seen (8#100134#) = 3);
+      Check ("computers: who hit the ship",
+             Seen (8#100140#) = 12
+             and then Seen (8#100142#) = 300
+             and then Seen (8#100146#) = 16#3F00#
+             and then Seen (8#100162#) = 16#4180#
+             and then Seen (8#100166#) = 16#4080#);
+      Check ("computers: the table of weapons",
+             Seen (8#100136#) = 2
+             and then Seen (8#116000#) = 0
+             and then Seen (8#116006#) = 16#42C8#
+             and then Seen (8#116012#) = 16#3F80#
+             and then Seen (8#116026#) = 16#3F80#
+             and then Seen (8#116040#) = 5
+             and then Seen (8#116042#) = 4
+             and then Seen (8#116056#) = 16#3F80#
+             and then Seen (8#116066#) = 16#BF00#
+             and then Seen (8#116100#) = 0);
       Check ("computers: the table of missiles",
              Seen (8#106000#) = 11
              and then Seen (8#106002#) = 0
@@ -2414,6 +2446,171 @@ procedure Flock_Tests is
                 Count > 300 and then Worst < 1.0E-3);
          Check ("computers: and does not fail",
                 World.Computer_Failures.Is_Empty);
+      end;
+
+      declare
+         --  What pilot.s does in one step
+
+         Program : constant Program_Type := Program_File ("pilot.bin");
+         Calm    : constant Ship_Report :=
+                     (Ship with delta
+                        Retreats => False,
+                        Must_Aim => False,
+                        Velocity => (0.0, 2.0, 0.0),
+                        Forward  => (1.0, 0.0, 0.0),
+                        Up       => (0.0, 1.0, 0.0),
+                        Hit_Ago  => 9.0);
+         Enemy   : constant Contact_Report :=
+                     (Id => 5, Gap => 97.0, Position => (0.0, 100.0, 0.0),
+                      Velocity => (0.0, -2.0, 0.0), Is_Enemy => True,
+                      others => <>);
+         --  It does not move, so attack at 0.86 * 30 m/s
+         Attack  : constant Vector_3 := (0.0, 25.8, 0.0);
+
+         function Flown
+           (Ship     : Ship_Report;
+            Contacts : Contact_Report_Array := [Enemy];
+            Missiles : Missile_Report_Array := [];
+            Weapons  : Weapon_Report_Array := [])
+            return Orders_Type;
+
+         function Missile_At
+           (Place : Vector_3)
+            return Missile_Report_Array
+         is ([(Id => 1, Gap => Norm (Place) - 1.0, Position => Place,
+               Velocity => Zero)]);
+
+         function Is_Near (Left, Right : Vector_3) return Boolean
+         is (Norm (Left - Right) < 1.0E-4);
+
+         function Dodges
+           (Place   : Vector_3;
+            Weapons : Weapon_Report_Array := [];
+            Ship    : Ship_Report := Calm)
+            return Boolean
+         is (Is_Near
+               (Flown (Ship, Missiles => Missile_At (Place),
+                       Weapons => Weapons).Velocity,
+                Ship.Velocity - Normalise (Place) * (0.94 * 4.0)));
+
+         -----------
+         -- Flown --
+         -----------
+
+         function Flown
+           (Ship     : Ship_Report;
+            Contacts : Contact_Report_Array := [Enemy];
+            Missiles : Missile_Report_Array := [];
+            Weapons  : Weapon_Report_Array := [])
+            return Orders_Type
+         is
+            Computer : Computer_Type := Create (Program);
+         begin
+            Show (Computer,
+                  Situation (Contacts, Missiles => Missiles, Now => Ship,
+                             Guns => Weapons));
+            Run (Computer, 20.0);
+            pragma Assert (Failure (Computer) = "");
+            return Orders (Computer);
+         end Flown;
+
+         Top   : constant Weapon_Report :=
+                   (Reach => 150.0, Mount => (0.0, 1.0, 0.0),
+                    Limit => -0.17, Turret => True, others => <>);
+         Fixed : constant Weapon_Report := (Reach => 150.0, others => <>);
+      begin
+         Check ("computers: pilot.s attacks",
+                Is_Near (Flown (Calm).Velocity, Attack)
+                and then Flown (Calm).Steer_In = 3.0
+                and then Flown (Calm).Target = 5);
+         Check ("computers: it leaves a patrol to the pilot",
+                Flown (Calm, Contacts => []).Steer_In = 0.0);
+         Check ("computers: it flees from the nearest enemy",
+                Is_Near
+                  (Flown
+                     ((Calm with delta Retreats => True),
+                      [(Enemy with delta Is_Enemy => False),
+                       (Enemy with delta Position => (0.0, 0.0, 110.0)),
+                       (Enemy with delta
+                          Position => (120.0, 0.0, 0.0),
+                          Is_Target => True)]).Velocity,
+                   (0.0, 0.0, -30.0)));
+
+         Check ("computers: it dodges a missile",
+                Dodges ((0.0, -50.0, 0.0)) and then Dodges ((50.0, 9.0, 0.0)));
+         Check ("computers: but not one that it does not notice",
+                not Dodges ((0.0, -101.0, 0.0))
+                and then not Dodges ((-50.0, 9.0, 0.0)));
+         Check ("computers: nor one that a turret can hit",
+                not Dodges ((0.0, 50.0, 0.0), [Fixed, Top])
+                and then not Dodges ((50.0, -5.0, 0.0), [Top])
+                and then Dodges ((0.0, -50.0, 0.0), [Fixed, Top])
+                and then Dodges
+                  ((0.0, 50.0, 0.0), [(Top with delta Reach => 40.0)]));
+         Check ("computers: or the bow",
+                not Dodges ((50.0, 9.0, 0.0), [Fixed])
+                and then Dodges ((9.0, 50.0, 0.0), [Fixed]));
+         Check ("computers: unless it flees",
+                Dodges ((0.0, 50.0, 0.0), [Top],
+                        (Calm with delta Retreats => True)));
+
+         declare
+            Hit : constant Ship_Report :=
+                    (Calm with delta
+                       Hit_Ago => 0.5, Hit_By => 77,
+                       Hit_From => (0.0, 40.0, 0.0));
+
+            function Aside (Ship : Ship_Report) return Vector_3
+            is (Flown (Ship).Velocity - Ship.Velocity);
+            --  In one second, so this is the acceleration
+
+            First  : constant Vector_3 := Aside (Hit);
+            Second : constant Vector_3 := Aside ((Hit with delta
+                                                    Time => 14.5));
+            Side   : constant Vector_3 := (First.X, 0.0, First.Z);
+         begin
+            Check ("computers: it evades fire to a side, and still attacks",
+                   abs (Norm (Side) - 0.78 * 4.0) < 1.0E-3
+                   and then First.Y > 2.0
+                   and then Norm (First) < 4.0 + 1.0E-3);
+            Check ("computers: and soon to another side",
+                   abs (Dot (Side, (Second.X, 0.0, Second.Z))
+                        / (0.78 * 4.0) ** 2 + 0.7373937) < 1.0E-3);
+            Check ("computers: but not for long",
+                   Is_Near (Flown ((Hit with delta Hit_Ago => 1.5)).Velocity,
+                            Attack));
+            Check ("computers: nor if it can fire back",
+                   Is_Near (Flown ((Hit with delta Hit_By => 5)).Velocity,
+                            Attack)
+                   and then not Is_Near
+                     (Flown ((Hit with delta
+                                Hit_By => 5, Must_Aim => True)).Velocity,
+                      Attack));
+         end;
+      end;
+
+      declare
+         World   : Flock.Worlds.World_Type :=
+                     Fight (With_Program (Program_File ("pilot.bin")),
+                            Pilot);
+         Flees, Attacks : Natural := 0;
+      begin
+         for Step in 1 .. 400 loop
+            Go_On (World, 1);
+            for Boid of World.Boids loop
+               if World.Is_Steered (Boid) then
+                  if Boid.Retreating then
+                     Flees := @ + 1;
+                  else
+                     Attacks := @ + 1;
+                  end if;
+               end if;
+            end loop;
+         end loop;
+         Check ("computers: pilot.s flies a whole battle",
+                World.Computer_Failures.Is_Empty
+                and then Flees > 0
+                and then Attacks > 300);
       end;
 
       declare
