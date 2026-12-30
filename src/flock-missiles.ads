@@ -29,6 +29,11 @@ package Flock.Missiles is
    Blast_Bias   : constant := 0.1 * Flock.Ships.Scale;
    --  Extra damage for each m/s at which it closes in
 
+   Pod_Reach    : constant := 1.6 * Reach;
+   --  Those from pods are larger, because they take the long way round
+   Per_Pod      : constant := 10;
+   --  How many each missile pod holds
+
    type Missile_Type is
       record
          Id        : Positive;
@@ -41,6 +46,9 @@ package Flock.Missiles is
          Speed     : Non_Negative_Real;
          Flown     : Non_Negative_Real := 0.0;
          --  Distance so far
+         Swing     : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
+         --  Which way it swings out, to come in from that side of its target
+         --  instead of straight ahead. The longer this is, the wider.
          In_Wave   : Boolean := False;
          --  Whether it was launched together with others. Those of one team
          --  are set not to destroy each other when they explode.

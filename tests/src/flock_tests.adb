@@ -2245,6 +2245,77 @@ procedure Flock_Tests is
          end;
       end Test_Lance;
 
+      ---------------
+      -- Test_Pods --
+      ---------------
+
+      procedure Test_Pods is
+
+         function Fly_In (Swing : Vector_3) return Vector_3;
+         --  The way that a missile flies when it reaches a target that is
+         --  150 m Ahead
+
+         function Towing
+           (Pods  : Natural;
+            Apart : Real;
+            Steps : Natural;
+            Ship  : Modular_Build := Waller)
+            return Flock.Worlds.World_Type
+         is (Duel (To_Right, Steps,
+                   (Keeps_Course => True, Missiles => Flock.Worlds.Fire_Early,
+                    Pods         => Pods, others => <>),
+                   Ship, Apart));
+
+         ------------
+         -- Fly_In --
+         ------------
+
+         function Fly_In (Swing : Vector_3) return Vector_3 is
+            Missile : Flock.Missiles.Missile_Type :=
+                        (Id        => 1,
+                         Team      => 1,
+                         Owner     => 1,
+                         Target    => 2,
+                         Position  => Zero,
+                         Direction => Ahead,
+                         Speed     => 10.0,
+                         Swing     => Swing,
+                         others    => <>);
+         begin
+            for Step in 1 .. 200 loop
+               exit when Norm (Ahead * 150.0 - Missile.Position) < 5.0;
+               Flock.Missiles.Fly (Missile, Ahead * 150.0, Zero, 0.1);
+            end loop;
+            return (if Norm (Ahead * 150.0 - Missile.Position) < 5.0
+                    then Missile.Direction else Zero);
+         end Fly_In;
+
+         Before : constant Flock.Worlds.World_Type := Towing (3, 400.0, 1);
+         After  : constant Flock.Worlds.World_Type := Towing (3, 200.0, 1);
+         Plain  : constant Flock.Worlds.World_Type := Towing (0, 200.0, 1);
+      begin
+         Check ("pods: a missile that swings out comes in from the side",
+                Fly_In (Zero).X > 0.99
+                and then Fly_In (Up * 1.5).Y < -0.7
+                and then Fly_In (To_Right * 1.5).Z < -0.7);
+         Check ("pods: a ship tows them until its target is in reach",
+                Before.Boid (1).Pods = 3
+                and then Before.Missile_Counts.Launched = 0);
+         Check ("pods: and then launches all of them with its first wave",
+                After.Boid (1).Pods = 0
+                and then After.Missile_Counts.Launched
+                         = Plain.Missile_Counts.Launched
+                           + 2 * 3 * Flock.Missiles.Per_Pod);
+         Check ("pods: these do not come from its launchers",
+                After.Boid (1).Missiles = Plain.Boid (1).Missiles);
+         Check ("pods: only once",
+                Towing (3, 200.0, 30).Missile_Counts.Launched
+                = After.Missile_Counts.Launched);
+         Check ("pods: ships without bands do not tow them",
+                Towing (3, 400.0, 1, Design (Flock.Ships.Kind_Trader))
+                  .Boid (1).Pods = 0);
+      end Test_Pods;
+
       ----------------------------
       -- Test_Missiles_At_Bands --
       ----------------------------
@@ -2706,6 +2777,7 @@ procedure Flock_Tests is
 
       Test_Sheets;
       Test_Lance;
+      Test_Pods;
       Test_Missiles_At_Bands;
    end Test_Bands;
 

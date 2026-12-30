@@ -65,6 +65,7 @@ that measure whether the flock does what it should.
 - Milestone 30, turning a side to the waves (`--roll-away`)
 - Milestone 31, closing to gun range (`--close-in`)
 - Milestone 33, waves from two sides (`--tactics=pincer`)
+- Milestone 34, missile pods (`--pods`)
 - Milestone 35, a weapon against walls (`--ships=ships/light-cruiser.ship`)
 - Milestone 37, guarding against lances (`--guard-walls`)
 
@@ -803,10 +804,39 @@ the enemy on the way. It is good to watch, but it loses, and it is not the answe
 - With an earlier version we also let both halves attack one target and launch together, and let pilots
   put their bow square to both waves. Neither made a clear difference, so we left them out.
 
-### 34. Missile pods
+### 34. Missile pods (done)
 
-Each ship tows a few pods that it launches all at once at the start, in one wave that is large enough to
-swamp the defences. After that, the battle goes on as before.
+With `--pods`, each ship with bands tows a few pods of ten missiles. It launches them all at once with its
+first wave, which should be large enough to swamp the defences. After that, the battle goes on as before.
+
+A large wave alone does not do that. When the missiles from pods flew straight at the target, nearly all of
+them ended on the one band that it rolled towards them. So now they swing out in a ring and come in from all
+around. Some then meet a band, some a wall, and some fly in through the open bow or stern.
+
+Battles of up to five minutes, 40 for each row:
+
+| Ships | Pods for each ship | Won | Lost | Undecided |
+|---|---|---|---|---|
+| 3 light cruisers against 1 ship of the wall | none | 5 | 17 | 18 |
+| | 2 | 14 | 13 | 13 |
+| | 4 | 38 | 0 | 2 |
+| | 4, but flying straight | 7 | 13 | 20 |
+| 4 ships of the wall against 4 | none | 11 | 10 | 19 |
+| | 4 for one team | 20 | 6 | 14 |
+| | 10 for one team | 36 | 0 | 4 |
+| | 10 for both | 9 | 16 | 15 |
+| 4 missile ships against 4 | none | 0 | 0 | 40 |
+| | 4 for one team | 2 | 0 | 38 |
+| | 10 for one team | 10 | 0 | 30 |
+| | 10 for both | 1 | 2 | 37 |
+
+- They decide battles for the team that has them, but when both teams do, they do not break the stalemate.
+  More ships are lost then: with ten pods each, fewer than half are left on both sides, against about half or
+  more without pods.
+- They are most useful against a few large ships, because all the missiles then go for the same one.
+- With ten pods each, about one missile in ten gives up, against one or two in a hundred without. We think that
+  is because its target is already gone.
+- Pods cost nothing yet. They have no mass, and cannot be hit while they are towed.
 
 ### 35. A weapon against walls (done)
 

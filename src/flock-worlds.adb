@@ -49,6 +49,12 @@ package body Flock.Worlds is
    --  Call Process with the index of World, or with a new one if that is out
    --  of date
 
+   procedure Hitch_Pods
+     (World : in out World_Type;
+      Team  : Team_Id);
+   --  Give the ships of Team that have bands as many missile pods as is its
+   --  habit
+
    ------------
    -- Aboard --
    ------------
@@ -495,6 +501,26 @@ package body Flock.Worlds is
       end loop;
    end For_Each_Teammate;
 
+   ----------------
+   -- Hitch_Pods --
+   ----------------
+
+   procedure Hitch_Pods
+     (World : in out World_Type;
+      Team  : Team_Id)
+   is
+   begin
+      if World.Is_Fighter (Team) then
+         for Boid of World.Boids loop
+            if Boid.Team = Team then
+               Boid.Pods :=
+                 (if Boid.Ship.Has_Bands then World.Fighters (Team).Pods
+                  else 0);
+            end if;
+         end loop;
+      end if;
+   end Hitch_Pods;
+
    ----------------------
    -- Incoming_Missile --
    ----------------------
@@ -722,6 +748,7 @@ package body Flock.Worlds is
    begin
       World.Fighters.Include (Team, Habits);
       World.Has_Sides := @ or else Habits.Side > 0;
+      Hitch_Pods (World, Team);
    end Set_Fighters;
 
    ---------------
@@ -807,6 +834,7 @@ package body Flock.Worlds is
             World.Largest := Real'Max (@, Boid.Radius);
          end if;
       end loop;
+      Hitch_Pods (World, Team);
    end Set_Ship;
 
    ----------

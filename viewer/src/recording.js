@@ -163,6 +163,10 @@ function buildTracks(frames, key) {
         track.walls ??= new Float32Array(frames.length * 2).fill(NaN); // without bands
         track.walls.set(item.walls, index * 2);
       }
+      if (item.pods) { // how many missile pods it tows
+        track.pods ??= new Uint8Array(frames.length);
+        track.pods[index] = item.pods;
+      }
       if (item.hiding) (track.hiding ??= new Set()).add(index); // behind a band
       if (item.parts) { // the condition of each part, if any is damaged
         track.parts ??= [];

@@ -110,9 +110,11 @@ package Flock.Boids is
          --  is on its way back there, and seconds since it had a target
          Missiles   : Natural           := 0;
          Missile_In : Non_Negative_Real := 0.0;
+         --  Missiles left, and seconds until it can launch another
+         Pods       : Natural           := 0;
+         --  Missile pods that it still tows
          ECM_In     : Non_Negative_Real := 0.0;
-         --  Missiles left, and seconds until it can launch another or use
-         --  its ECM again
+         --  Seconds until it can use its ECM again
          Inert      : Boolean           := False;
          --  A thargon without a mothership does nothing, and is left alone
       end record;

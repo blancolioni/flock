@@ -294,6 +294,15 @@ package Flock.Ships is
    function Has_Lance (Ship : Performance_Type) return Boolean
    is (for some I in 1 .. Ship.Weapon_Count => Ship.Weapons (I).Breaks_Walls);
 
+   function Pod_Place
+     (Ship  : Performance_Type;
+      Index : Positive)
+      return Flock.Vectors.Vector_3
+   is (-(Ship.Radius + 8.0 + 6.0 * Real ((Index - 1) / 2)), 0.0,
+       (if Index mod 2 = 1 then -4.0 else 4.0));
+   --  Where a ship tows this missile pod: two by two behind its stern, in the
+   --  directions of the ship. The viewer draws them there too.
+
    function Launches_Salvos (Ship : Performance_Type) return Boolean
    is (for some Count of Ship.Tubes => Count > 0);
 

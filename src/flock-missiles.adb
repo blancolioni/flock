@@ -43,9 +43,14 @@ package body Flock.Missiles is
       Time_Step       : Positive_Real)
    is
       Offset : constant Vector_3 := Target_Position - Missile.Position;
+      Way    : constant Vector_3 := Normalise (Offset);
+      Aside  : constant Vector_3 :=
+                 Missile.Swing - Way * Dot (Missile.Swing, Way);
+      --  This gets shorter as it gets around the target
       Wanted : constant Vector_3 :=
                  Normalise
-                   (Offset + Target_Velocity * (Norm (Offset) / Max_Speed));
+                   (Offset + Target_Velocity * (Norm (Offset) / Max_Speed)
+                    + Aside * Norm (Offset));
    begin
       if Wanted /= Zero then
          Missile.Direction :=

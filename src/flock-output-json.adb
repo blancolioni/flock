@@ -104,6 +104,8 @@ package body Flock.Output.Json is
        & (if Boid.Returning then ", ""returning"": true" else "")
        & (if Boid.Inert then ", ""inert"": true" else "")
        & (if Boid.Hiding then ", ""hiding"": true" else "")
+       & (if Boid.Pods > 0 then ", ""pods"": " & Trim (Boid.Pods'Image)
+          else "")
        & (if Boid.Ship.Has_Bands
           then ", ""walls"": ["
                & Condition_To_Json (Boid.Ship.Walls (Flock.Ships.Left_Side))

@@ -428,6 +428,15 @@ missiles arrive from two sides. It is good to watch, but it usually loses agains
 
     bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=pincer,line --steps=4000
 
+Ships with bands can tow missile pods, two by two behind the stern. With `--pods=4` each has four, with ten
+missiles in each, and with `--pods=4,0` only those of team 1 do. A ship launches all of them with its first
+wave, as soon as its target is in reach, and leaves the empty pods behind. These missiles do not fly
+straight at the target. They spread out in a ring and close in from all around, so that a ship cannot meet
+them all with one band. Four each are enough for three light cruisers to destroy a ship of the wall, usually
+in little more than a minute:
+
+    bin/flock-driver --scenario=battle --ships=ships/light-cruiser.ship,ships/ship-of-the-wall.ship --boids=3,1 --pods=4,0 --steps=3000
+
 `ships/light-cruiser.ship` is a fifth of the weight, and much weaker. But it has a lance on each side,
 after the grav lance in "On Basilisk Station", which empties a wall at once however full it is. It reaches
 only 60 m, does no damage to the ship, and takes 20 seconds to recharge. A band stops it.
@@ -607,7 +616,7 @@ One JSON document, with one frame per line:
                    "energy", "target", "shot": {"end", "hit", "shielded", "lance", "from"},
                    "more_shots": [{"end", "hit", "shielded", "lance", "from"}],
                    "shields": [front, back], "walls": [left, right],
-                   "hiding", "parts": [...]}]}
+                   "hiding", "pods", "parts": [...]}]}
      ]}
 
 Positions and velocities are `[x, y, z]` arrays. `mu` is the gravitational
@@ -633,7 +642,8 @@ others in `more_shots`. `from` is where the weapon is on a ship made from parts,
 ships that have them, and `shielded` is true for a shot that one of them, a wall or a band stopped.
 `lance` is true for a shot that empties a wall.
 `walls` is how full the walls of a [ship of the wall](#ships-of-the-wall) are. It is left out when
-its bands do not work. `hiding` is true while its pilot rolls to put one in the way. `parts` has the condition of each part of a damaged ship, from 0
+its bands do not work. `hiding` is true while its pilot rolls to put one in the way. `pods` is how many
+missile pods it still tows. `parts` has the condition of each part of a damaged ship, from 0
 for a broken one to 1, in the same order as in `designs`. A thargon also has `ship`, because it differs
 from that of its team, and `inert`, which is true once it has gone dead. Thargons
 appear in `boids` when they are launched, with new ids. So do the fighters of a carrier,

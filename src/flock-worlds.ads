@@ -142,6 +142,9 @@ package Flock.Worlds is
          --  to attack it from two sides. Only with Keeps_Line.
          Rolls_Away          : Roll_Choice := From_Waves;
          --  Only for pilots of ships with bands who show their best side
+         Pods                : Natural := 0;
+         --  How many missile pods each ship with bands tows at first. It
+         --  launches all that is in them with its first wave.
          Guards_Walls        : Boolean := True;
          --  Whether ships with bands roll one of them to an enemy whose lance
          --  can empty a wall, and back away from it. Those with a lance of

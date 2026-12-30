@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Bands } from './bands.js';
+import { Pods } from './pods.js';
 import { COCKPIT_FOV, LOOKS } from './cockpit.js';
 import { Exhausts } from './exhaust.js';
 import { findEyes } from './eyes.js';
@@ -63,7 +64,8 @@ export class FlockScene {
     this.blastTimes = new Map(recording.blasts.map((blast) => [blast.missile, blast.time]));
     this.fight = new Fight(recording);
     this.bands = new Bands(recording.boids);
-    this.scene.add(...this.fight.meshes, ...this.bands.meshes);
+    this.pods = new Pods(recording);
+    this.scene.add(...this.fight.meshes, ...this.bands.meshes, ...this.pods.meshes);
 
     this.onWheel = (event) => {
       if (this.attached === null || this.look) return;
@@ -307,9 +309,10 @@ export class FlockScene {
     this.updateGoals();
     this.updateBoids();
     this.fight.update(this.time, this.camera, this.metresPerPixel());
-    this.bands.update(
-      this.time, frameAt(this.recording.times, this.time), (boid) => this.place(boid),
-    );
+    const frame = frameAt(this.recording.times, this.time);
+    for (const extra of [this.bands, this.pods]) {
+      extra.update(this.time, frame, (boid) => this.place(boid));
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -463,6 +466,7 @@ export class FlockScene {
     }
     this.fight.dispose();
     this.bands.dispose();
+    this.pods.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

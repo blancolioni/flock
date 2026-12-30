@@ -53,6 +53,7 @@ procedure Flock.Driver is
    Best_Side   : aliased GNAT.Strings.String_Access;
    Close_In    : aliased GNAT.Strings.String_Access;
    Guard_Walls : aliased GNAT.Strings.String_Access;
+   Pods        : aliased GNAT.Strings.String_Access;
    Roll_Away   : aliased GNAT.Strings.String_Access;
    Tactics     : aliased GNAT.Strings.String_Access;
    Ships       : aliased GNAT.Strings.String_Access;
@@ -215,6 +216,7 @@ procedure Flock.Driver is
      (Alone, Fight, Flock_Together, Focus, Line, Motherships, Pincer,
       Spread);
 
+   function Chosen_Pods (Team : Team_Id) return Natural;
    function Chosen_Roll (Team : Team_Id) return Flock.Worlds.Roll_Choice;
 
    function Chosen_Tactics (Team : Team_Id) return Tactics_Type;
@@ -336,6 +338,7 @@ procedure Flock.Driver is
        Keeps_Line => Chosen_Tactics (Team) in Line | Pincer,
        Splits => Chosen_Tactics (Team) = Pincer,
        Rolls_Away => Chosen_Roll (Team),
+       Pods => Chosen_Pods (Team),
        Guards_Walls =>
          Is_On ("--guard-walls", Guard_Walls.all, Team, True),
        Closes_In => Is_On ("--close-in", Close_In.all, Team, False),
@@ -516,6 +519,21 @@ procedure Flock.Driver is
          end loop;
       end return;
    end Chosen_Sizes;
+
+   -----------------
+   -- Chosen_Pods --
+   -----------------
+
+   function Chosen_Pods (Team : Team_Id) return Natural is
+      Most  : constant := 20;
+      Count : constant Natural :=
+                To_Integer ("--pods", Item (Pods.all, Positive (Team)), 0, 0);
+   begin
+      if Count > Most then
+         raise Usage_Error with "--pods can be at most 20";
+      end if;
+      return Count;
+   end Chosen_Pods;
 
    -----------------
    -- Chosen_Roll --
@@ -909,6 +927,14 @@ procedure Flock.Driver is
            & " battle and convoy. A,B gives each team its own.",
          Argument    => "GUARD");
       Define_Switch
+        (Config, Pods'Access,
+         Long_Switch => "--pods=",
+         Help        =>
+           "How many missile pods each ship with bands tows, from 0 (default)"
+           & " to 20, for battle and convoy. It launches the 10 missiles in"
+           & " each with its first wave. A,B gives each team its own.",
+         Argument    => "PODS");
+      Define_Switch
         (Config, Roll_Away'Access,
          Long_Switch => "--roll-away=",
          Help        =>
@@ -1157,6 +1183,8 @@ begin
       elsif Guard_Walls.all /= "" then
          raise Usage_Error
            with "--guard-walls is only for battle and convoy";
+      elsif Pods.all /= "" then
+         raise Usage_Error with "--pods is only for battle and convoy";
       elsif Roll_Away.all /= "" then
          raise Usage_Error with "--roll-away is only for battle and convoy";
       end if;
