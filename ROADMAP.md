@@ -993,3 +993,127 @@ The cockpit only listed the parts of the ship that are broken, so a part that wa
 Now the `damage` component has one bar for each part, in a row for each kind. A bar is green at 100%, yellow
 down to 50%, orange down to 25%, and red below that. A broken part is an empty red box. Ships that are not made
 from parts have no gauges. The panel next to the view still lists what is broken.
+
+### 41. Ship computers (design)
+
+Tactics are written in Ada, so a new one needs a new build of the simulator. A ship can instead have a computer
+that runs a program: a PDP-11 with floating point, emulated by the
+[pdp11](https://github.com/blancolioni/pdp11) crate. Each ship has its own. There are two explanations, and
+both are true. Only simple computers survive the rigours of space, and starships are so complicated that the
+most powerful computers of the future are PDP-11s in comparison.
+
+**What a program decides.** It gives orders, and does not fly the ship. Steering, aiming and rolling stay in
+Ada, and so do the rules: an order that the ship cannot follow is ignored. The first version only orders a
+target.
+
+**The computer is a part**, with one new kind and two new properties:
+
+```
+computer
+  mass       2
+  position   3 0 0
+  size       0.6 0.6 0.6
+  strength   30
+  needs      1
+  speed      20
+  program    closest.bin
+```
+
+- `speed` is how many milliseconds of its own time it gets for tactics in each second. The rest goes to running
+  the ship. With 20, a step of 0.1 s is 2 ms, or about 400 instructions.
+- `program` is what macro-11 writes, from the same directory as the design. It is loaded at address 0.
+- A ship without a computer is flown as before, and its runs must stay the same, byte for byte.
+
+**Memory.** Addresses are octal, integers are 16-bit words, and floats are IEEE singles with the low word first.
+
+| Address | What | Access |
+|---|---|---|
+| 000000 - 077777 | Vectors, program, data and stack | all |
+| 100000 - 100777 | The ship itself | read |
+| 101000 - 101777 | Its parts, up to 64 of 8 bytes | read |
+| 102000 - 105777 | Contacts, up to 64 of 32 bytes, nearest first | read |
+| 160000 - 160077 | Orders | all |
+
+- The ship: the time, how many parts and contacts there are, its velocity, attitude, top speed, fuel,
+  missiles, target and the distance at which it fights.
+- A part: its kind, its health in percent, what is left in it, and tenths of a second until it is loaded.
+- A contact: its number (one word), flags (one word), the gap between the hulls (one float), and its position
+  and velocity relative to the ship (three floats each). These are along the axes of the ship, as in a design:
+  forward, up and right. They suit `ldv` as they are.
+- The flags of a contact say whether it is an enemy, is large, is the present target, is attacked by a
+  teammate, carries thargons, or shows a band.
+- A program only sees what the pilot could: the same sight, and nothing that is behind an obstacle if that
+  matters to the team. All programs see the world as it was before any ship changes its target.
+- Orders start with the number of the target, or zero to leave the choice to the pilot. A number that is not
+  that of an enemy among the contacts counts as zero.
+
+**Running it.** New tables cause an interrupt at vector 100, once a step. A program does its work and waits for
+the next one with `WAIT`. It keeps its memory between steps, so it can take several steps to think. The line
+clock of the emulator is no use here: it counts the time of the computer, which is much slower than ours.
+
+**In the code:**
+
+- `Flock.Computers` has the machine, fills in the tables and reads the orders. It is the only package that
+  knows about the emulator.
+- The world has the computers, by the number of the boid, next to the builds. They cannot be in a build,
+  because builds are copied and a machine is not.
+- Computers run in `Choose_Targets`, before any pilot changes its target.
+- Everything stays repeatable: a program has no clock but the time in its tables, and no random numbers.
+
+**First, outside flock:**
+
+- macro-11 has `.word` and `. = 1000`, so a program can have both vectors and code. A byte's place in the
+  output file is its address. A program must do `mtps #0` before its first `wait`, because the machine starts
+  at priority 7, which blocks the interrupt.
+- pdp11 is not in the Alire index, so flock pins it to `./pdp11`. Clone it there before building flock:
+  `git clone https://github.com/blancolioni/pdp11.git`. Git ignores that directory.
+
+**How we will know that it works:**
+
+- `closest.s` makes the same choice as `Choose_Targets`, for a battle without a convoy or carriers. With a fast
+  computer, whole runs should be the same. Rounding to single precision could change a choice between two enemies
+  that are almost equally far. If so, count how often.
+- 24 battles at speeds of 20, 5 and 1, to see what it costs to think slowly.
+- Measure the time of a step. We expect about 0.03 ms for each ship, against 6 ms for a step with 8 ships of
+  the wall.
+
+### 42. More orders (design)
+
+Once targets work, let a program order the rest of what `--tactics` and its options choose for a whole team:
+
+| Order | Instead of |
+|---|---|
+| Distance to keep | `fights-at`, `--close-in` |
+| Launch missiles now, or not | `--missiles` |
+| Roll away from waves, or not | `--roll-away` |
+| Retreat | losing most of the hull |
+| Point at the target, or show it a side | `--best-side` |
+
+Zero always means that the pilot decides, so a program only has to give the orders that it cares about.
+Two tables come with this: missiles on their way to the ship, and what the teammates in sight are doing. A
+program can then break off, which is [milestone 36](#36-breaking-off).
+
+Rewrite `--close-in` as a program, and compare the two. Then try something that we do not have in Ada.
+
+### 43. Computers that break (design)
+
+A computer is hit like any other part. What happens depends on what is damaged:
+
+- **The computer:** its speed goes down with its health. The same program then thinks more slowly, and an
+  answer that took one step may take five. Each hit also flips a few bits in its memory.
+- **The sensors:** broken sensors leave the few contacts that the pilot can see without them, as now.
+  Damaged ones could lose contacts now and then, or report where they were a second ago. The program is not
+  told.
+- **The program:** flipped bits, or a bug, can end in a fault. The last orders stand. After 3 seconds a
+  watchdog loads the program again, which also repairs its memory.
+- **For good:** when the computer is broken, nobody flies the ship. It drifts: it keeps its speed and
+  heading, and does not steer, brake or fire. Ships that never had a computer are flown as before.
+
+Which bits flip comes from the same `Chance` as shots, so that runs stay repeatable. The cockpit shows
+whether the computer runs, has stopped or is broken, and the target that it ordered.
+
+Two things to find out:
+
+- When is a battle over? Ships that drift are not destroyed, so a team may have only those left, and never
+  lose. They could count as lost.
+- Does it pay to carry two computers, or to put one deep inside the hull?
