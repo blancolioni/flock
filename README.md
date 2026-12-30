@@ -3,6 +3,16 @@
 A 3D flocking simulator for boids in space, with gravity and obstacles.
 All quantities are in SI units.
 
+You need [Alire](https://alire.ada.dev), and a clone of the
+[pdp11](https://github.com/blancolioni/pdp11) emulator inside this directory, because it
+is not in the Alire index yet:
+
+    git clone https://github.com/blancolioni/flock.git
+    cd flock
+    git clone https://github.com/blancolioni/pdp11.git
+
+Then build flock and run it:
+
     alr build
     bin/flock-driver --output=flock.json
     bin/flock-driver --boids=200 --teams=2 --seed=42
