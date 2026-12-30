@@ -30,7 +30,8 @@ private package Flock.Worlds.Combat is
    --  at the end of the next step. Zero if it has no reason to aim: there is
    --  no target near enough, it is retreating, or it has a turret. A pilot
    --  who does not have to aim can turn the tougher end of the ship to the
-   --  target instead, which may be the back.
+   --  target instead, which may be the back. A computer can order any other
+   --  direction.
 
    function Fears_Lance
      (World  : World_Type'Class;
@@ -40,19 +41,27 @@ private package Flock.Worlds.Combat is
    --  Whether Boid guards its walls, and is not further than Margin outside
    --  the reach of an enemy's lance, whether that can fire now or not
 
-   function Meets_Wave
+   function Is_In_Danger
+     (World       : World_Type'Class;
+      Boid, Other : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether Other is an enemy whose lance reaches Boid, and can fire soon
+   --  or now
+
+   function Holds_Aim
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
       return Boolean;
-   --  Whether a wave of missiles is on its way to Boid, which has bands, so
-   --  that it should turn a side to it. Then Aim says how.
+   --  Whether Boid should point its bow as Aim says, even if it cannot steer
+   --  then. That is when its computer says so, or when a wave of missiles is
+   --  on its way to a ship with bands, so that it should turn a side to it.
 
    function Roll
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
       return Real;
    --  How far Boid should roll to bring more of its turrets to bear on its
-   --  target, if it is the pilot's habit to do so
+   --  target, if it is the pilot's habit to do so, or as its computer says
 
    function Place_Along
      (Boid  : Flock.Boids.Boid_Type;

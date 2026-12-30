@@ -906,7 +906,7 @@ package body Flock.Worlds is
                  (World.Way_From_Rock (World.Boids (I)), Flock.Vectors.Zero)
             then
                Aims (I) := Combat.Aim (World, World.Boids (I), Time_Step);
-               Urgent (I) := Combat.Meets_Wave (World, World.Boids (I));
+               Urgent (I) := Combat.Holds_Aim (World, World.Boids (I));
             end if;
          end loop;
       end if;

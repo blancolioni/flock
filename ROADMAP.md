@@ -1234,12 +1234,49 @@ What we found:
   times as fast did no better, 10 against 10, so the program does not have to steer first and choose a target later.
 - Runs without computers are the same as before, byte for byte.
 
-### 46. Programs that point and roll the ship
+### 46. Programs that point and roll the ship (done)
 
-Orders for where to point the bow, and where the top of the ship should face. See
-[issue 7](https://github.com/blancolioni/flock/issues/7).
+A program can order where to point the bow, and where the top of the ship should face. Both are vectors in the
+directions of the ship, so that a program needs no arctangent. The ship still steers first when that is urgent, by
+the same rule as for a pilot, unless the program says to hold the bow. New in the tables are how tough each end is,
+how full each wall is, and which enemies have a lance that can hit the ship. The
+[README](README.md#ship-computers) describes all of this. Each turret still aims and fires by itself.
+
+- `ships/wall.s` does what the pilot of a ship of the wall does: it turns a side to the enemy or to a wave, shows
+  the better wall, and rolls a band to waves and lances. It is not for ships in a line, or for those with a lance.
+- `ships/best-side.s` does it for scouts: it rolls so that both turrets can fire, and shows the tougher end.
+
+What we found:
+
+- One against one, a ship with `wall.s` points and rolls within 0.00001 of what its pilot does, for 80 seconds in
+  three of four battles. In the other one the enemy launched from 52 m. Missiles are launched just after the
+  programs have looked, so a program sees them a step later than a pilot does.
+- With more ships the two go apart once they choose another target, for the reason in
+  [milestone 41](#41-ship-computers-done): the table has the gap between the hulls.
+- The programs can take the place of `--best-side`. In these battles the other side has its usual pilots:
+
+  | Ships | Who turns the ship | Won | Lost | Not decided |
+  |---|---|---|---|---|
+  | 10 scouts against 10 | nobody, with `--best-side=off` | 0 | 96 | 0 |
+  | 10 scouts against 10 | `best-side.s`, also with it off | 39 | 57 | 0 |
+  | 10 scouts against 10 | `best-side.s` | 44 | 50 | 2 |
+  | 2 ships of the wall against 2 | nobody, with `--best-side=off` | 0 | 21 | 3 |
+  | 2 ships of the wall against 2 | `wall.s`, also with it off | 1 | 2 | 21 |
+  | 2 ships of the wall against 2 | `wall.s` | 2 | 2 | 20 |
+
+- One ship of the wall against three light cruisers, which have lances, won 12 battles and lost none with `wall.s`,
+  and won 6 and lost 2 with its pilot. The other 12 and 16 were not decided. That is too few to say that the
+  program is better.
+- `best-side.s` takes about 230 instructions with 19 contacts. `wall.s` takes about 290, and 480 to 550 when a wave
+  is close, so in a large battle it can be a step late. It only looks at the nearest eight missiles of a wave.
+- Runs without computers are the same as before, byte for byte.
 
 ### 47. Lines of battle by message
 
 Attack one target together, time waves of missiles, and perhaps keep a line, with nothing but the messages between
 computers. See [issue 8](https://github.com/blancolioni/flock/issues/8).
+
+### 48. Evading fire with fixed guns
+
+Find out whether the pilots of light fighters should stop evading fire, as they seem to do better without it in
+[milestone 45](#45-a-whole-pilot-in-a-program-done). See [issue 9](https://github.com/blancolioni/flock/issues/9).

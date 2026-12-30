@@ -1744,7 +1744,10 @@ procedure Flock_Tests is
                   Hit_By    => 300,
                   Hit_Ago   => 0.5,
                   Hit_From  => (0.0, 0.0, 16.0),
-                  Acceleration => 4.0);
+                  Acceleration => 4.0,
+                  Has_Bands => True,
+                  Toughness => [200.0, 100.0],
+                  Walls     => [0.5, 1.0]);
       Weapons : constant Weapon_Report_Array :=
                  [(Reach => 100.0, others => <>),
                   (Reach => 150.0, Mount => (0.0, 1.0, 0.0), Limit => -0.5,
@@ -1760,7 +1763,8 @@ procedure Flock_Tests is
                   others => <>);
       Far    : constant Contact_Report :=
                  (Near with delta
-                    Id => 300, Gap => 13.0, Position => (0.0, 14.0, 0.0));
+                    Id => 300, Gap => 13.0, Position => (0.0, 14.0, 0.0),
+                    Has_Lance => True, Is_Dangerous => True);
 
       Friend : constant Contact_Report :=
                  (Near with delta Id => 6, Is_Enemy => False);
@@ -2038,7 +2042,12 @@ procedure Flock_Tests is
              and then Seen (8#100122#) = 16#4100#
              and then Seen (8#100126#) = 16#4316#
              and then Seen (8#100132#) = 16#4000#
-             and then Seen (8#100134#) = 3);
+             and then Seen (8#100134#) = 7);
+      Check ("computers: ends and walls",
+             Seen (8#100172#) = 16#4348#
+             and then Seen (8#100176#) = 16#42C8#
+             and then Seen (8#100202#) = 16#3F00#
+             and then Seen (8#100206#) = 16#3F80#);
       Check ("computers: who hit the ship",
              Seen (8#100140#) = 12
              and then Seen (8#100142#) = 300
@@ -2092,6 +2101,7 @@ procedure Flock_Tests is
              and then Seen (8#102012#) = 16#4120#
              and then Seen (8#102032#) = 16#3FC0#
              and then Seen (8#102040#) = 300
+             and then Seen (8#102042#) = 8#301#
              and then Seen (8#102056#) = 16#4160#
              and then Seen (8#102100#) = 6
              and then Seen (8#102140#) = 0);
@@ -2169,6 +2179,14 @@ procedure Flock_Tests is
                 and then Steered (16#4120#, 16#C000#).Steer_In = 0.0
                 and then Steered (16#4120#, 0).Steer_In = 0.0);
       end;
+      Check ("computers: orders for the bow and the roof",
+             Orders_Of (8#160072#, 16#4000#)
+             = (Bow => (0.0, 0.0, 2.0), Pointed => 1, others => <>)
+             and then Orders_Of (8#160106#, 16#4000#)
+                      = (Roof => (0.0, 0.0, 2.0), Rolled => 1, others => <>)
+             and then Orders_Of (8#160110#, 1)
+                      = (Holds_Bow => True, others => <>)
+             and then Orders_Of (8#160072#, 16#7FC0#).Bow = Zero);
 
       Check ("computers: a program cannot change its tables",
              Failure_Of ([8#005037#, 8#100000#, Stay]) /= "");
@@ -2446,6 +2464,164 @@ procedure Flock_Tests is
                 Count > 300 and then Worst < 1.0E-3);
          Check ("computers: and does not fail",
                 World.Computer_Failures.Is_Empty);
+      end;
+
+      declare
+         function Turned
+           (Address  : Word;
+            Hold     : Word := 0;
+            Force    : Vector_3 := Zero)
+            return Flock.Ships.Attitude_Type;
+         --  How a ship that flew along X ends up, if it is ordered to point
+         --  something to its right, while it wants to accelerate
+
+         ------------
+         -- Turned --
+         ------------
+
+         function Turned
+           (Address  : Word;
+            Hold     : Word := 0;
+            Force    : Vector_3 := Zero)
+            return Flock.Ships.Attitude_Type
+         is
+            World : Flock.Worlds.World_Type := Empty_World;
+         begin
+            World.Add_Boid
+              (Flock.Boids.Boid_Type'
+                 (Id => 1, Team => 1, Position => Zero,
+                  Velocity => (1.0, 0.0, 0.0), others => <>));
+            World.Set_Ship
+              (1,
+               With_Program
+                 (Code ([8#012737#, 16#3F80#, Address,
+                         8#012737#, Hold, 8#160110#, Stay])),
+               Flock.Boids.Newtonian);
+            World.Set_Fighters (1);
+            for Step in 1 .. 100 loop
+               World.Step ([1 => Force], 0.1);
+            end loop;
+            return World.Boid (1).Attitude;
+         end Turned;
+
+         Forward : constant Vector_3 := (1.0, 0.0, 0.0);
+         Start   : constant Flock.Ships.Attitude_Type :=
+                     Flock.Ships.Level (Forward);
+         Beside  : constant Vector_3 := Flock.Ships.Right (Start);
+         Push    : constant Vector_3 := Start.Up * 1.0E6;
+      begin
+         Check ("computers: a ship points its bow where they say",
+                Dot (Turned (8#160072#).Forward, Beside) > 0.99);
+         Check ("computers: but steers first",
+                Dot (Turned (8#160072#, Force => Push).Forward, Start.Up)
+                > 0.99);
+         Check ("computers: unless it has to hold it",
+                Dot (Turned (8#160072#, 1, Push).Forward, Beside) > 0.99);
+         Check ("computers: a ship rolls as they say",
+                Dot (Turned (8#160106#).Up, Beside) > 0.99
+                and then Dot (Turned (8#160106#).Forward, Forward) > 0.99);
+      end;
+
+      declare
+         --  What wall.s and best-side.s do in one step
+
+         Large  : constant Contact_Report :=
+                    (Id => 5, Gap => 100.0, Position => (60.0, 80.0, 60.0),
+                     Is_Enemy => True, Is_Large => True, others => <>);
+         Calm   : constant Ship_Report :=
+                    (Ship with delta
+                       Velocity => Zero, Walls => [1.0, 1.0]);
+
+         function Flown
+           (Program  : String;
+            Ship     : Ship_Report := Calm;
+            Contacts : Contact_Report_Array := [Large];
+            Missiles : Missile_Report_Array := [])
+            return Orders_Type;
+
+         function Is_Along (Left, Right : Vector_3) return Boolean
+         is (Dot (Normalise (Left), Normalise (Right)) > 1.0 - 1.0E-6);
+
+         function Wave (Gap : Real) return Missile_Report_Array
+         is ([1 .. 9 => (Id => 1, Gap => Gap, Position => (0.0, 50.0, 50.0),
+                         Velocity => (0.0, -60.0, -80.0))]);
+         --  At 100 m/s, from above and to the right
+
+         -----------
+         -- Flown --
+         -----------
+
+         function Flown
+           (Program  : String;
+            Ship     : Ship_Report := Calm;
+            Contacts : Contact_Report_Array := [Large];
+            Missiles : Missile_Report_Array := [])
+            return Orders_Type
+         is
+            Computer : Computer_Type :=
+                         Create (Program_File (Program & ".bin"));
+         begin
+            Show (Computer,
+                  Situation (Contacts, Missiles => Missiles, Now => Ship));
+            Run (Computer, 20.0);
+            pragma Assert (Failure (Computer) = "");
+            return Orders (Computer);
+         end Flown;
+
+         Plain  : constant Orders_Type := Flown ("wall");
+         Hidden : constant Orders_Type :=
+                    Flown ("wall", Missiles => Wave (140.0));
+         Early  : constant Orders_Type :=
+                    Flown ("wall", Missiles => Wave (500.0));
+         Under  : constant Orders_Type :=
+                    Flown
+                      ("wall",
+                       Contacts =>
+                         [(Large with delta
+                             Position => (0.0, 0.0, 90.0),
+                             Is_Dangerous => True)]);
+         Down   : constant Orders_Type :=
+                    Flown ("wall", (Calm with delta Walls => [1.0, 0.0]));
+         Scout  : constant Orders_Type := Flown ("best-side");
+      begin
+         Check ("computers: wall.s turns a side to the enemy",
+                Plain.Target = 5
+                and then abs Dot (Normalise (Plain.Bow),
+                                  Normalise (Large.Position)) < 1.0E-6
+                and then Plain.Bow.X > 0.5
+                and then not Plain.Holds_Bow);
+         Check ("computers: and shows it a wall",
+                Is_Along (Plain.Roof, (0.0, 60.0, -80.0))
+                and then Is_Along (Down.Roof, (0.0, -60.0, 80.0)));
+         Check ("computers: and a side to a wave, whatever else it does",
+                Early.Holds_Bow
+                and then Is_Along (Early.Bow, (1.0, 0.0, 0.0))
+                and then Is_Along (Early.Roof, Plain.Roof));
+         Check ("computers: and rolls a band to it",
+                Hidden.Holds_Bow
+                and then Is_Along (Hidden.Roof, (0.0, 1.0, 1.0)));
+         Check ("computers: and to a lance",
+                Is_Along (Under.Roof, (0.0, 0.0, 1.0)));
+         Check ("computers: with no enemy it leaves this to the pilot",
+                Flown ("wall", Contacts => []).Bow = Zero
+                and then Flown ("wall", Contacts => []).Roof = Zero
+                and then Flown ("best-side", Contacts => []).Roof = Zero);
+         Check ("computers: far away it leaves the bow to the pilot",
+                Flown ("wall",
+                       Contacts => [(Large with delta Gap => 370.0)]).Bow
+                = Zero);
+         Check ("computers: best-side.s shows the tougher end",
+                Is_Along (Scout.Bow, Large.Position)
+                and then Is_Along
+                  (Flown ("best-side",
+                          (Calm with delta
+                             Toughness => [100.0, 200.0])).Bow,
+                   -Large.Position)
+                and then Flown ("best-side",
+                                (Calm with delta
+                                   Toughness => [105.0, 100.0])).Bow = Zero);
+         Check ("computers: and rolls so that both turrets can fire",
+                abs Dot (Scout.Roof, (0.0, 80.0, 60.0)) < 1.0E-3);
       end;
 
       declare

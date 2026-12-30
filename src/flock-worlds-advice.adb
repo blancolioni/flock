@@ -81,7 +81,10 @@ package body Flock.Worlds.Advice is
          (if Boid.Hit_By = 0 then Zero
           else Flock.Ships.To_Ship
                  (Boid.Attitude, Boid.Hit_From - Boid.Position)),
-       Acceleration => Boid.Max_Thrust / Boid.Mass);
+       Acceleration => Boid.Max_Thrust / Boid.Mass,
+       Has_Bands => Boid.Ship.Has_Bands,
+       Toughness => Boid.Toughness,
+       Walls     => Boid.Ship.Walls);
 
    function Weapon
      (Laser     : Flock.Ships.Laser_Type;
@@ -170,13 +173,26 @@ package body Flock.Worlds.Advice is
          end if;
 
          --  The ship turns, but what it has to do does not turn with it
-         if Orders.Steered = World.Orders (Boid).Steered then
-            Orders.Steer_In := World.Orders (Boid).Steer_In;
-            Orders.Velocity := World.Orders (Boid).Velocity;
-         else
-            Orders.Velocity :=
-              Flock.Ships.From_Ship (Boid.Attitude, Orders.Velocity);
-         end if;
+         declare
+            Before : constant Flock.Computers.Orders_Type :=
+                       World.Orders (Boid);
+         begin
+            if Orders.Steered = Before.Steered then
+               Orders.Steer_In := Before.Steer_In;
+               Orders.Velocity := Before.Velocity;
+            else
+               Orders.Velocity :=
+                 Flock.Ships.From_Ship (Boid.Attitude, Orders.Velocity);
+            end if;
+            Orders.Bow :=
+              (if Orders.Pointed = Before.Pointed then Before.Bow
+               else Normalise
+                 (Flock.Ships.From_Ship (Boid.Attitude, Orders.Bow)));
+            Orders.Roof :=
+              (if Orders.Rolled = Before.Rolled then Before.Roof
+               else Normalise
+                 (Flock.Ships.From_Ship (Boid.Attitude, Orders.Roof)));
+         end;
          World.Order_Book.Include (Boid.Id, Orders);
       end;
    end Ask;
@@ -250,7 +266,10 @@ package body Flock.Worlds.Advice is
                   Is_Mothership =>
                     Flock.Ships.Is_Mothership (Neighbour.Ship),
                   Shows_Band    =>
-                    Flock.Boids.Shows_Band (Neighbour, Boid.Position)));
+                    Flock.Boids.Shows_Band (Neighbour, Boid.Position),
+                  Has_Lance     => Flock.Ships.Has_Lance (Neighbour.Ship),
+                  Is_Dangerous  =>
+                    Combat.Is_In_Danger (World, Boid, Neighbour)));
          end if;
       end Add;
 

@@ -66,6 +66,10 @@ package body Flock.Computers is
    Ship_Hit_Ago   : constant Address_Type := 8#144#;
    Ship_Hit_From  : constant Address_Type := 8#150#;
    Ship_Acceleration : constant Address_Type := 8#164#;
+   Ship_Front     : constant Address_Type := 8#170#;
+   Ship_Back      : constant Address_Type := 8#174#;
+   Ship_Left      : constant Address_Type := 8#200#;
+   Ship_Right     : constant Address_Type := 8#204#;
 
    Part_Kind      : constant Address_Type := 8#0#;
    Part_Health    : constant Address_Type := 8#2#;
@@ -104,7 +108,20 @@ package body Flock.Computers is
    Orders_Message   : constant Address_Type := 8#20#;
    Orders_Velocity  : constant Address_Type := 8#40#;
    Orders_Steer_In  : constant Address_Type := 8#54#;
-   --  A program writes this last, and that makes it a new order
+   Orders_Bow       : constant Address_Type := 8#60#;
+   Orders_Roof      : constant Address_Type := 8#74#;
+   Orders_Hold      : constant Address_Type := 8#110#;
+
+   type Standing_Order is (Steering, Pointing, Rolling);
+   --  Those with directions of the ship, which have to be converted
+
+   Order_End : constant array (Standing_Order) of Address_Type :=
+                 [Steering => Orders_Steer_In + 3,
+                  Pointing => Orders_Bow + 11,
+                  Rolling  => Orders_Roof + 11];
+   --  A program writes the byte here last, and that makes it a new order
+
+   type Order_Count is array (Standing_Order) of Natural;
 
    type Byte_Array is array (Address_Type range <>) of Word_8;
 
@@ -113,8 +130,8 @@ package body Flock.Computers is
       record
          Writable : Boolean := False;
          --  Whether the program can change it
-         Steered  : Natural := 0;
-         --  How often it has written to Orders_Steer_In, for the orders
+         Given    : Order_Count := [others => 0];
+         --  How often it has written to the end of each, for the orders
          Bytes    : Byte_Array (0 .. Last) := [others => 0];
       end record;
    --  Memory that we can fill in directly
@@ -255,7 +272,7 @@ package body Flock.Computers is
            New_Block (Letters_Base, Max_Letters * Letter_Size, False),
          Weapons           =>
            New_Block (Weapons_Base, Max_Weapons * Weapon_Size, False),
-         Orders            => New_Block (Orders_Base, 8#100#, True)];
+         Orders            => New_Block (Orders_Base, 8#200#, True)];
       Connect (Hardware.all);
       for I in Program.Image'Range loop
          Hardware.Blocks (Computers.Program).Bytes
@@ -402,11 +419,22 @@ package body Flock.Computers is
       is (if Is_Number (Address) then Real'Max (0.0, Number (Address))
           else 0.0);
 
+      function Is_Vector (Address : Address_Type) return Boolean
+      is (Is_Number (Address)
+          and then Is_Number (Address + 4)
+          and then Is_Number (Address + 8));
+
+      function Vector (Address : Address_Type) return Flock.Vectors.Vector_3
+      is (if Is_Vector (Address)
+          then (Number (Address), Number (Address + 4), Number (Address + 8))
+          else Flock.Vectors.Zero);
+
       function Steers return Boolean
-      is (Is_Number (Orders_Velocity)
-          and then Is_Number (Orders_Velocity + 4)
-          and then Is_Number (Orders_Velocity + 8)
+      is (Is_Vector (Orders_Velocity)
           and then Not_Negative (Orders_Steer_In) > 0.0);
+
+      function Given (Order : Standing_Order) return Natural
+      is (Computer.Hardware.Blocks (Computers.Orders).Given (Order));
 
       ----------
       -- Word --
@@ -433,11 +461,13 @@ package body Flock.Computers is
          Point     => Order (Orders_Point),
          Steer_In  => (if Steers then Not_Negative (Orders_Steer_In) else 0.0),
          Velocity  =>
-           (if Steers
-            then (Number (Orders_Velocity), Number (Orders_Velocity + 4),
-                  Number (Orders_Velocity + 8))
-            else Flock.Vectors.Zero),
-         Steered   => Computer.Hardware.Blocks (Computers.Orders).Steered);
+           (if Steers then Vector (Orders_Velocity) else Flock.Vectors.Zero),
+         Steered   => Given (Steering),
+         Bow       => Vector (Orders_Bow),
+         Pointed   => Given (Pointing),
+         Roof      => Vector (Orders_Roof),
+         Rolled    => Given (Rolling),
+         Holds_Bow => Word (Orders_Hold) = 1);
    end Orders;
 
    ---------
@@ -549,10 +579,11 @@ package body Flock.Computers is
            "a program cannot write to its tables";
       end if;
       To.Bytes (Address) := Value;
-      if Address = Orders_Steer_In + 3 then
-         --  The last byte of the order
-         To.Steered := (@ + 1) mod Natural'Last;
-      end if;
+      for Order in Standing_Order loop
+         if Address = Order_End (Order) then
+            To.Given (Order) := (@ + 1) mod Natural'Last;
+         end if;
+      end loop;
    end Set_Word_8;
 
    ----------
@@ -606,7 +637,9 @@ package body Flock.Computers is
           + (if Contact.Is_Target then 8#04# else 0)
           + (if Contact.Is_Attacked then 8#10# else 0)
           + (if Contact.Is_Mothership then 8#20# else 0)
-          + (if Contact.Shows_Band then 8#40# else 0));
+          + (if Contact.Shows_Band then 8#40# else 0)
+          + (if Contact.Has_Lance then 8#100# else 0)
+          + (if Contact.Is_Dangerous then 8#200# else 0));
 
    begin
       Put (Ship_Table, Ship_Time, Ship.Time);
@@ -628,13 +661,18 @@ package body Flock.Computers is
       Put (Ship_Table, Ship_Turn_Time, Ship.Turn_Time);
       Put (Ship_Table, Ship_Flags,
            (if Ship.Retreats then 1 else 0)
-           + (if Ship.Must_Aim then 2 else 0));
+           + (if Ship.Must_Aim then 2 else 0)
+           + (if Ship.Has_Bands then 4 else 0));
       Put (Ship_Table, Ship_Weapons, Weapon_Count);
       Put (Ship_Table, Ship_Id, Natural (Ship.Id));
       Put (Ship_Table, Ship_Hit_By, Natural (Ship.Hit_By));
       Put (Ship_Table, Ship_Hit_Ago, Ship.Hit_Ago);
       Put (Ship_Table, Ship_Hit_From, Ship.Hit_From);
       Put (Ship_Table, Ship_Acceleration, Ship.Acceleration);
+      Put (Ship_Table, Ship_Front, Ship.Toughness (Flock.Ships.Front));
+      Put (Ship_Table, Ship_Back, Ship.Toughness (Flock.Ships.Back));
+      Put (Ship_Table, Ship_Left, Ship.Walls (Flock.Ships.Left_Side));
+      Put (Ship_Table, Ship_Right, Ship.Walls (Flock.Ships.Right_Side));
 
       Part_Table.Bytes := [others => 0];
       for I in 1 .. Part_Count loop

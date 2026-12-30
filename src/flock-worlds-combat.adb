@@ -151,6 +151,27 @@ package body Flock.Worlds.Combat is
        and then World.Fighters (Boid.Team).Guards_Walls
        and then not Flock.Ships.Has_Lance (Boid.Ship));
 
+   function Meets_Wave
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether a wave of missiles is on its way to Boid, which has bands, so
+   --  that it should turn a side to it. Then Aim says how.
+
+   function Has_Ordered_Bow
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Boid.Flight = Flock.Boids.Newtonian
+       and then World.Orders (Boid).Bow /= Zero);
+
+   function Has_Ordered_Roof
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Boid.Flight = Flock.Boids.Newtonian
+       and then World.Orders (Boid).Roof /= Zero);
+
    function Has_Lance_Near
      (World       : World_Type'Class;
       Boid, Other : Flock.Boids.Boid_Type;
@@ -210,7 +231,9 @@ package body Flock.Worlds.Combat is
                  (if World.Missiles.Is_Empty then 0
                   else World.Incoming_Missile (Boid));
    begin
-      if World.Is_Fighter (Boid.Team)
+      if Has_Ordered_Bow (World, Boid) then
+         return World.Orders (Boid).Bow;
+      elsif World.Is_Fighter (Boid.Team)
         and then World.Fighters (Boid.Team).Keeps_Course
       then
          return Zero;
@@ -698,6 +721,7 @@ package body Flock.Worlds.Combat is
             Update_Retreat (Boid, World.Fighters (Boid.Team));
             Boid.Hiding :=
               Fights_In_Bands (World, Boid)
+              and then not Has_Ordered_Roof (World, Boid)
               and then
                 (Hides_From_Lance (World, Boid)
                  or else
@@ -752,6 +776,27 @@ package body Flock.Worlds.Combat is
               and then Other.Reloads (I) <= Loaded_In);
       end;
    end Has_Lance_Near;
+
+   ---------------
+   -- Holds_Aim --
+   ---------------
+
+   function Holds_Aim
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (if Has_Ordered_Bow (World, Boid) then World.Orders (Boid).Holds_Bow
+       else Meets_Wave (World, Boid));
+
+   ------------------
+   -- Is_In_Danger --
+   ------------------
+
+   function Is_In_Danger
+     (World       : World_Type'Class;
+      Boid, Other : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Has_Lance_Near (World, Boid, Other, 0.0, Almost_Loaded));
 
    --------------
    -- Knows_Of --
@@ -810,7 +855,17 @@ package body Flock.Worlds.Combat is
                 (if Shows_Best_Side (World, Boid)
                  then World.Find (Boid.Target) else 0);
    begin
-      if Index > 0 and then Fights_In_Bands (World, Boid) then
+      if Has_Ordered_Roof (World, Boid) then
+         declare
+            Way : constant Vector_3 :=
+                    Flock.Ships.To_Ship
+                      (Boid.Attitude, World.Orders (Boid).Roof);
+         begin
+            --  With the bow that way, no roll helps
+            return (if Norm ((0.0, Way.Y, Way.Z)) < 1.0E-3 then 0.0
+                    else Real_Functions.Arctan (Y => Way.Z, X => Way.Y));
+         end;
+      elsif Index > 0 and then Fights_In_Bands (World, Boid) then
          if Boid.Hiding then
             return Roll_To_Hide (World, Boid);
          end if;

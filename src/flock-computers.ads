@@ -1,3 +1,4 @@
+with Flock.Ships;
 with Flock.Vectors;
 
 private with Ada.Finalization;
@@ -64,6 +65,11 @@ package Flock.Computers is
          --  directions
          Acceleration : Non_Negative_Real := 0.0;
          --  The most that its engine can do
+         Has_Bands : Boolean := False;
+         Toughness : Flock.Ships.Toughness_Type := [others => 0.0];
+         --  How much damage each end can take, more or less
+         Walls     : Flock.Ships.Wall_Array := [others => 0.0];
+         --  How full they are, from zero to one
       end record;
 
    type Part_Report is
@@ -120,6 +126,9 @@ package Flock.Computers is
          --  Whether it is the target of a teammate that the pilot follows
          Is_Mothership : Boolean := False;
          Shows_Band    : Boolean := False;
+         Has_Lance     : Boolean := False;
+         Is_Dangerous  : Boolean := False;
+         --  Whether that lance reaches the ship, and can fire soon or now
       end record;
 
    type Contact_Report_Array is array (Positive range <>) of Contact_Report;
@@ -216,6 +225,16 @@ package Flock.Computers is
          Steered   : Natural := 0;
          --  How often the program has given this order. When this changes, it
          --  is a new one, even if it looks the same.
+         Bow       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
+         Pointed   : Natural := 0;
+         --  Where to point the bow, and how often this was ordered. Zero
+         --  leaves it to the pilot. The directions are as for Velocity.
+         Roof      : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
+         Rolled    : Natural := 0;
+         --  The same for the top of the ship. It rolls until this is as close
+         --  as it can be, but does not turn its bow for it.
+         Holds_Bow : Boolean := False;
+         --  Whether the bow stays there even if the ship cannot steer then
       end record;
 
    type Computer_Type is private;
