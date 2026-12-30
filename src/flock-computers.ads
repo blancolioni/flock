@@ -254,14 +254,23 @@ package Flock.Computers is
                  Teammate.Contact <= Situation.Contacts)
      and then (for all Letter of Situation.Letter_List =>
                  Letter.Sender <= Highest_Id);
-   --  Fill in the tables. What does not fit is left out, so put what matters
-   --  most first. A teammate has to be among the contacts that fit.
+   --  Interrupt the program, and fill in the tables for it. If it is still
+   --  busy with the last ones, nothing happens: it can finish its work
+   --  without the tables changing. A program that has never taken an interrupt
+   --  gets new tables every time. What does not fit is left out, so put what
+   --  matters most first. A teammate has to be among the contacts that fit.
 
    procedure Run
      (Computer     : in out Computer_Type;
       Milliseconds : Non_Negative_Real);
-   --  Tell the program that there are new tables, and let it run for this
-   --  much of its own time. It goes on from where it was the last time.
+   --  Let the program run for this much of its own time. It goes on from
+   --  where it was the last time.
+
+   function Shown_Attitude
+     (Computer : Computer_Type)
+      return Flock.Ships.Attitude_Type;
+   --  How the ship was turned in the tables that the program has. The
+   --  directions in its orders are from there.
 
    function Orders (Computer : Computer_Type) return Orders_Type;
    --  The last that the program gave. A program that has failed gives none,

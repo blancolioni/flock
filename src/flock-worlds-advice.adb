@@ -156,6 +156,7 @@ package body Flock.Worlds.Advice is
             Teammate_List => [for I in 1 .. Team.Last_Index => Team (I)],
             Letter_List   => [for I in 1 .. Mail.Last_Index => Mail (I)]);
          Orders    : Flock.Computers.Orders_Type;
+         Shown     : Flock.Ships.Attitude_Type;
       begin
          declare
             Computer : Flock.Computers.Computer_Type renames
@@ -164,6 +165,7 @@ package body Flock.Worlds.Advice is
             Flock.Computers.Show (Computer, Situation);
             Flock.Computers.Run (Computer, Speed * Time_Step);
             Orders := Flock.Computers.Orders (Computer);
+            Shown := Flock.Computers.Shown_Attitude (Computer);
          end;
          Note_Failure (World, Boid.Id);
          if not (for some Contact of Known =>
@@ -172,7 +174,8 @@ package body Flock.Worlds.Advice is
             Orders.Target := 0;
          end if;
 
-         --  The ship turns, but what it has to do does not turn with it
+         --  The ship turns, but what it has to do does not turn with it. A
+         --  slow program gives orders for the directions that it was shown.
          declare
             Before : constant Flock.Computers.Orders_Type :=
                        World.Orders (Boid);
@@ -182,16 +185,16 @@ package body Flock.Worlds.Advice is
                Orders.Velocity := Before.Velocity;
             else
                Orders.Velocity :=
-                 Flock.Ships.From_Ship (Boid.Attitude, Orders.Velocity);
+                 Flock.Ships.From_Ship (Shown, Orders.Velocity);
             end if;
             Orders.Bow :=
               (if Orders.Pointed = Before.Pointed then Before.Bow
                else Normalise
-                 (Flock.Ships.From_Ship (Boid.Attitude, Orders.Bow)));
+                 (Flock.Ships.From_Ship (Shown, Orders.Bow)));
             Orders.Roof :=
               (if Orders.Rolled = Before.Rolled then Before.Roof
                else Normalise
-                 (Flock.Ships.From_Ship (Boid.Attitude, Orders.Roof)));
+                 (Flock.Ships.From_Ship (Shown, Orders.Roof)));
          end;
          World.Order_Book.Include (Boid.Id, Orders);
       end;

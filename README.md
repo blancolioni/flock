@@ -625,8 +625,8 @@ Two more are for a team of ships of the wall, whose computers work together with
 
 - `volley.s` does what `--concentrate=on` does: they attack one target, and their waves arrive together. Use it
   with `--tactics=line`.
-- `line.s` keeps a line of battle, without `--tactics=line`. It needs a `speed` of 40 for four ships, and 50 for
-  eight.
+- `line.s` keeps a line of battle, without `--tactics=line`. With a `speed` of 20 it takes two steps for each
+  decision in a team of four. It fights better with 40, which is enough for one step.
 
 Their design has no computer, so add one, like the one below, to a copy of `ships/ship-of-the-wall.ship`.
 
@@ -653,7 +653,9 @@ instructions. With less power than the ship needs, it gets less.
 
 The program is loaded at address 0, and starts there. In each step the ship fills in the tables below and
 causes an interrupt at vector 100. The program does its work, and waits for the next one with `wait`. It keeps
-its memory, so it can take several steps to think, but the tables change under it. This is all it takes:
+its memory, so it can take several steps to think. The tables do not change until it has returned from the
+interrupt, and its orders are for the directions of the ship in those tables. A program that never lets an interrupt through
+can read the tables again and again, and they are new in each step. This is all it takes:
 
             . = 0
             jmp @#start

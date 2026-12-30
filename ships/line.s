@@ -3,9 +3,10 @@
 ; computers, but here each ship only knows what it sees and what the others tell
 ; it. The pilot still chooses targets, fires, and turns away from waves.
 ;
-; This is for ships of the wall, and needs a computer with a speed of 40 for
-; four ships. Until someone sees an enemy they guess that it is ahead. A ship
-; that hears from no others leaves the steering to its pilot.
+; This is for ships of the wall. It takes about 660 instructions for four of
+; them, so it does better if the computer has a speed of 40.
+; Until someone sees an enemy they guess that it is ahead. A ship that hears
+; from no others leaves the steering to its pilot.
 ;
 ; Assemble this with macro-11, from the directory above this one:
 ;     macro11-driver ships/line.s --output=ships/line.bin

@@ -1943,6 +1943,7 @@ procedure Flock_Tests is
       function Failure_Of (Words : Word_Array) return String is
          Computer : Computer_Type := Create (Code (Words));
       begin
+         Show (Computer, Situation ([]));
          Run (Computer, 2.0);
          return Failure (Computer);
       end Failure_Of;
@@ -2211,6 +2212,42 @@ procedure Flock_Tests is
          Run (Copy, 2.0);
          Check ("computers: from where the first was",
                 Orders (Copy).Target = 5);
+      end;
+
+      declare
+         --  When it is interrupted, this program counts to a thousand, and
+         --  then attacks the first contact
+
+         Start  : constant Word_Array (1 .. 32) :=
+                    [8#012706#, 8#1000#,             --  mov #1000, sp
+                     8#106427#, 0,                   --  mtps #0
+                     1, 8#776#,                      --  wait, again and again
+                     others => 0];
+         Vector : constant Word_Array := [8#110#, 8#340#, 0, 0];
+         Work   : constant Word_Array :=
+                    [8#012700#, 1_000,               --  mov #1750, r0
+                     8#077001#,                      --  sob r0, .
+                     8#013737#, 8#102000#, Order,    --  mov @#102000, ...
+                     2];                             --  rti
+         Computer : Computer_Type := Create (Code (Start & Vector & Work));
+         Turned : constant Ship_Report :=
+                    (Ship with delta
+                       Forward => (1.0, 0.0, 0.0), Up => (0.0, 1.0, 0.0));
+         First  : Boid_Id'Base;
+      begin
+         Show (Computer, Situation ([Near]));
+         Run (Computer, 0.02);
+         Show (Computer, Situation ([Far], Now => Turned));
+         Check ("computers: tables do not change while a program is busy",
+                Shown_Attitude (Computer).Forward = Ship.Forward);
+         Run (Computer, 50.0);
+         First := Orders (Computer).Target;
+         Show (Computer, Situation ([Far], Now => Turned));
+         Run (Computer, 50.0);
+         Check ("computers: only when it is ready for new ones",
+                First = 5
+                and then Orders (Computer).Target = 300
+                and then Shown_Attitude (Computer).Forward = Turned.Forward);
       end;
 
       Check ("computers: all orders",

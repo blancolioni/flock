@@ -1290,7 +1290,8 @@ What we found, from battles of four ships of the wall against four, for up to fi
 | line, with `volley.s` | line | 96 | 30 | 14 | 52 | 229 to 156 |
 | line, with `--concentrate=on` | line | 96 | 38 | 11 | 47 | 226 to 117 |
 | line | line | 96 | 24 | 24 | 48 | 173 to 173 |
-| `line.s` | no line | 160 | 22 | 18 | 120 | 370 to 283 |
+| `line.s`, with a computer of speed 40 | no line | 352 | 58 | 44 | 250 | 795 to 623 |
+| `line.s`, with speed 20 | no line | 352 | 44 | 51 | 257 | 787 to 667 |
 | `--tactics=line` | no line | 160 | 37 | 21 | 102 | 360 to 270 |
 
 - Timing waves by message works. In the first battle the ships choose the same targets as in Ada for a minute, and
@@ -1304,7 +1305,12 @@ What we found, from battles of four ships of the wall against four, for up to fi
   won 11 battles and lost 15. Now the ships guess that the enemy is ahead, and form the line on the way.
 - `volley.s` takes about 300 instructions for the leader of four ships and 190 for the others, so it fits in the 400
   of a step. With eight ships against eight the leader needs about 410. `line.s` takes about 660, and 1000 with
-  eight, so it needs a faster computer. A speed of 40 is enough for four ships.
+  eight.
+- So with a speed of 20, `line.s` takes two steps for each decision. The line has the same shape, but it seems to do a
+  little worse in battle. At first it was worse still: it won 40 and lost 66, with 720 ships left to 724. The tables
+  changed while it was busy, so that it mixed what it saw in one step with the next. Now they wait until the program
+  has returned from its interrupt. Programs that finish within a step are not affected. The rest of the difference may
+  be chance, or that orders come later.
 - A computer runs only one program, so a ship cannot use both. In one program they would need 13 words for
   their messages, and there is room for 7.
 

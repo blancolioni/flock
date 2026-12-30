@@ -178,6 +178,9 @@ package body Flock.Computers is
          Machine : Pdp11.Machine.Instance;
          Memory  : Pdp11.Addressable.Memory.Memory_Reference;
          Blocks  : Block_Set;
+         Listens : Boolean := False;
+         --  Whether the program has ever taken an interrupt
+         Shown   : Flock.Ships.Attitude_Type;
          Failure : Ada.Strings.Unbounded.Unbounded_String;
       end record;
 
@@ -205,6 +208,13 @@ package body Flock.Computers is
      (Hardware     : in out Hardware_Type;
       Microseconds : Pdp11.ISA.Microsecond_Duration);
    --  Run, and see whether the program has failed
+
+   procedure Interrupt
+     (Hardware : in out Hardware_Type;
+      Taken    : out Boolean);
+   --  Tell the program that there are new tables. It does not take this
+   --  while it is busy with the last ones. If it does, it starts with them
+   --  the next time that it runs.
 
    procedure Put
      (Block   : in out Block_Type;
@@ -356,6 +366,30 @@ package body Flock.Computers is
    begin
       Value := From.Bytes (Address);
    end Get_Word_8;
+
+   ---------------
+   -- Interrupt --
+   ---------------
+
+   procedure Interrupt
+     (Hardware : in out Hardware_Type;
+      Taken    : out Boolean)
+   is
+      Stack  : constant Pdp11.Machine.Machine_Register := 6;
+      Before : constant Word_16 := Hardware.Machine.Get_Register (Stack);
+   begin
+      --  This writes to the stack of the program, wherever that is
+      Hardware.Machine.Interrupt (Tables_Priority, Tables_Vector);
+      Taken := Hardware.Machine.Get_Register (Stack) /= Before;
+      Hardware.Listens := @ or else Taken;
+   exception
+      when E : Pdp11.Addressable.Bad_Address =>
+         Taken := False;
+         Hardware.Failure :=
+           Ada.Strings.Unbounded.To_Unbounded_String
+             ("no stack for an interrupt: "
+              & Ada.Exceptions.Exception_Message (E));
+   end Interrupt;
 
    -------------
    -- Message --
@@ -535,15 +569,7 @@ package body Flock.Computers is
       if Failure (Computer) /= "" or else Time = 0.0 then
          return;
       end if;
-      --  This writes to the stack of the program, wherever that is
-      Hardware.Machine.Interrupt (Tables_Priority, Tables_Vector);
       Execute (Hardware, Time);
-   exception
-      when E : Pdp11.Addressable.Bad_Address =>
-         Hardware.Failure :=
-           Ada.Strings.Unbounded.To_Unbounded_String
-             ("no stack for an interrupt: "
-              & Ada.Exceptions.Exception_Message (E));
    end Run;
 
    -----------------
@@ -641,7 +667,18 @@ package body Flock.Computers is
           + (if Contact.Has_Lance then 8#100# else 0)
           + (if Contact.Is_Dangerous then 8#200# else 0));
 
+      Is_Ready : Boolean;
    begin
+      if Failure (Computer) /= "" then
+         return;
+      end if;
+      Interrupt (Computer.Hardware.all, Is_Ready);
+      if not Is_Ready and then Computer.Hardware.Listens then
+         return;
+      end if;
+
+      Computer.Hardware.Shown :=
+        (Forward => Ship.Forward, Up => Ship.Up, others => <>);
       Put (Ship_Table, Ship_Time, Ship.Time);
       Put (Ship_Table, Ship_Contacts, Contact_Count);
       Put (Ship_Table, Ship_Parts, Part_Count);
@@ -782,6 +819,15 @@ package body Flock.Computers is
          end;
       end loop;
    end Show;
+
+   --------------------
+   -- Shown_Attitude --
+   --------------------
+
+   function Shown_Attitude
+     (Computer : Computer_Type)
+      return Flock.Ships.Attitude_Type
+   is (Computer.Hardware.Shown);
 
    ----------------
    -- To_Program --
