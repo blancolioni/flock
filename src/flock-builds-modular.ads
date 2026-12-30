@@ -17,7 +17,7 @@ package Flock.Builds.Modular is
    type Part_Kind is
      (Hull, Armour, Drive, Thrusters, Power_Plant, Fuel_Tank, Weapon,
       Missile_Rack, Sensors, Cargo, Shield_Generator, Hangar,
-      Band_Drive, Launcher, Computer);
+      Band_Drive, Launcher, Computer, ECM);
 
    subtype Share_Type is Real range 0.0 .. 1.0;
 
@@ -91,6 +91,12 @@ package Flock.Builds.Modular is
                Program    : Flock.Computers.Program_Type;
                --  Milliseconds of its own time that the program gets in each
                --  second
+            when ECM          =>
+               Store      : Non_Negative_Real;
+               Energy     : Non_Negative_Real;
+               Charging   : Non_Negative_Real;
+               --  How much energy it can hold, what it has now, and what it
+               --  gains in a second
          end case;
       end record;
 
@@ -234,7 +240,8 @@ package Flock.Builds.Modular is
    overriding procedure Recover
      (Build     : in out Modular_Build;
       Time_Step : Positive_Real);
-   --  Shields and walls recharge, more slowly if there is not enough power.
+   --  Shields, walls and ECM recharge, more slowly if there is not enough
+   --  power.
    --  There is no time for repairs in a fight.
 
    overriding procedure Use_Engine
@@ -242,16 +249,20 @@ package Flock.Builds.Modular is
       Acceleration : Non_Negative_Real;
       Time_Step    : Positive_Real);
 
+   overriding function Energy
+     (Build : Modular_Build)
+      return Non_Negative_Real;
+   --  Only ECM has a store of energy, and only for itself
+
    overriding function Can_Spend
      (Build  : Modular_Build;
       Energy : Non_Negative_Real)
       return Boolean
-   is (False);
-   --  It has no store of energy
+   is (Build.Energy >= Energy);
 
    overriding procedure Spend
      (Build  : in out Modular_Build;
-      Energy : Non_Negative_Real) is null;
+      Energy : Non_Negative_Real);
 
    overriding function Drones (Build : Modular_Build) return Natural
    is (0);
@@ -273,7 +284,8 @@ package Flock.Builds.Modular is
      (Build : Modular_Build;
       Id    : Boid_Id)
       return Boolean
-   is (False);
+   is (for some Part of Parts (Build) =>
+         Part.Kind = ECM and then Works (Part));
 
    overriding function Program
      (Build : Modular_Build)

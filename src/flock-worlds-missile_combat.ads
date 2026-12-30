@@ -14,6 +14,13 @@ private package Flock.Worlds.Missile_Combat is
    Notice_Range : constant := 100.0;
    --  A pilot notices a missile that chases its ship within this distance
 
+   ECM_Radius : constant := 150.0;
+
+   ECM_Cost   : constant := 50.0;
+   --  Energy that using it takes. This is what it costs the player in
+   --  Oolite: 20 per second for 2.5 seconds. A ship from there needs more
+   --  than this left to use it.
+
    function Is_Hidden
      (World    : World_Type'Class;
       Boid     : Flock.Boids.Boid_Type;

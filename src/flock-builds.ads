@@ -101,6 +101,12 @@ package Flock.Builds is
       is abstract;
    --  Use the fuel that it takes to accelerate for this many seconds
 
+   function Energy
+     (Build : Build_Interface)
+      return Non_Negative_Real
+      is abstract;
+   --  What there is to spend
+
    function Can_Spend
      (Build  : Build_Interface;
       Energy : Non_Negative_Real)

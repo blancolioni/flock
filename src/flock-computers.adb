@@ -75,6 +75,13 @@ package body Flock.Computers is
    Ship_Protects  : constant Address_Type := 8#230#;
    Ship_Protected_Middle   : constant Address_Type := 8#234#;
    Ship_Protected_Velocity : constant Address_Type := 8#250#;
+   Ship_ECM        : constant Address_Type := 8#264#;
+   Ship_ECM_In     : constant Address_Type := 8#266#;
+   Ship_ECM_Energy : constant Address_Type := 8#270#;
+   Ship_ECM_Cost   : constant Address_Type := 8#274#;
+   Ship_ECM_Radius : constant Address_Type := 8#300#;
+   Ship_Pods       : constant Address_Type := 8#304#;
+   Ship_Pod_In     : constant Address_Type := 8#306#;
 
    Part_Kind      : constant Address_Type := 8#0#;
    Part_Health    : constant Address_Type := 8#2#;
@@ -116,6 +123,12 @@ package body Flock.Computers is
    Orders_Bow       : constant Address_Type := 8#60#;
    Orders_Roof      : constant Address_Type := 8#74#;
    Orders_Hold      : constant Address_Type := 8#110#;
+   Orders_ECM       : constant Address_Type := 8#112#;
+   Orders_Pods      : constant Address_Type := 8#114#;
+   Orders_Weapons   : constant Address_Type := 8#200#;
+   --  A word for each weapon
+
+   Hold_Fire : constant Word_16 := Highest_Id + 1;
 
    type Standing_Order is (Steering, Pointing, Rolling);
    --  Those with directions of the ship, which have to be converted
@@ -287,7 +300,7 @@ package body Flock.Computers is
            New_Block (Letters_Base, Max_Letters * Letter_Size, False),
          Weapons           =>
            New_Block (Weapons_Base, Max_Weapons * Weapon_Size, False),
-         Orders            => New_Block (Orders_Base, 8#200#, True)];
+         Orders            => New_Block (Orders_Base, 8#300#, True)];
       Connect (Hardware.all);
       for I in Program.Image'Range loop
          Hardware.Blocks (Computers.Program).Bytes
@@ -468,6 +481,10 @@ package body Flock.Computers is
           then (Number (Address), Number (Address + 4), Number (Address + 8))
           else Flock.Vectors.Zero);
 
+      function Weapon_Order (Value : Word_16) return Weapon_Order_Type
+      is (if Value = Hold_Fire then (Holds_Fire => True, Target => 0)
+          else (Holds_Fire => False, Target => Boid_Id'Base (Value)));
+
       function Steers return Boolean
       is (Is_Vector (Orders_Velocity)
           and then Not_Negative (Orders_Steer_In) > 0.0);
@@ -506,7 +523,13 @@ package body Flock.Computers is
          Pointed   => Given (Pointing),
          Roof      => Vector (Orders_Roof),
          Rolled    => Given (Rolling),
-         Holds_Bow => Word (Orders_Hold) = 1);
+         Holds_Bow => Word (Orders_Hold) = 1,
+         ECM       => Order (Orders_ECM),
+         Pods      => Order (Orders_Pods),
+         Weapons   =>
+           [for I in Flock.Ships.Weapon_Index =>
+              Weapon_Order
+                (Word (Orders_Weapons + 2 * (Address_Type (I) - 1)))]);
    end Orders;
 
    ---------
@@ -724,6 +747,13 @@ package body Flock.Computers is
       Put (Ship_Table, Ship_Protects, Ship.Protects);
       Put (Ship_Table, Ship_Protected_Middle, Ship.Protected_Middle);
       Put (Ship_Table, Ship_Protected_Velocity, Ship.Protected_Velocity);
+      Put (Ship_Table, Ship_ECM, (if Ship.Has_ECM then 1 else 0));
+      Put (Ship_Table, Ship_ECM_In, Tenths (Ship.ECM_In));
+      Put (Ship_Table, Ship_ECM_Energy, Ship.ECM_Energy);
+      Put (Ship_Table, Ship_ECM_Cost, Ship.ECM_Cost);
+      Put (Ship_Table, Ship_ECM_Radius, Ship.ECM_Radius);
+      Put (Ship_Table, Ship_Pods, Ship.Pods);
+      Put (Ship_Table, Ship_Pod_In, Tenths (Ship.Pod_In));
 
       Part_Table.Bytes := [others => 0];
       for I in 1 .. Part_Count loop

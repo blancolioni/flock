@@ -218,7 +218,8 @@ shoot at it if it is in front of them.
   within 150 m, friend or enemy, and works once every 2 seconds. Each use costs 50
   energy, as it does for the player in Oolite, and a ship needs more than that left.
   A pilot who can shoot at the missile tries that first, and uses ECM once it is
-  within 30 m. As in Oolite, all ships have ECM except most Cobras: only 3 in 20 do.
+  within 30 m. As in Oolite, all ships from there have ECM except most
+  Cobras: only 3 in 20 do. [Your own designs](#your-own-designs) can have it too.
 
 Each Thargoid carries five thargons, small robot ships. It launches one every 1.5
 seconds once it has a target. Thargons attack whatever is nearest, each for
@@ -320,7 +321,7 @@ Damaged drives, thrusters, power plants and armour do less. Other parts work unt
 break. Without enough power everything gets slower, a broken tank loses its fuel, a broken
 rack loses its missiles, and without sensors a pilot sees only 50 m. A ship is destroyed
 when its hull is gone, and flees when it has less than 25% of it left or nothing to fight
-with. Nothing is repaired during a battle, and these ships have no ECM.
+with. Nothing is repaired during a battle. These ships only have ECM with an `ecm` part.
 
 A turret covers its own half of the sky, above or below the ship, and 10 degrees more. If
 it cannot fire at the ship's target, it fires at the nearest enemy that it can hit. If no
@@ -553,8 +554,9 @@ Some have more, which cannot be left out unless the table says so:
 | `shield-generator` | `shield`, `recharge` | Damage that the shield at each end can take, and what it gains per second |
 | `hangar` | `fighters`, `carries` | How many fighters it holds, and which: `light-fighter` or `scout`. All hangars of a ship carry the same. Its mass includes them |
 | `computer` | `speed`, `program` | Milliseconds of its own time that the [computer](#ship-computers) gets in each second, and the file with its program, from the directory of the design |
+| `ecm` | `energy`, `recharge` | The energy that it can hold, and what it gains per second. It takes 50 to use ECM once. The team also needs `--ecm` |
 
-A ship can have any number of most parts, but at most 32 weapons, one shield generator and one computer.
+A ship can have any number of most parts, but at most 32 weapons, one shield generator, one computer and one ecm.
 On a ship with bands, a turret only fires out of the face that it is mounted on, so those with `up`
 and `down` are useless while the drive works.
 A ship with a generator always has shields, also with `--shields=off`. `--shields=on` does not
@@ -614,7 +616,7 @@ floating point, emulated by [pdp11](https://github.com/blancolioni/pdp11). Only 
 rigours of space. Or starships are so complicated that the most powerful computers of the future are PDP-11s
 in comparison.
 
-`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are ten more to try in its
+`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are eleven more to try in its
 place: `close-in.s` does the same as `--close-in=on`, and `keep-away.s` stays 140 m from the target, which is a
 good way to fight light fighters with `--flight=newtonian`. `attack.s` steers the ship itself, and
 `pilot.s` does that too, but also flees, dodges missiles and evades fire when the pilot would. Both are for
@@ -630,13 +632,25 @@ Two more are for a team of ships of the wall, whose computers work together with
 - `line.s` keeps a line of battle, without `--tactics=line`. With a `speed` of 20 it takes two steps for each
   decision in a team of four. It fights better with 40, which is enough for one step.
 
-The last two are for a [convoy](#convoys). `escort.s` protects the traders: it attacks the enemy that threatens them
+Two are for a [convoy](#convoys). `escort.s` protects the traders: it attacks the enemy that threatens them
 most, and stays with them if there is none. `trader.s` flies a trader to safety, and dodges missiles.
 With `escort.bin` in the scouts:
 
     bin/flock-driver --scenario=convoy --ships=trader,light-fighter,ships/computer-scout.ship
 
+The last is `gunner.s`. It fires all guns of a ship at one target, and uses ECM at the last moment. It is good for
+ships of the wall with `--tactics=line --concentrate=on --ecm`, if they have an `ecm` part.
+
 Ships of the wall and traders have no computer, so add one, like the one below, to a copy of the design in `ships`.
+None of the designs has ECM. This is what `gunner.s` was tried with:
+
+    ecm
+      mass      30
+      size      0.6 0.4 0.6
+      strength  100
+      needs     10
+      energy    100
+      recharge  2
 
 To change the program, assemble it with [macro-11](https://github.com/blancolioni/macro-11):
 
@@ -714,6 +728,13 @@ use the memory below 100000 as it likes, and cannot write to its tables.
 | 100230 | How many ships are left that this one should protect |
 | 100234 | Where the middle of those is, from where the ship is now (vector). It knows this from any distance |
 | 100250 | The velocity of that middle, compared with that of the ship (vector) |
+| 100264 | 1 if the ship has ECM that works, and its team uses it |
+| 100266 | Tenths of a second until it can use that again, if there is enough energy |
+| 100270 | The energy that it has for this (float) |
+| 100274 | What it takes to use it once (float) |
+| 100300 | ECM destroys all missiles within this many metres, also those of friends (float) |
+| 100304 | How many missile pods the ship tows |
+| 100306 | Tenths of a second until it can launch the next |
 | 101000 | Up to 64 parts of 8 bytes, in the order of the design |
 | 102000 | Up to 64 contacts of 32 bytes, nearest first |
 | 106000 | Up to 64 missiles that chase the ship, of 32 bytes, nearest first |
@@ -724,14 +745,16 @@ use the memory below 100000 as it likes, and cannot write to its tables.
 | 160020 | 7 words to tell the team |
 | 160040 | The velocity to steer for, and how soon |
 | 160060 | Where to point and how to roll |
+| 160112 | ECM and pods |
+| 160200 | A word for each weapon |
 
 A vector is three floats: forward, up and right, as in a design. `ldv` loads it at once.
 
 | In a part | What |
 |---|---|
-| 0 | Its kind: 1 hull, 2 armour, 3 drive, 4 thrusters, 5 power plant, 6 fuel tank, 7 weapon, 8 missile rack, 9 sensors, 10 cargo, 11 shield generator, 12 hangar, 13 band drive, 14 launcher, 15 computer (these are decimal) |
+| 0 | Its kind: 1 hull, 2 armour, 3 drive, 4 thrusters, 5 power plant, 6 fuel tank, 7 weapon, 8 missile rack, 9 sensors, 10 cargo, 11 shield generator, 12 hangar, 13 band drive, 14 launcher, 15 computer, 16 ecm (these are decimal) |
 | 2 | How well it is, in percent. Zero is broken |
-| 4 | How full a fuel tank, shield generator or band drive is, in percent |
+| 4 | How full a fuel tank, shield generator, band drive or ecm is, in percent |
 | 6 | Tenths of a second until a weapon, missile rack or launcher can fire |
 
 | In a contact | What |
@@ -776,6 +799,9 @@ An order stands until the program changes it, and zero always leaves the choice 
 | 160060 | Where to point the bow (vector). Only for Newtonian flight, like the next two |
 | 160074 | Where the top of the ship should face (vector). The ship rolls until it is as close to this as it can be |
 | 160110 | 1 to keep the bow there whatever happens, 0 to steer first when that is urgent, as a pilot does |
+| 160112 | 1 to use ECM as soon as it is ready, even if there are no missiles, 2 to save it |
+| 160114 | The same as 160002, but for pods. With 0, the order at 160002 is for the pods too |
+| 160200 | What the first weapon in the table fires at: the number of an enemy, or 177777 to hold its fire. The other weapons follow, a word for each |
 
 With the velocity and the seconds a program steers the ship. The velocity is in the directions of the ship, like the one at 100014.
 Write the seconds last, because that gives the order. The ship then remembers the velocity in the directions of the
@@ -790,6 +816,11 @@ The bow and the top of the ship work in the same way: their directions are those
 the world while it turns. Writing the last float of a vector gives the order, so `stv` always does. A vector of
 zeros leaves it to the pilot. The length does not matter. While the bow is held with a 1 at 160110, a small ship
 does not turn to avoid a collision either.
+
+A weapon that has a target still aims by itself. If it cannot hit that target, because the ship is in the way or it is
+too far away, it does what the pilot wants, just as with 0. A target comes before missiles, so use 0 when the guns
+have to shoot those down. Weapons that only fire at missiles have no other targets, but can hold their fire, and a
+lance only fires at a ship that shows it a wall. When a weapon breaks, those after it move up in the table.
 
 The contacts are the ships that the pilot knows of, friends included. An order to attack anything but an enemy
 among them is ignored, and the pilot chooses as usual. That also happens when the computer is broken, or when its

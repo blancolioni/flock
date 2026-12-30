@@ -244,6 +244,23 @@ package body Flock.Builds.Modular is
                 when Flock.Ships.Kind_Scout         => "Scout",
                 when Flock.Ships.Kind_Trader        => "Trader")));
 
+   ------------
+   -- Energy --
+   ------------
+
+   overriding function Energy
+     (Build : Modular_Build)
+      return Non_Negative_Real
+   is
+   begin
+      for Part of Build.Parts loop
+         if Part.Kind = ECM and then Works (Part) then
+            return Part.Energy;
+         end if;
+      end loop;
+      return 0.0;
+   end Energy;
+
    -----------------
    -- Entry_Point --
    -----------------
@@ -478,6 +495,9 @@ package body Flock.Builds.Modular is
                   Left := @ + Charge;
                   Room := @ + Part.Bands.Strength;
                end loop;
+            when ECM              =>
+               Left := Part.Energy;
+               Room := Part.Store;
             when others           =>
                null;
          end case;
@@ -779,6 +799,9 @@ package body Flock.Builds.Modular is
          elsif Part.Kind = Band_Drive and then Works (Part) then
             Flock.Builds.Bands.Recharge
               (Part.Bands, Part.Bands.Recharge_Rate * Power * Time_Step);
+         elsif Part.Kind = ECM and then Works (Part) then
+            Part.Energy :=
+              Real'Min (Part.Store, @ + Part.Charging * Power * Time_Step);
          end if;
       end loop;
    end Recover;
@@ -799,6 +822,22 @@ package body Flock.Builds.Modular is
       end loop;
       return [];
    end Shield_Conditions;
+
+   -----------
+   -- Spend --
+   -----------
+
+   overriding procedure Spend
+     (Build  : in out Modular_Build;
+      Energy : Non_Negative_Real)
+   is
+   begin
+      for Part of Build.Parts loop
+         if Part.Kind = ECM and then Works (Part) then
+            Part.Energy := @ - Energy;
+         end if;
+      end loop;
+   end Spend;
 
    -----------------
    -- Take_Damage --

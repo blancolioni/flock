@@ -1380,7 +1380,31 @@ What we found, from 60 convoys for each number, with 6 traders, 12 light fighter
   sight, but 1080 with 12 enemies and 6 traders, because it compares them all. Then it takes three steps to decide.
 - Runs without computers are the same as before, byte for byte.
 
-### 51. Orders for each weapon
+### 51. Orders for each weapon (done)
 
-Let a program use ECM, launch pods, hold fire, and choose what each turret fires at. See
-[issue 12](https://github.com/blancolioni/flock/issues/12).
+A program can use ECM or save it, launch pods or keep them, and give each weapon a target or let it hold its fire.
+New tables say how much energy there is for ECM, and how many pods are left. See the
+[README](README.md#ship-computers) and [issue 12](https://github.com/blancolioni/flock/issues/12).
+
+Only Elite ships had ECM, and they cannot have a computer. So there is a new part, `ecm`, with its own store of
+energy. No design in `ships` has it.
+
+Is there a tactic with these orders that beats what the pilots do? Yes: `gunner.s`, if the team attacks one target.
+With `--concentrate=on`, the pilots of large ships all choose the same target, but each turret still fires at the
+enemy that is nearest to it. Four ships of the wall with 100 of energy for ECM, that gain 2 per second, fought four
+that were the same but for the program, for 300 seconds, with `--tactics=line --concentrate=on --ecm`:
+
+| Program | Won | Lost | Neither | Ships left | Theirs |
+|---|---|---|---|---|---|
+| `gunner.s` | 37 | 8 | 67 | 277 | 152 |
+| Only its orders for the guns | 21 | 7 | 28 | 126 | 70 |
+| Only its orders for ECM | 14 | 8 | 34 | 122 | 110 |
+
+- Most of this comes from the guns. Without `--concentrate=on` there is no difference: 12 won and 13 lost.
+- Ten scouts with ECM, against ten with pilots who decide for themselves, won 107 and lost 92 of 200. That may be
+  luck.
+- Pods are best launched at once, as the pilots do. Ships that kept them until the enemy was within 80 to 160 m won
+  3 of 84 battles and lost 52.
+- It does not help to give each gun a different target against many small ships, or to hold missiles back until
+  ECM has been used.
+- Runs without computers are the same as before, byte for byte.

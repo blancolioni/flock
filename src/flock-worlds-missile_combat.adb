@@ -48,13 +48,7 @@ package body Flock.Worlds.Missile_Combat is
    --  A team sends this many missiles after a large ship at the same time,
    --  and one after any other
 
-   ECM_Radius   : constant := 150.0;
    ECM_Interval : constant := 2.0;
-
-   ECM_Cost     : constant := 50.0;
-   --  Energy that using it takes. This is what it costs the player in
-   --  Oolite: 20 per second for 2.5 seconds. A ship needs more than this
-   --  left to use it.
 
    Last_Resort  : constant := 30.0;
    --  A pilot who can shoot at a missile only uses ECM when it is this
@@ -492,7 +486,12 @@ package body Flock.Worlds.Missile_Combat is
             if Boid.ECM_In < 1.0E-9
               and then not Boid.Inert
               and then World.Builds (Boid.Id).Can_Spend (ECM_Cost)
-              and then Needs_ECM (World, Boid)
+              and then
+                (case World.Orders (Boid).ECM is
+                    when Flock.Computers.Pilot_Decides =>
+                      Needs_ECM (World, Boid),
+                    when Flock.Computers.Yes           => True,
+                    when Flock.Computers.No            => False)
             then
                Remove_Near
                  (World, Boid.Position, ECM_Radius,
@@ -581,8 +580,12 @@ package body Flock.Worlds.Missile_Combat is
          Chasing : Natural := 0;
          --  Missiles that already go for Target
 
+         Orders : constant Flock.Computers.Orders_Type :=
+                    World.Orders (Boid);
          Order  : constant Flock.Computers.Order_Type :=
-                    World.Orders (Boid).Launch;
+                    (if From_Pods
+                       and then Orders.Pods /= Flock.Computers.Pilot_Decides
+                     then Orders.Pods else Orders.Launch);
          --  If the team does not use missiles, no order changes that
       begin
          for Missile of World.Missiles loop

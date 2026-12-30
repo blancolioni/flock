@@ -90,6 +90,10 @@ package Flock.Builds.Elite is
       Time_Step    : Positive_Real) is null;
    --  These ships have fuel for ever
 
+   overriding function Energy
+     (Build : Elite_Build)
+      return Non_Negative_Real;
+
    overriding function Can_Spend
      (Build  : Elite_Build;
       Energy : Non_Negative_Real)
@@ -320,6 +324,11 @@ private
 
    overriding function Is_Destroyed (Build : Elite_Build) return Boolean
    is (Build.Energy <= 0.0);
+
+   overriding function Energy
+     (Build : Elite_Build)
+      return Non_Negative_Real
+   is (Build.Energy);
 
    overriding function Can_Spend
      (Build  : Elite_Build;

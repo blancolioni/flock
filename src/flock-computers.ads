@@ -86,6 +86,18 @@ package Flock.Computers is
          Protected_Velocity : Flock.Vectors.Vector_3;
          --  Where their middle is, and how fast it moves compared with the
          --  ship, in its directions
+         Has_ECM    : Boolean := False;
+         --  Whether it works, and the team uses it
+         ECM_In     : Non_Negative_Real := 0.0;
+         --  Seconds until it can be used again, if there is enough energy
+         ECM_Energy : Non_Negative_Real := 0.0;
+         ECM_Cost   : Non_Negative_Real := 0.0;
+         --  What there is, and what it takes to use it once
+         ECM_Radius : Non_Negative_Real := 0.0;
+         --  It destroys all missiles within this distance
+         Pods       : Natural := 0;
+         Pod_In     : Non_Negative_Real := 0.0;
+         --  How many it tows, and seconds until it can launch one
       end record;
 
    type Part_Report is
@@ -214,10 +226,22 @@ package Flock.Computers is
    Max_Missiles  : constant := 64;
    Max_Teammates : constant := 64;
    Max_Letters   : constant := 64;
-   Highest_Id    : constant := 2 ** 16 - 1;
-   --  What fits in the tables
+   Highest_Id    : constant := 2 ** 16 - 2;
+   --  What fits in the tables. The next number is not that of a ship: as an
+   --  order for a weapon, it means that it holds its fire.
 
    type Order_Type is (Pilot_Decides, Yes, No);
+
+   type Weapon_Order_Type is
+      record
+         Holds_Fire : Boolean := False;
+         Target     : Boid_Id'Base := 0;
+         --  What it fires at if it can hit it. If it cannot, or for zero, the
+         --  pilot chooses.
+      end record;
+
+   type Weapon_Order_Array is
+     array (Flock.Ships.Weapon_Index) of Weapon_Order_Type;
 
    type Orders_Type is
       record
@@ -253,6 +277,12 @@ package Flock.Computers is
          --  as it can be, but does not turn its bow for it.
          Holds_Bow : Boolean := False;
          --  Whether the bow stays there even if the ship cannot steer then
+         ECM       : Order_Type := Pilot_Decides;
+         --  Whether to use it, as soon as it is ready
+         Pods      : Order_Type := Pilot_Decides;
+         --  The same as Launch, for the pods. If the pilot decides, Launch
+         --  is for the pods too.
+         Weapons   : Weapon_Order_Array := [others => <>];
       end record;
 
    type Computer_Type is private;

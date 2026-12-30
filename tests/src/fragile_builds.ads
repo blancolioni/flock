@@ -65,6 +65,11 @@ package Fragile_Builds is
       Acceleration : Non_Negative_Real;
       Time_Step    : Positive_Real) is null;
 
+   overriding function Energy
+     (Build : Fragile_Build)
+      return Non_Negative_Real
+   is (0.0);
+
    overriding function Can_Spend
      (Build  : Fragile_Build;
       Energy : Non_Negative_Real)

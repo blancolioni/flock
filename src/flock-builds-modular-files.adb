@@ -67,7 +67,8 @@ package body Flock.Builds.Modular.Files is
           when Hangar           => "fighters carries",
           when Band_Drive       => "thrust wall recharge",
           when Launcher         => "missiles tubes face",
-          when Computer         => "speed program");
+          when Computer         => "speed program",
+          when ECM              => "energy recharge");
    --  The properties that only this kind of part has
 
    Cockpit_Properties : constant String :=
@@ -481,6 +482,10 @@ package body Flock.Builds.Modular.Files is
                when Computer         =>
                   Part.Speed := Positive_Property ("speed");
                   Part.Program := New_Program;
+               when ECM              =>
+                  Part.Store := Positive_Property ("energy");
+                  Part.Energy := Part.Store;
+                  Part.Charging := Property ("recharge");
             end case;
          end return;
       end New_Part;
@@ -863,6 +868,8 @@ package body Flock.Builds.Modular.Files is
             Fail ("a ship can have at most 32 weapons", 0);
          elsif Fitted (Computer) > 1 then
             Fail ("a ship can have only one computer", 0);
+         elsif Fitted (ECM) > 1 then
+            Fail ("a ship can have only one ecm", 0);
          elsif Fitted (Shield_Generator) > 1 then
             Fail ("a ship can have only one shield generator", 0);
          elsif (for some Part of Parts =>

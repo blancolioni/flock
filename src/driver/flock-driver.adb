@@ -701,6 +701,9 @@ procedure Flock.Driver is
                Put ("Shields", Image (Part.Shield.Strength)
                     & " at each end, and "
                     & Image (Part.Shield.Recharge_Rate) & " more per second");
+            elsif Part.Kind in Flock.Builds.Modular.ECM then
+               Put ("ECM", Image (Part.Store) & " of energy, and "
+                    & Image (Part.Charging) & " more per second");
             end if;
          end loop;
       end Put_Build;

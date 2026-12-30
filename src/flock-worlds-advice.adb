@@ -1,5 +1,6 @@
 with Flock.Ships;
 with Flock.Worlds.Combat;
+with Flock.Worlds.Missile_Combat;
 
 package body Flock.Worlds.Advice is
 
@@ -128,6 +129,10 @@ package body Flock.Worlds.Advice is
             Letter_List   => [for I in 1 .. Mail.Last_Index => Mail (I)]);
          Orders    : Flock.Computers.Orders_Type;
          Shown     : Flock.Ships.Attitude_Type;
+
+         function Is_Known_Enemy (Id : Boid_Id'Base) return Boolean
+         is (for some Contact of Known =>
+               Contact.Is_Enemy and then Contact.Id = Id);
       begin
          declare
             Computer : Flock.Computers.Computer_Type renames
@@ -139,11 +144,15 @@ package body Flock.Worlds.Advice is
             Shown := Flock.Computers.Shown_Attitude (Computer);
          end;
          Note_Failure (World, Boid.Id);
-         if not (for some Contact of Known =>
-                   Contact.Is_Enemy and then Contact.Id = Orders.Target)
-         then
+         if not Is_Known_Enemy (Orders.Target) then
             Orders.Target := 0;
          end if;
+         for Weapon of Orders.Weapons loop
+            if Weapon.Target > 0 and then not Is_Known_Enemy (Weapon.Target)
+            then
+               Weapon.Target := 0;
+            end if;
+         end loop;
 
          --  The ship turns, but what it has to do does not turn with it. A
          --  slow program gives orders for the directions that it was shown.
@@ -468,7 +477,17 @@ package body Flock.Worlds.Advice is
            (if Count = 0 then Zero
             else Flock.Ships.To_Ship
               (Boid.Attitude,
-               Moving / Real (Count) - Boid.Velocity)));
+               Moving / Real (Count) - Boid.Velocity)),
+         Has_ECM    =>
+           World.Fighters (Boid.Team).ECM
+           and then World.Builds (Boid.Id).Has_ECM (Boid.Id),
+         ECM_In     => Boid.ECM_In,
+         ECM_Energy => World.Builds (Boid.Id).Energy,
+         ECM_Cost   => Missile_Combat.ECM_Cost,
+         ECM_Radius => Missile_Combat.ECM_Radius,
+         Pods       =>
+           [for Pod of Boid.Pods when Pod => 1]'Reduce ("+", 0),
+         Pod_In     => Boid.Pod_In);
    end Ship;
 
    ---------------

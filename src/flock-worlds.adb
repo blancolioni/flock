@@ -171,16 +171,17 @@ package body Flock.Worlds is
       return not Boid.Inert
         and then not Boid.Retreating
         and then
-          (for some Weapon of
-             Boid.Ship.Weapons (1 .. Boid.Ship.Weapon_Count) =>
-               Norm (Offset) <= Weapon.Reach
+          (for some I in 1 .. Boid.Ship.Weapon_Count =>
+               Norm (Offset) <= Boid.Ship.Weapons (I).Reach
                and then
                  (Flock.Ships.Turret_Covers
-                    (Weapon, Boid.Attitude, Normalise (Offset))
+                    (Boid.Ship.Weapons (I), Boid.Attitude,
+                     Normalise (Offset))
                   or else
-                    (not Weapon.Turret
+                    (not Boid.Ship.Weapons (I).Turret
                      and then Dot (Normalise (Offset), Boid.Attitude.Forward)
-                              > Wide_Angle)));
+                              > Wide_Angle))
+               and then not World.Orders (Boid).Weapons (I).Holds_Fire);
    end Can_Shoot_Down;
 
    ----------------

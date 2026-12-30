@@ -1010,6 +1010,30 @@ package body Flock.Worlds.Combat is
       function Distance_To (Other : Flock.Boids.Boid_Type) return Real;
       --  The same for a boid, whatever its shape
 
+      function Can_Hit (Index : Positive) return Boolean
+      is (not Flock.Boids.Shows_Band (World.Boids (Index), Muzzle)
+          and then Can_Fire_At (Index)
+          and then not Missile_Combat.Is_Hidden
+                         (World, Boid, World.Boids (Index).Position));
+      --  The same, but only if no bands or obstacles stop the shot
+
+      function Shows_Good_Wall
+        (Other : Flock.Boids.Boid_Type)
+         return Boolean
+      is (Other.Ship.Has_Bands
+          and then Flock.Boids.Face_Shown (Other, Muzzle)
+                   in Flock.Ships.Ship_Side
+          and then Other.Ship.Walls (Flock.Boids.Face_Shown (Other, Muzzle))
+                   > Good_Wall);
+      --  Whether it is worth it to fire a lance at Other
+
+      function Fires_At (Ordered : Natural) return Boolean
+      is (Ordered > 0
+          and then (not Laser.Breaks_Walls
+                    or else Shows_Good_Wall (World.Boids (Ordered)))
+          and then Can_Hit (Ordered));
+      --  Whether the weapon can do what the computer of the ship orders
+
       function Fires_At_Other return Boolean;
       --  A turret that cannot point at what the pilot attacks, because the
       --  ship is in the way, fires at the nearest enemy that it can hit. On
@@ -1135,10 +1159,7 @@ package body Flock.Worlds.Combat is
             begin
                if Distance < Nearest
                  and then Is_Enemy (World, Boid, Other)
-                 and then not Flock.Boids.Shows_Band (Other, Muzzle)
-                 and then Can_Fire_At (I)
-                 and then not Missile_Combat.Is_Hidden
-                                (World, Boid, Other.Position)
+                 and then Can_Hit (I)
                then
                   Best := I;
                   Nearest := Distance;
@@ -1188,17 +1209,11 @@ package body Flock.Worlds.Combat is
             declare
                Other    : Flock.Boids.Boid_Type renames World.Boids (I);
                Distance : constant Real := Norm (Other.Position - Muzzle);
-               Face     : constant Flock.Ships.Ship_Face :=
-                            Flock.Boids.Face_Shown (Other, Muzzle);
             begin
                if Distance < Nearest
                  and then Is_Enemy (World, Boid, Other)
-                 and then Other.Ship.Has_Bands
-                 and then Face in Flock.Ships.Ship_Side
-                 and then Other.Ship.Walls (Face) > Good_Wall
-                 and then Can_Fire_At (I)
-                 and then not Missile_Combat.Is_Hidden
-                                (World, Boid, Other.Position)
+                 and then Shows_Good_Wall (Other)
+                 and then Can_Hit (I)
                then
                   Best := I;
                   Nearest := Distance;
@@ -1214,23 +1229,31 @@ package body Flock.Worlds.Combat is
       Hit   : Natural := 0;
       Down  : Natural := 0;
       --  The ship or missile at the end of the beam
+      Order : Flock.Computers.Weapon_Order_Type;
    begin
       if Wait > 1.0E-9 then
          Reload := Wait;
          return;
       end if;
 
-      if Laser.Point_Defence then
+      Order := World.Orders (Boid).Weapons (Number);
+      if Order.Holds_Fire then
+         Reload := Wait;
+         return;
+      elsif Laser.Point_Defence then
          if not Fires_At_Missile then
             Reload := Wait;
             return;
          end if;
       elsif Laser.Breaks_Walls then
-         if not Fires_At_Wall then
+         if not Fires_At (World.Find (Order.Target))
+           and then not Fires_At_Wall
+         then
             Reload := Wait;
             return;
          end if;
-      elsif not (Threat > 0
+      elsif not Fires_At (World.Find (Order.Target))
+        and then not (Threat > 0
               and then not Has_Point_Defence
               and then Can_Fire (World.Missiles (Threat).Position,
                                  Flock.Missiles.Radius))

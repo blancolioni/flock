@@ -1825,7 +1825,14 @@ procedure Flock_Tests is
                   Keeps_Course => True,
                   Protects     => 3,
                   Protected_Middle   => (0.0, 16.0, 0.0),
-                  Protected_Velocity => (1.0, 0.0, 0.0));
+                  Protected_Velocity => (1.0, 0.0, 0.0),
+                  Has_ECM    => True,
+                  ECM_In     => 0.71,
+                  ECM_Energy => 100.0,
+                  ECM_Cost   => 50.0,
+                  ECM_Radius => 150.0,
+                  Pods       => 4,
+                  Pod_In     => 1.0);
       Weapons : constant Weapon_Report_Array :=
                  [(Reach => 100.0, others => <>),
                   (Reach => 150.0, Mount => (0.0, 1.0, 0.0), Limit => -0.5,
@@ -2154,6 +2161,14 @@ procedure Flock_Tests is
              and then Seen (8#100242#) = 16#4180#
              and then Seen (8#100252#) = 16#3F80#
              and then Seen (8#102102#) = 8#400#);
+      Check ("computers: ECM and pods",
+             Seen (8#100264#) = 1
+             and then Seen (8#100266#) = 8
+             and then Seen (8#100272#) = 16#42C8#
+             and then Seen (8#100276#) = 16#4248#
+             and then Seen (8#100302#) = 16#4316#
+             and then Seen (8#100304#) = 4
+             and then Seen (8#100306#) = 10);
       Check ("computers: the table of missiles",
              Seen (8#106000#) = 11
              and then Seen (8#106002#) = 0
@@ -2312,6 +2327,21 @@ procedure Flock_Tests is
              and then Orders_Of (8#160110#, 1)
                       = (Holds_Bow => True, others => <>)
              and then Orders_Of (8#160072#, 16#7FC0#).Bow = Zero);
+
+      Check ("computers: orders for ECM and pods",
+             Orders_Of (8#160112#, 1) = (ECM => Yes, others => <>)
+             and then Orders_Of (8#160112#, 2) = (ECM => No, others => <>)
+             and then Orders_Of (8#160114#, 1) = (Pods => Yes, others => <>)
+             and then Orders_Of (8#160114#, 2) = (Pods => No, others => <>));
+      Check ("computers: orders for each weapon",
+             Orders_Of (8#160200#, 300)
+             = (Weapons => [1 => (Target => 300, others => <>),
+                            others => <>],
+                others  => <>)
+             and then Orders_Of (8#160276#, 16#FFFF#)
+                      = (Weapons => [32 => (Holds_Fire => True, others => <>),
+                                     others => <>],
+                         others  => <>));
 
       Check ("computers: a program cannot change its tables",
              Failure_Of ([8#005037#, 8#100000#, Stay]) /= "");
@@ -3006,6 +3036,273 @@ procedure Flock_Tests is
             Check ("computers: a program can steer a trader",
                    Dot (World.Boid (1).Velocity, Way) < -9.0);
          end;
+      end;
+
+      declare
+         --  What gunner.s does in one step
+
+         Gun     : constant Weapon_Report :=
+                     (Reach => 150.0, Turret => True, others => <>);
+         Against : constant Weapon_Report :=
+                     (Gun with delta Point_Defence => True);
+
+         function Flown
+           (Gap       : Real;
+            Has_Bands : Boolean := False;
+            Has_ECM   : Boolean := True;
+            Guns      : Weapon_Report_Array := [Gun, Gun])
+            return Orders_Type;
+         --  With a missile this close, or none for zero. The ship attacks
+         --  number 9.
+
+         -----------
+         -- Flown --
+         -----------
+
+         function Flown
+           (Gap       : Real;
+            Has_Bands : Boolean := False;
+            Has_ECM   : Boolean := True;
+            Guns      : Weapon_Report_Array := [Gun, Gun])
+            return Orders_Type
+         is
+            Computer : Computer_Type :=
+                         Create (Program_File ("gunner.bin"));
+         begin
+            Show (Computer,
+                  Situation
+                    ([],
+                     Missiles =>
+                       (if Gap = 0.0 then []
+                        else [(Id => 1, Gap => Gap, others => <>)]),
+                     Now      =>
+                       (Ship with delta
+                          Has_Bands => Has_Bands, Has_ECM => Has_ECM),
+                     Guns     => Guns));
+            Run (Computer, 2.0);
+            pragma Assert (Failure (Computer) = "");
+            return Orders (Computer);
+         end Flown;
+
+      begin
+         Check ("computers: gunner.s uses ECM at the last moment",
+                Flown (0.0).ECM = No
+                and then Flown (11.0).ECM = No
+                and then Flown (9.0).ECM = Yes
+                and then Flown (9.0, Has_ECM => False).ECM = No);
+         Check ("computers: and sooner on a ship with bands",
+                Flown (39.0, Has_Bands => True).ECM = Yes
+                and then Flown (41.0, Has_Bands => True).ECM = No);
+         Check ("computers: its guns all fire at one target",
+                (for all I in Flock.Ships.Weapon_Index =>
+                   Flown (0.0).Weapons (I)
+                   = (Holds_Fire => False,
+                      Target     => (if Natural (I) <= 2 then 9 else 0))));
+         Check ("computers: unless they have to stop a missile",
+                Flown (90.0).Weapons = Flown (0.0, Guns => []).Weapons
+                and then Flown (90.0, Guns => [Gun, Against]).Weapons
+                         = Flown (0.0).Weapons);
+      end;
+
+      Check ("computers: a design with ECM",
+             Message
+               ("speed 20" & LF & "program closest.bin" & LF
+                & "ecm" & LF & "mass 1" & LF & "size 1 1 1" & LF
+                & "strength 1" & LF & "energy 100" & LF & "recharge 2")
+             = "no mistake in test_boat"
+             and then Message
+               ("speed 20" & LF & "program closest.bin" & LF
+                & "ecm" & LF & "mass 1" & LF & "size 1 1 1" & LF
+                & "strength 1" & LF & "recharge 2")
+             = Folder & "boat:12: ecm has no energy");
+
+      declare
+         Jammer : constant Part_Type :=
+                    (Kind => ECM, Mass => 1.0, Extent => (0.1, 0.1, 0.1),
+                     Store | Energy => 120.0, Charging => 2.0, others => <>);
+         Broken : constant Part_Type := (Jammer with delta Worn => 10.0);
+
+         function With_ECM
+           (Program : Program_Type;
+            Part    : Part_Type := Jammer)
+            return Modular_Build
+         is (Create
+               (Flock.Ships.Kind_Scout, With_Program (Program).Parts & Part));
+
+         function Flown
+           (Ship  : Modular_Build;
+            Uses  : Boolean := True;
+            Steps : Positive := 5)
+            return Flock.Worlds.World_Type;
+         --  A ship on its own, without any missiles. Its team Uses ECM.
+
+         -----------
+         -- Flown --
+         -----------
+
+         function Flown
+           (Ship  : Modular_Build;
+            Uses  : Boolean := True;
+            Steps : Positive := 5)
+            return Flock.Worlds.World_Type
+         is
+         begin
+            return World : Flock.Worlds.World_Type := Empty_World do
+               World.Add_Boid
+                 (Flock.Boids.Boid_Type'
+                    (Id => 1, Team => 1, Position => Zero,
+                     Velocity => (1.0, 0.0, 0.0), others => <>));
+               World.Set_Ship (1, Ship, Flock.Boids.Newtonian);
+               World.Set_Fighters (1, (ECM => Uses, others => <>));
+               for Step in 1 .. Steps loop
+                  World.Step ([1 => Zero], 0.1);
+               end loop;
+            end return;
+         end Flown;
+
+         function Left (World : Flock.Worlds.World_Type) return Real
+         is (World.Build (1).Energy);
+
+         Now    : constant Program_Type :=
+                    With_Order (8#160112#, 1).Program;
+         Jams   : constant Modular_Build := With_ECM (Now);
+      begin
+         Check ("computers: ECM is used when they say so",
+                Left (Flown (Jams)) in 70.0 .. 72.0
+                and then Left (Flown (Jams, Steps => 30)) in 20.0 .. 27.0
+                and then Left (Flown (With_ECM (Code ([Stay])))) = 120.0);
+         Check ("computers: but never without the energy",
+                Left (Flown (Jams, Steps => 100)) >= 0.0
+                and then Left (Flown (Jams, Steps => 100)) < 50.0);
+         Check ("computers: nor if the team has none, or it is broken",
+                Left (Flown (Jams, Uses => False)) = 120.0
+                and then Flown (With_ECM (Now, Broken)).Boid (1).ECM_In
+                         = 0.0);
+      end;
+
+      declare
+         function Fired (Address, Value : Word) return Flock.Boids.Boid_Type;
+         --  Boid 1 after a second, with this order. Boid 3 is the enemy that
+         --  is closest to it, and 4 is another.
+
+         -----------
+         -- Fired --
+         -----------
+
+         function Fired (Address, Value : Word) return Flock.Boids.Boid_Type
+         is
+            World : Flock.Worlds.World_Type := Empty_World;
+         begin
+            for I in Boid_Id range 1 .. 4 loop
+               World.Add_Boid
+                 (Flock.Boids.Boid_Type'
+                    (Id       => I,
+                     Team     => (if I <= 2 then 1 else 2),
+                     Position =>
+                       (case I is
+                           when 1      => Zero,
+                           when 2      => (0.0, 0.0, -40.0),
+                           when 3      => (60.0, 0.0, 0.0),
+                           when others => (80.0, 0.0, 40.0)),
+                     Velocity => (1.0, 0.0, 0.0),
+                     others   => <>));
+            end loop;
+            World.Set_Ship
+              (1, With_Order (Address, Value), Flock.Boids.Newtonian);
+            World.Set_Ship (2, Pilot, Flock.Boids.Newtonian);
+            World.Set_Fighters (1);
+            World.Set_Fighters (2);
+            for Step in 1 .. 10 loop
+               World.Step ([1 .. 4 => Zero], 0.1);
+            end loop;
+            return World.Boid (1);
+         end Fired;
+
+         Free   : constant Flock.Boids.Boid_Type := Fired (8#160200#, 0);
+         Split  : constant Flock.Boids.Boid_Type := Fired (8#160202#, 4);
+         Friend : constant Flock.Boids.Boid_Type := Fired (8#160202#, 2);
+         Holds  : constant Flock.Boids.Boid_Type :=
+                    Fired (8#160202#, 16#FFFF#);
+      begin
+         Check ("computers: each turret fires at what they order",
+                Free.Shots (1).Hit = 3
+                and then Free.Shots (2).Hit = 3
+                and then Split.Target = 3
+                and then Split.Shots (1).Hit = 3
+                and then Split.Shots (2).Hit = 4);
+         Check ("computers: but not at a friend",
+                Friend.Shots (2).Hit = 3);
+         Check ("computers: a weapon can hold its fire",
+                Holds.Shots (1).Time = Free.Shots (1).Time
+                and then Holds.Shots (2).Time < 0.2
+                and then Free.Shots (2).Time > 0.4);
+         --  It fires once before the computer has its first tables
+      end;
+
+      declare
+         function Launched (Missiles, Pods : Word)
+                            return Flock.Boids.Boid_Type;
+         --  A ship of the wall after a second near another, if it has these
+         --  orders for its missiles and its pods
+
+         function Towed (Boid : Flock.Boids.Boid_Type) return Natural
+         is ([for Pod of Boid.Pods when Pod => 1]'Reduce ("+", 0));
+
+         --------------
+         -- Launched --
+         --------------
+
+         function Launched (Missiles, Pods : Word)
+                            return Flock.Boids.Boid_Type
+         is
+            World    : Flock.Worlds.World_Type := Empty_World;
+            Wall     : constant Modular_Build :=
+                         Flock.Builds.Modular.Files.Read
+                           (Folder & "ship-of-the-wall.ship");
+            Computer : constant Part_Type :=
+                         (Kind     => Flock.Builds.Modular.Computer,
+                          Mass     => 1.0,
+                          Extent   => (0.1, 0.1, 0.1),
+                          Speed    => 20.0,
+                          Program  =>
+                            Code ([8#012737#, Missiles, 8#160002#,
+                                   8#012737#, Pods, 8#160114#, Stay]),
+                          others   => <>);
+         begin
+            for I in Boid_Id range 1 .. 2 loop
+               World.Add_Boid
+                 (Flock.Boids.Boid_Type'
+                    (Id => I, Team => Team_Id (I),
+                     Position => (0.0, 0.0, 200.0 * Real (I)),
+                     Velocity => (1.0, 0.0, 0.0), others => <>));
+            end loop;
+            World.Set_Ship
+              (1, Create (Flock.Ships.Kind_Capital_Ship,
+                          Wall.Parts & Computer),
+               Flock.Boids.Newtonian);
+            World.Set_Ship (2, Wall, Flock.Boids.Newtonian);
+            for Team in Team_Id range 1 .. 2 loop
+               World.Set_Fighters
+                 (Team, (Missiles => Flock.Worlds.Fire_Early,
+                         Pods     => 1, others => <>));
+            end loop;
+            for Step in 1 .. 10 loop
+               World.Step ([1 .. 2 => Zero], 0.1);
+            end loop;
+            return World.Boid (1);
+         end Launched;
+
+         Full : constant Natural := Launched (2, 0).Missiles;
+      begin
+         Check ("computers: the order for missiles is for pods too",
+                Towed (Launched (0, 0)) = 0
+                and then Launched (0, 0).Missiles < Full
+                and then Towed (Launched (2, 0)) = 1);
+         Check ("computers: unless they have an order of their own",
+                Towed (Launched (2, 1)) = 0
+                and then Launched (2, 1).Missiles = Full
+                and then Towed (Launched (0, 2)) = 1
+                and then Launched (0, 2).Missiles < Full);
       end;
 
       declare
