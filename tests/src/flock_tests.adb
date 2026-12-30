@@ -2181,6 +2181,68 @@ procedure Flock_Tests is
             Check ("lance: never at a wall that is nearly empty",
                    Fired > 0 and then Worth);
          end;
+
+         --  A light cruiser, and a ship of the wall that guards its walls
+         --  against it or not, side by side
+
+         declare
+            function Meeting
+              (Guards : Boolean;
+               Apart  : Real;
+               Steps  : Natural;
+               Guard  : Modular_Build := Waller)
+               return Flock.Worlds.World_Type;
+
+            function Shows_Band
+              (World : Flock.Worlds.World_Type)
+               return Boolean
+            is (World.Boid (2).Hiding
+                and then abs World.Boid (2).Attitude.Up.X > 0.7);
+
+            -------------
+            -- Meeting --
+            -------------
+
+            function Meeting
+              (Guards : Boolean;
+               Apart  : Real;
+               Steps  : Natural;
+               Guard  : Modular_Build := Waller)
+               return Flock.Worlds.World_Type
+            is
+               Habits : constant Flock.Worlds.Fighter_Type :=
+                          (Calm with delta Guards_Walls => Guards);
+            begin
+               return World : Flock.Worlds.World_Type :=
+                 Duel (To_Right, 0, Habits, Guard, Apart)
+               do
+                  World.Set_Ship (1, Cruiser, Flock.Boids.Newtonian);
+                  for Step in 1 .. Steps loop
+                     World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+                  end loop;
+               end return;
+            end Meeting;
+
+         begin
+            Check ("guarding walls: a band turns to a lance in reach",
+                   Shows_Band (Meeting (True, 60.0, 20)));
+            Check ("guarding walls: not if that is not a habit",
+                   not Meeting (False, 60.0, 20).Boid (2).Hiding);
+            Check ("guarding walls: not to one that is too far away",
+                   not Meeting (True, 100.0, 20).Boid (2).Hiding);
+            Check ("guarding walls: not to a ship without a lance",
+                   not Duel (To_Right, 20, Calm, Waller, 60.0)
+                         .Boid (2).Hiding);
+            Check ("guarding walls: a ship with a lance does not",
+                   not Meeting (True, 60.0, 20, Cruiser).Boid (2).Hiding);
+            Check ("guarding walls: it backs away before that",
+                   Meeting (True, 100.0, 1).Backs_Away
+                     (Meeting (True, 100.0, 1).Boid (2))
+                   and then not Meeting (True, 160.0, 1).Backs_Away
+                     (Meeting (True, 160.0, 1).Boid (2))
+                   and then not Meeting (False, 100.0, 1).Backs_Away
+                     (Meeting (False, 100.0, 1).Boid (2)));
+         end;
       end Test_Lance;
 
       ----------------------------

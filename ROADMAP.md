@@ -66,6 +66,7 @@ that measure whether the flock does what it should.
 - Milestone 31, closing to gun range (`--close-in`)
 - Milestone 33, waves from two sides (`--tactics=pincer`)
 - Milestone 35, a weapon against walls (`--ships=ships/light-cruiser.ship`)
+- Milestone 37, guarding against lances (`--guard-walls`)
 
 ## Milestones
 
@@ -827,10 +828,40 @@ Light cruisers against one ship of the wall, for up to five minutes, with 40 bat
   without won 34 of 40, and lost none.
 - With guns that did 300 damage and everything reaching 70 m, two light cruisers won 15 of 16. That was too
   good for ships with 40% of the weight, so the guns are weaker now and reach less far.
-- Pilots do not know about lances. A ship of the wall could turn a band to a light cruiser that comes
-  close, or stay out of its reach.
+- Pilots did not know about lances yet. The numbers are from before
+  [milestone 37](#37-guarding-against-lances-done), or with `--guard-walls=off`.
+- In a line of battle, eight light cruisers lost 78 of 80 battles against three ships of the wall, and won
+  none. The line stays 120 m away, where their lances and guns do nothing.
 
 ### 36. Breaking off
 
 The side that is losing rolls behind its bands and leaves. The battle ends as a retreat or a draw, instead of
 when the time is up. This does not break a stalemate, but it is how they end in the books.
+
+### 37. Guarding against lances (done)
+
+The guns of a ship of the wall reach three times as far as a lance, and a band stops it. So pilots now do two
+things, unless `--guard-walls=off`:
+
+- They roll a band to an enemy whose lance reaches them and is loaded, or will be within a second.
+- They back away when a lance is less than 40 m from reaching them.
+
+Light cruisers against ships of the wall, for up to five minutes, with 80 battles for each row:
+
+| Ships | Without guarding: won, lost, undecided | With guarding: won, lost, undecided |
+|---|---|---|
+| 2 against 1 | 11, 61, 8 | 1, 66, 13 |
+| 3 against 1 | 43, 22, 15 | 4, 32, 44 |
+| 4 against 1 | 68, 6, 6 | 15, 7, 58 |
+| 5 against 1 | 75, 0, 5 | 26, 3, 51 |
+| 8 against 3 | 7, 16, 57 | 1, 10, 69 |
+
+- The two work best together. In shorter trials with four light cruisers against one, these won 36 of 40
+  without guarding, 12 when it only rolled, 21 when it only backed away, and 6 when it did both.
+- It costs decisions. Most battles against four or five light cruisers are now undecided after five minutes,
+  because a ship of the wall cannot fire at a ship that it turns a band to.
+- A ship with a lance of its own does not guard. When light cruisers did, none was lost on either side in
+  40 battles of four against four. If only one team did, it lost more ships than the other.
+- A ship whose lances are all broken does guard.
+- We also let a ship keep an empty wall to the enemy while another lance was loaded, to save its good one.
+  That made no clear difference, so we left it out.

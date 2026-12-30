@@ -291,6 +291,9 @@ package Flock.Ships is
    --  to the length of the ship. This is as close to Near as that can be, or
    --  to where the bow points now if Near is no help.
 
+   function Has_Lance (Ship : Performance_Type) return Boolean
+   is (for some I in 1 .. Ship.Weapon_Count => Ship.Weapons (I).Breaks_Walls);
+
    function Launches_Salvos (Ship : Performance_Type) return Boolean
    is (for some Count of Ship.Tubes => Count > 0);
 

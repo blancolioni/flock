@@ -13,6 +13,14 @@ private package Flock.Worlds.Combat is
    --  who does not have to aim can turn the tougher end of the ship to the
    --  target instead, which may be the back.
 
+   function Fears_Lance
+     (World  : World_Type'Class;
+      Boid   : Flock.Boids.Boid_Type;
+      Margin : Non_Negative_Real)
+      return Boolean;
+   --  Whether Boid guards its walls, and is not further than Margin outside
+   --  the reach of an enemy's lance, whether that can fire now or not
+
    function Meets_Wave
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)

@@ -51,6 +51,10 @@ package body Flock.Worlds.Combat is
    --  ship of the wall needs about 8 to turn by a right angle, but few waves
    --  come from far enough away for that.
 
+   Almost_Loaded : constant := 1.0;
+   --  A pilot starts to roll a band to a lance this many seconds before it
+   --  can fire again. That is about how long it takes.
+
    type Hash is mod 2 ** 64;
 
    function Chance
@@ -129,12 +133,39 @@ package body Flock.Worlds.Combat is
    --  Where to point the bow to turn a side to the nearest missile that
    --  chases Boid
 
+   function Guards_Walls
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Fights_In_Bands (World, Boid)
+       and then World.Fighters (Boid.Team).Guards_Walls
+       and then not Flock.Ships.Has_Lance (Boid.Ship));
+
+   function Has_Lance_Near
+     (World       : World_Type'Class;
+      Boid, Other : Flock.Boids.Boid_Type;
+      Margin      : Non_Negative_Real;
+      Loaded_In   : Non_Negative_Real)
+      return Boolean;
+   --  Whether Other is an enemy whose lance reaches Boid, or would from this
+   --  much closer, and can fire within this many seconds
+
+   function Hides_From_Lance
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Guards_Walls (World, Boid)
+       and then
+         (for some Other of World.Boids =>
+            Has_Lance_Near (World, Boid, Other, 0.0, Almost_Loaded)));
+
    function Roll_To_Hide
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
       return Real;
    --  How far to roll to put the bands between Boid and the wave that is
-   --  close, or as many enemies as possible if its walls are weak
+   --  close, or else the enemies whose lances are. If there are none, its
+   --  walls are weak, and it hides from as many enemies as possible.
 
    procedure Shoot
      (World     : in out World_Type'Class;
@@ -417,6 +448,20 @@ package body Flock.Worlds.Combat is
       end loop;
    end Choose_Targets;
 
+   -----------------
+   -- Fears_Lance --
+   -----------------
+
+   function Fears_Lance
+     (World  : World_Type'Class;
+      Boid   : Flock.Boids.Boid_Type;
+      Margin : Non_Negative_Real)
+      return Boolean
+   is (Guards_Walls (World, Boid)
+       and then
+         (for some Other of World.Boids =>
+            Has_Lance_Near (World, Boid, Other, Margin, Real'Last)));
+
    -----------
    -- Fight --
    -----------
@@ -532,13 +577,15 @@ package body Flock.Worlds.Combat is
             Boid.Hiding :=
               Fights_In_Bands (World, Boid)
               and then
-                (case World.Fighters (Boid.Team).Rolls_Away is
-                    when Never           => False,
-                    when From_Waves      => Wave_Is_Close (World, Boid),
-                    when With_Weak_Walls =>
-                      (for all Wall of Boid.Ship.Walls =>
-                         Wall < (if Boid.Hiding then Good_Wall
-                                 else Weak_Wall)));
+                (Hides_From_Lance (World, Boid)
+                 or else
+                   (case World.Fighters (Boid.Team).Rolls_Away is
+                       when Never           => False,
+                       when From_Waves      => Wave_Is_Close (World, Boid),
+                       when With_Weak_Walls =>
+                         (for all Wall of Boid.Ship.Walls =>
+                            Wall < (if Boid.Hiding then Good_Wall
+                                    else Weak_Wall))));
          end if;
       end loop;
       Stop_Drones (World);
@@ -551,6 +598,38 @@ package body Flock.Worlds.Combat is
       Choose_Targets (World);
       Missile_Combat.Launch (World, Time_Step);
    end Fight;
+
+   --------------------
+   -- Has_Lance_Near --
+   --------------------
+
+   function Has_Lance_Near
+     (World       : World_Type'Class;
+      Boid, Other : Flock.Boids.Boid_Type;
+      Margin      : Non_Negative_Real;
+      Loaded_In   : Non_Negative_Real)
+      return Boolean
+   is
+      use Flock.Ships;
+   begin
+      if not Has_Lance (Other.Ship)
+        or else not Is_Enemy (World, Boid, Other)
+      then
+         return False;
+      end if;
+
+      declare
+         Gap : constant Real :=
+                 Norm (Flock.Boids.Offset (Boid, Other))
+                 - Flock.Boids.Girth (Boid);
+      begin
+         return
+           (for some I in 1 .. Other.Ship.Weapon_Count =>
+              Other.Ship.Weapons (I).Breaks_Walls
+              and then Gap <= Other.Ship.Weapons (I).Reach + Margin
+              and then Other.Reloads (I) <= Loaded_In);
+      end;
+   end Has_Lance_Near;
 
    ----------------
    -- Meets_Wave --
@@ -662,7 +741,16 @@ package body Flock.Worlds.Combat is
    begin
       --  A band on one side is as good as one on the other. So take the
       --  mean of twice the angle to each enemy, and halve that.
-      if World.Fighters (Boid.Team).Rolls_Away = From_Waves then
+      if Hides_From_Lance (World, Boid)
+        and then not (World.Fighters (Boid.Team).Rolls_Away = From_Waves
+                      and then Wave_Is_Close (World, Boid))
+      then
+         for Other of World.Boids loop
+            if Has_Lance_Near (World, Boid, Other, 0.0, Almost_Loaded) then
+               Add (Other.Position);
+            end if;
+         end loop;
+      elsif World.Fighters (Boid.Team).Rolls_Away = From_Waves then
          for Missile of World.Missiles loop
             if Is_Close (Boid, Missile) then
                Add (Missile.Position);

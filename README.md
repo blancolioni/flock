@@ -430,10 +430,18 @@ missiles arrive from two sides. It is good to watch, but it usually loses agains
 
 `ships/light-cruiser.ship` is a fifth of the weight, and much weaker. But it has a lance on each side,
 after the grav lance in "On Basilisk Station", which empties a wall at once however full it is. It reaches
-only 60 m, does no damage to the ship, and takes 20 seconds to recharge. A band stops it. One light cruiser
-nearly always loses against a ship of the wall, and four nearly always win. Three make a good fight:
+only 60 m, does no damage to the ship, and takes 20 seconds to recharge. A band stops it.
+
+Pilots of ships with bands guard their walls against it. They roll a band to a lance that reaches them and
+is loaded, and back away when one comes within about 100 m. They cannot fire at that ship while the band is in
+between. A ship that has a lance of its own does not do this, because it has to come close. A ship of the
+wall that guards its walls usually survives three light cruisers. With `--guard-walls=off` they destroy
+it about half of the time:
 
     bin/flock-driver --scenario=battle --ships=ships/light-cruiser.ship,ships/ship-of-the-wall.ship --boids=3,1 --steps=3000
+    bin/flock-driver --scenario=battle --ships=ships/light-cruiser.ship,ships/ship-of-the-wall.ship --boids=3,1 --steps=3000 --guard-walls=off
+
+Do not put light cruisers in a line of battle: it stays too far away for their lances and guns.
 
 ## Your own designs
 

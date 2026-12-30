@@ -142,6 +142,11 @@ package Flock.Worlds is
          --  to attack it from two sides. Only with Keeps_Line.
          Rolls_Away          : Roll_Choice := From_Waves;
          --  Only for pilots of ships with bands who show their best side
+         Guards_Walls        : Boolean := True;
+         --  Whether ships with bands roll one of them to an enemy whose lance
+         --  can empty a wall, and back away from it. Those with a lance of
+         --  their own have to come close to use it, and never do this. Only
+         --  for pilots who show their best side.
          Closes_In           : Boolean := False;
          --  Whether ships whose design fights from far away with missiles
          --  come within reach of their guns when hardly any missiles of the
@@ -175,6 +180,13 @@ package Flock.Worlds is
       return Non_Negative_Real;
    --  How far Boid stays from its target because its design says so. This is
    --  zero if it does not, or if its pilot has decided to close in.
+
+   function Backs_Away
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether Boid should get further from its target, because an enemy with
+   --  a lance is too close
 
    function Is_Closing_In
      (World : World_Type;

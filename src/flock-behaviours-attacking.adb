@@ -101,6 +101,7 @@ package body Flock.Behaviours.Attacking is
          --  come closer than it has to
          Share    : constant Real :=
                       (if Gap >= Slow_At then 1.0
+                       elsif World.Backs_Away (Boid) then -1.0
                        elsif Gap <= Stop_At
                        then (if Boid.Ship.Hangar_Count > 0
                                and then Flock.Ships.Is_Large (Target.Ship)

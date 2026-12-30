@@ -111,6 +111,21 @@ package body Flock.Worlds is
    end Add_Obstacle;
 
    ----------------
+   -- Backs_Away --
+   ----------------
+
+   function Backs_Away
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is
+      Safe_Distance : constant := 40.0;
+      --  How far to stay outside the reach of a lance
+   begin
+      return Combat.Fears_Lance (World, Boid, Margin => Safe_Distance);
+   end Backs_Away;
+
+   ----------------
    -- Can_Arrive --
    ----------------
 
