@@ -5126,9 +5126,12 @@ procedure Flock_Tests is
         (Attitude  : Attitude_Type;
          Direction : Vector_3)
          return Natural
-      is ([for I in 1 .. Scout.Weapon_Count =>
-             (if Turret_Covers (Scout.Weapons (I), Attitude, Direction)
+      is ([for I in 1 .. Natural (Scout.Weapon_Count) =>
+             (if Turret_Covers
+                (Scout.Weapons (Flock.Ships.Weapon_Index (I)),
+                 Attitude, Direction)
               then 1 else 0)]'Reduce ("+", 0));
+      --  GNAT 16 wants an integer index here
 
       -----------
       -- After --
