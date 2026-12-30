@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DEFAULT_LAYOUT, frameOf, layoutOf, project, readings } from '../src/cockpit.js';
+import { DEFAULT_LAYOUT, frameOf, gaugeColour, layoutOf, project, readings } from '../src/cockpit.js';
 import { findEyes } from '../src/eyes.js';
 import { parseRecording } from '../src/recording.js';
 
@@ -89,6 +89,19 @@ test('counts fuel, missiles and pods', () => {
   assert.deepEqual([none.fuel, none.stock, none.pods, none.warnings], [null, null, null, []]);
 });
 
+test('has a gauge for each part, by kind', () => {
+  const design = { parts: ['hull', 'fuel_tank', 'hull'].map((kind) => ({
+    kind, position: [0, 0, 0], extent: [1, 1, 1],
+  })) };
+  const r = recording([ship(1, 1, [0, 0, 0], { parts: [1, 0.4, 0] }), ship(2, 1, [0, 0, 9]), ship(3, 2, [9, 0, 0])], { design });
+  const [damaged, asNew, plain] = r.boids.map((boid) => readings(r, boid, 0).damage);
+  assert.deepEqual(damaged, [{ kind: 'hull', conditions: [1, 0] }, { kind: 'fuel tank', conditions: [0.4] }]);
+  assert.deepEqual(asNew, [{ kind: 'hull', conditions: [1, 1] }, { kind: 'fuel tank', conditions: [1] }]);
+  assert.deepEqual(plain, []); // not made from parts
+  assert.deepEqual([1, 0.99, 0.5, 0.49, 0.25, 0.24, 0].map(gaugeColour),
+    ['green', 'yellow', 'yellow', 'orange', 'orange', 'red', 'red']);
+});
+
 test('sees little without sensors', () => {
   const near = ship(2, 2, [0, 0, 40]);
   const far = ship(3, 2, [0, 0, 60]);
@@ -96,7 +109,6 @@ test('sees little without sensors', () => {
   const now = readings(r, r.boids[0], 0);
   assert.equal(now.range, 50);
   assert.deepEqual(now.contacts.map((c) => c.boid.id), [2]);
-  assert.deepEqual(now.damage, ['sensors']);
   assert.equal(now.warnings[0].text, 'No sensors');
 });
 

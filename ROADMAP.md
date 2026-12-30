@@ -71,6 +71,7 @@ that measure whether the flock does what it should.
 - Milestone 35, a weapon against walls (`--ships=ships/light-cruiser.ship`)
 - Milestone 37, guarding against lances (`--guard-walls`)
 - Milestone 38, pods that can be destroyed (`--pods`)
+- Milestone 40, damage gauges in the cockpit (no options)
 
 ## Milestones
 
@@ -966,8 +967,9 @@ They should add the time that it takes to turn the engine the right way, and cou
 has left. This matters most for large ships. Measure how many crash, and what it costs in battles where the
 enemy gets to see an open end.
 
-### 40. Damage gauges in the cockpit
+### 40. Damage gauges in the cockpit (done)
 
-The cockpit only lists the parts of the ship that are broken, so a part that is nearly broken goes unnoticed. Add
-gauges with one bar for each component. A bar is green at 100%, yellow down to 50%, orange down to 25%, and red
-below that. A ship of the wall has about 40 parts, so the bars have to be small or grouped by kind.
+The cockpit only listed the parts of the ship that are broken, so a part that was nearly broken went unnoticed.
+Now the `damage` component has one bar for each part, in a row for each kind. A bar is green at 100%, yellow
+down to 50%, orange down to 25%, and red below that. A broken part is an empty red box. Ships that are not made
+from parts have no gauges. The panel next to the view still lists what is broken.

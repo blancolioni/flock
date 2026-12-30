@@ -584,7 +584,7 @@ what you list. Otherwise you get the default, which has all of these:
 | `shields`, `walls` | For ships that have them |
 | `missiles` | How many are left aboard, for ships that carry them |
 | `pods` | A light for each missile pod: bright while the ship tows it, dark once it is launched, and red if it was destroyed |
-| `damage` | The parts that are broken |
+| `damage` | A small bar for each part, for ships made from parts: green as new, yellow down to 50%, orange down to 25%, and red below that. A broken part is an empty red box |
 | `warnings` | Missiles that come in, a hull that is nearly gone, little fuel, no missiles left, and lost bands or sensors |
 
 `ships/ship-of-the-wall.ship` and `ships/missile-ship.ship` have a cockpit of their own.

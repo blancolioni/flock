@@ -1,5 +1,5 @@
 import { onShip } from './band-hits.js';
-import { brokenParts, frameAt, isLarge, sampleTrack, strengthName } from './recording.js';
+import { frameAt, isLarge, sampleTrack, strengthName } from './recording.js';
 
 // What a pilot sees around the view, worked out from the recording. Places on a ship are
 // [ahead, above, beside] in metres, with beside to the right.
@@ -80,7 +80,6 @@ export function readings(recording, boid, time) {
   const own = newState();
   sampleTrack(boid, times, time, own);
   const targetId = boid.targets?.[frame];
-  const broken = brokenParts(recording, boid, frame);
 
   const contacts = [];
   const state = newState();
@@ -149,10 +148,25 @@ export function readings(recording, boid, time) {
     range,
     contacts: contacts.filter((c) => c.distance <= range).slice(0, MOST_CONTACTS).map(place),
     missiles: incoming.map(place),
-    damage: broken,
+    damage: partsByKind(recording, boid, frame),
     warnings,
   };
 }
+
+// The condition of each part of a ship that is made from them, such as
+// { kind: 'fuel tank', conditions: [1, 0.4] }, in the order of the design.
+function partsByKind(recording, boid, frame) {
+  const kinds = new Map();
+  (recording.designs.get(shipOf(recording, boid)) ?? []).forEach(({ kind }, i) => {
+    if (!kinds.has(kind)) kinds.set(kind, []);
+    kinds.get(kind).push(boid.parts?.[frame]?.[i] ?? 1); // the file leaves them out if all are as new
+  });
+  return [...kinds].map(([kind, conditions]) => ({ kind: kind.replaceAll('_', ' '), conditions }));
+}
+
+// The colour of the gauge of a part: only green if it is as good as new.
+export const gaugeColour = (condition) =>
+  (condition >= 1 ? 'green' : condition >= 0.5 ? 'yellow' : condition >= 0.25 ? 'orange' : 'red');
 
 // Whether all the sensors of a ship that is made from parts are broken.
 function isBlind(recording, boid, frame) {

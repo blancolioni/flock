@@ -20,7 +20,7 @@ package Flock.Cockpits is
       Missiles, Pods,
       --  Those that are left
       Damage,
-      --  The parts that are broken
+      --  How well each part is
       Warnings);
 
    subtype Overlay_Type is Component_Type range Crosshair .. Markers;

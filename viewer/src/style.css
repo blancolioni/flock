@@ -134,7 +134,16 @@ button:hover, .button:hover { background: #283145; }
 }
 .instrument h3 { margin: 0; font-size: 10px; font-weight: normal; text-transform: uppercase; letter-spacing: 0.08em; color: #6fae93; }
 .instrument strong { font-size: 14px; }
-.instrument .bad { color: #ff9b8a; }
+.parts { margin: 2px 0 0; display: grid; gap: 3px; font-size: 11px; line-height: 13px; }
+.parts div { display: grid; grid-template-columns: 84px auto; }
+.parts dd { margin: 0; display: grid; align-content: center; gap: 2px; width: 100px; }
+.parts i { display: flex; height: 7px; background: color-mix(in srgb, var(--part) 30%, #0c1a1a); border-radius: 1px; }
+.parts b { background: var(--part); border-radius: 1px; }
+.parts .green { --part: #4fc978; }
+.parts .yellow { --part: #f2d94e; }
+.parts .orange { --part: #ff9436; }
+.parts .red { --part: #ff4b3a; }
+.parts .broken-part { background: none; box-shadow: inset 0 0 0 1px var(--part); }
 .instrument .strength { margin: 0; color: inherit; }
 .instrument .strength meter { flex: 1; width: 0; min-width: 80px; }
 .engine { --strength: #ffb454; }

@@ -1,5 +1,5 @@
 import {
-  COCKPIT_FOV, distanceText, frameOf, layoutOf, LOOKS, project, readings,
+  COCKPIT_FOV, distanceText, frameOf, gaugeColour, layoutOf, LOOKS, project, readings,
 } from './cockpit.js';
 import { CockpitFrame } from './CockpitFrame.jsx';
 
@@ -85,9 +85,24 @@ const COMPONENTS = {
   ),
   damage: ({ now: { damage } }) => damage.length > 0 && (
     <Instrument name="Damage">
-      {countEach(damage).map(([part, count]) => (
-        <span className="bad" key={part}>{part}{count > 1 && ` × ${count}`}</span>
-      ))}
+      <dl className="parts">
+        {damage.map(({ kind, conditions }) => (
+          <div key={kind}>
+            <dt>{kind}</dt>
+            <dd
+              role="img"
+              aria-label={conditions.map((c) => `${Math.round(100 * c)}%`).join(', ')}
+              style={{ gridTemplateColumns: `repeat(${Math.min(conditions.length, 6)}, 1fr)` }}
+            >
+              {conditions.map((c, i) => (
+                <i className={c > 0 ? gaugeColour(c) : 'red broken-part'} key={i}>
+                  <b style={{ width: `${100 * c}%` }} />
+                </i>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </Instrument>
   ),
   warnings: ({ now: { warnings } }) => warnings.map(({ text, urgent }) => (
@@ -97,12 +112,6 @@ const COMPONENTS = {
 
 const podsText = (pods) => ['towed', 'launched', 'destroyed']
   .map((state) => `${pods.filter((pod) => pod === state).length} ${state}`).join(', ');
-
-const countEach = (names) => {
-  const counts = new Map();
-  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
-  return [...counts];
-};
 
 function Instrument({ name, children }) {
   return <div className="instrument"><h3>{name}</h3>{children}</div>;
