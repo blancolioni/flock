@@ -415,6 +415,12 @@ undecided, so let only one of them:
 
     bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=line --roll-away=on,off --steps=3000
 
+With `--close-in=on`, or `on,off` for only team 1, ships that fight from far away come within reach of
+their guns when fewer than about one in ten of their missiles hit, or when they have none left. More
+battles are settled then, but a team that does it alone usually loses:
+
+    bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=line --close-in=on --steps=6000
+
 These ships do not form a line of battle by themselves. With `--tactics=line` they do: they
 approach side by side, square to the enemy, and then all turn the same way.
 

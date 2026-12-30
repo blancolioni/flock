@@ -81,8 +81,8 @@ package body Flock.Behaviours.Attacking is
          Keep_Off : constant Real :=
                       (if Boid.Ship.Hangar_Count > 0 then Carrier_Distance
                        elsif Boid.Ship.Has_Bands
-                       then (if Boid.Ship.Fights_At > 0.0
-                             then Boid.Ship.Fights_At
+                       then (if World.Fights_At (Boid) > 0.0
+                             then World.Fights_At (Boid)
                              else Broadside_Distance)
                        else Behaviour.Stand_Off);
          Match    : constant Vector_3 :=
@@ -108,7 +108,7 @@ package body Flock.Behaviours.Attacking is
                        else (Gap - Stop_At) / (Slow_At - Stop_At));
          In_Reach : constant Boolean :=
                       Gap <= Real'Max (Flock.Ships.Reach (Boid.Ship),
-                                       Boid.Ship.Fights_At);
+                                       World.Fights_At (Boid));
          Lead     : constant Vector_3 :=
                       (if In_Reach then Zero
                        else Target.Velocity

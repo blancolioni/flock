@@ -36,7 +36,7 @@ package body Flock.Behaviours.In_Line is
                      (0.0, Real'Min
                         (1.0, (Station.Range_To_Enemy
                                - Real'Max (Behaviour.Stand_Off,
-                                           Boid.Ship.Fights_At))
+                                           World.Fights_At (Boid)))
                               / Slowing_Distance));
          Change : constant Vector_3 :=
                     Station.Way * (Station.Closing + Speed * Share)

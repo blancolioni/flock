@@ -2504,6 +2504,26 @@ procedure Flock_Tests is
                 and then Waller.Performance.Fights_At = 0.0
                 and then Closing (Waller) > 0.1
                 and then abs Closing (Sniper) < 0.01);
+         declare
+            Bold    : constant Flock.Worlds.Fighter_Type :=
+                        (Quick with delta Closes_In => True);
+            Before  : constant Flock.Worlds.World_Type :=
+                        Duel (To_Right, 1, Bold, Sniper);
+            After   : constant Flock.Worlds.World_Type :=
+                        Duel (To_Right, 900, Bold, Sniper);
+            Patient : constant Flock.Worlds.World_Type :=
+                        Duel (To_Right, 900, Quick, Sniper);
+         begin
+            Check ("closing in: not before the missiles have had a chance",
+                   not Before.Is_Closing_In (1)
+                   and then Before.Fights_At (Before.Boid (1)) = 200.0);
+            Check ("closing in: when hardly any missiles hit",
+                   After.Is_Closing_In (1)
+                   and then After.Fights_At (After.Boid (1)) = 0.0);
+            Check ("closing in: only if that is the habit of the team",
+                   not Patient.Is_Closing_In (1)
+                   and then Patient.Fights_At (Patient.Boid (1)) = 200.0);
+         end;
          Check ("bands: and launches twice as many missiles",
                 Duel (To_Right, 1, Fixed, Sniper).Missile_Counts.Launched
                 = 32);

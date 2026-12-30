@@ -42,6 +42,19 @@ package body Flock.Worlds.Missile_Combat is
    --  A pilot who can shoot at a missile only uses ECM when it is this
    --  close, in metres. That is about a second before it hits.
 
+   Memory : constant := 48.0;
+   --  A team judges its missiles by about the last this many
+
+   Hopeless : constant := 0.1;
+   --  It closes in when less than this share of them hit
+
+   procedure Learn
+     (World : in out World_Type'Class;
+      Team  : Team_Id;
+      Hit   : Boolean);
+   --  A missile of Team is gone. Take note of whether it hit a ship, and not
+   --  only its bands.
+
    function Needs_ECM
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
@@ -308,11 +321,13 @@ package body Flock.Worlds.Missile_Combat is
               + Flock.Ships.From_Ship
                   (World.Boids (Stop).Attitude, Meets.Place);
             World.Missile_Counts.Stopped := @ + 1;
+            Learn (World, Missile.Team, Hit => False);
             Explode (World, Index, Damage, Stop, Meets.Sheet);
          elsif First <= 1.0 then
             World.Missiles (Index).Position :=
               Start + (Missile.Position - Start) * First;
             World.Missile_Counts.Hit := @ + 1;
+            Learn (World, Missile.Team, Hit => True);
             Explode (World, Index, Damage);
          end if;
       end Fly_One;
@@ -594,6 +609,24 @@ package body Flock.Worlds.Missile_Combat is
       end loop;
    end Launch;
 
+   -----------
+   -- Learn --
+   -----------
+
+   procedure Learn
+     (World : in out World_Type'Class;
+      Team  : Team_Id;
+      Hit   : Boolean)
+   is
+      Now : Aim_Record :=
+              (if World.Aims.Contains (Team) then World.Aims (Team)
+               else (others => <>));
+   begin
+      Now.Hit_Share := @ + ((if Hit then 1.0 else 0.0) - @) / Memory;
+      Now.Closing_In := @ or else Now.Hit_Share < Hopeless;
+      World.Aims.Include (Team, Now);
+   end Learn;
+
    ---------------
    -- Needs_ECM --
    ---------------
@@ -623,6 +656,9 @@ package body Flock.Worlds.Missile_Combat is
       By    : Boid_Id'Base := 0)
    is
    begin
+      if Kind = Puff then
+         Learn (World, World.Missiles (Index).Team, Hit => False);
+      end if;
       World.Blasts.Append
         (Blast_Type'
            (Kind       => Kind,

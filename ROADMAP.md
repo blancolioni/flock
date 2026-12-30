@@ -63,6 +63,7 @@ that measure whether the flock does what it should.
 - Milestone 28, walls that bend beams (no options)
 - Milestone 29, large ships near a planet (`--planet`)
 - Milestone 30, turning a side to the waves (`--roll-away`)
+- Milestone 31, closing to gun range (`--close-in`)
 
 ## Milestones
 
@@ -749,3 +750,50 @@ both teams turn or neither does:
 - The numbers of milestones 20, 26, 27 and 28 are from before this. The waves of
   [milestone 27](#27-waves-that-catch-a-ship-rolling-back-tried-not-built) that come from two sides may
   be worth another try, because a ship can only turn its side to one of them at a time.
+
+### 31. Closing to gun range (done)
+
+Missile ships that all meet the waves hardly hurt each other from 200 m. With `--close-in=on`, a team whose
+missiles hit less than about one time in ten comes within reach of its guns, which do not arrive in
+waves. It does not go back. In battles of four missile ships against four, for up to ten minutes:
+
+| Who closes in | Battles | Result |
+|---|---|---|
+| Nobody | 16 | 1 decided |
+| Both teams | 24 | 10 decided |
+| One team, to 100 m | 48 | it wins 6 and loses 18 |
+| One team, to 80 m | 48 | it wins 6 and loses 17 |
+| One team, to 150 m | 48 | it wins 5 and loses 10 |
+
+- It breaks some stalemates, but whoever does it alone usually loses. So it is off unless you ask for it. We
+  have not found out why it loses.
+- It is slow, because a missile ship has only two guns on each side. Against a wall they do 40 damage per
+  second together, and it can take 1500.
+- Against ships of the wall, which have twice the guns, it made no clear difference.
+
+### 32. Concentrated fire
+
+The whole line picks one target, and its waves arrive together. In
+[milestone 27](#27-waves-that-catch-a-ship-rolling-back-tried-not-built) this did not help, or made things
+worse, but that was before ships turned a side to the waves. Measure it again.
+
+### 33. Waves from two sides
+
+Part of a team flies around the enemy, or missiles swing wide, so that waves arrive from two directions
+at once. A ship can turn its side to one of them, and to both only from some angles. This would be the
+first tactic that needs manoeuvre.
+
+### 34. Missile pods
+
+Each ship tows a few pods that it launches all at once at the start, in one wave that is large enough to
+swamp the defences. After that, the battle goes on as before.
+
+### 35. A weapon against walls
+
+As the grav lance in "On Basilisk Station": it knocks out a wall at once, but only from very close by. That
+gives a light ship a reason to get near a large one. It goes well with milestone 31.
+
+### 36. Breaking off
+
+The side that is losing rolls behind its bands and leaves. The battle ends as a retreat or a draw, instead of
+when the time is up. This does not break a stalemate, but it is how they end in the books.

@@ -51,6 +51,7 @@ procedure Flock.Driver is
    Shields     : aliased GNAT.Strings.String_Access;
    Describe    : aliased Boolean := False;
    Best_Side   : aliased GNAT.Strings.String_Access;
+   Close_In    : aliased GNAT.Strings.String_Access;
    Roll_Away   : aliased GNAT.Strings.String_Access;
    Tactics     : aliased GNAT.Strings.String_Access;
    Ships       : aliased GNAT.Strings.String_Access;
@@ -333,6 +334,7 @@ procedure Flock.Driver is
        Shows_Best_Side => Is_On ("--best-side", Best_Side.all, Team, True),
        Keeps_Line => Chosen_Tactics (Team) = Line,
        Rolls_Away => Chosen_Roll (Team),
+       Closes_In => Is_On ("--close-in", Close_In.all, Team, False),
        Mothership_Cost =>
          (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
        others => <>);
@@ -880,6 +882,14 @@ procedure Flock.Driver is
            & " convoy. A,B gives each team its own.",
          Argument    => "BEST");
       Define_Switch
+        (Config, Close_In'Access,
+         Long_Switch => "--close-in=",
+         Help        =>
+           "on or off (default): whether ships that fight from far away come"
+           & " within reach of their guns when hardly any missiles hit, for"
+           & " battle and convoy. A,B gives each team its own.",
+         Argument    => "CLOSE");
+      Define_Switch
         (Config, Roll_Away'Access,
          Long_Switch => "--roll-away=",
          Help        =>
@@ -1123,6 +1133,8 @@ begin
          raise Usage_Error with "--shields is only for battle and convoy";
       elsif Best_Side.all /= "" then
          raise Usage_Error with "--best-side is only for battle and convoy";
+      elsif Close_In.all /= "" then
+         raise Usage_Error with "--close-in is only for battle and convoy";
       elsif Roll_Away.all /= "" then
          raise Usage_Error with "--roll-away is only for battle and convoy";
       end if;

@@ -139,6 +139,12 @@ package Flock.Worlds is
          --  same way when they show the enemy a side
          Rolls_Away          : Roll_Choice := From_Waves;
          --  Only for pilots of ships with bands who show their best side
+         Closes_In           : Boolean := False;
+         --  Whether ships whose design fights from far away with missiles
+         --  come within reach of their guns when hardly any missiles of the
+         --  team hit, and when they have none left. They do not go back.
+         --  This settles more battles, but a team that does it alone loses
+         --  more of them.
       end record;
 
    procedure Set_Fighters
@@ -159,6 +165,19 @@ package Flock.Worlds is
       Boid  : Flock.Boids.Boid_Type)
       return Boolean;
    --  Whether Boid is part of a line of battle
+
+   function Fights_At
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Non_Negative_Real;
+   --  How far Boid stays from its target because its design says so. This is
+   --  zero if it does not, or if its pilot has decided to close in.
+
+   function Is_Closing_In
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean;
+   --  Whether Team has given up on fighting from far away
 
    function Has_Fighters (World : World_Type) return Boolean;
 
@@ -487,6 +506,17 @@ private
    package Fighter_Maps is
      new Ada.Containers.Ordered_Maps (Team_Id, Fighter_Type);
 
+   type Aim_Record is
+      record
+         Hit_Share  : Real    := 1.0;
+         --  Of the last missiles of a team, roughly how many hit. Teams
+         --  start out with high hopes.
+         Closing_In : Boolean := False;
+      end record;
+
+   package Aim_Maps is
+     new Ada.Containers.Ordered_Maps (Team_Id, Aim_Record);
+
    package Build_Maps is
      new Ada.Containers.Indefinite_Ordered_Maps
        (Boid_Id, Flock.Builds.Build_Interface'Class,
@@ -534,6 +564,8 @@ private
          Missiles   : Flock.Missiles.Missile_Vectors.Vector;
          Blasts     : Blast_Vectors.Vector;
          Missile_Counts : Missile_Counts_Type;
+         Aims       : Aim_Maps.Map;
+         --  How well the missiles of each team do, once some are gone
          Alarm      : Alarm_Type;
          Caught     : Boid_Id_Vectors.Vector;
          Touching   : Boid_Pair_Sets.Set;
@@ -588,6 +620,25 @@ private
        and then not Boid.Retreating
        and then World.Is_Fighter (Boid.Team)
        and then World.Fighters (Boid.Team).Keeps_Line);
+
+   function Is_Closing_In
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean
+   is (World.Is_Fighter (Team)
+       and then World.Fighters (Team).Closes_In
+       and then World.Aims.Contains (Team)
+       and then World.Aims (Team).Closing_In);
+
+   function Fights_At
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Non_Negative_Real
+   is (if World.Is_Fighter (Boid.Team)
+         and then World.Fighters (Boid.Team).Closes_In
+         and then (Boid.Missiles = 0
+                   or else World.Is_Closing_In (Boid.Team))
+       then 0.0 else Boid.Ship.Fights_At);
 
    function Shield_Conditions
      (World : World_Type;
