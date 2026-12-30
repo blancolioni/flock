@@ -70,6 +70,22 @@ package Flock.Computers is
          --  How much damage each end can take, more or less
          Walls     : Flock.Ships.Wall_Array := [others => 0.0];
          --  How full they are, from zero to one
+         Has_Goal     : Boolean := False;
+         --  Whether there is somewhere that its team should go
+         Goal         : Flock.Vectors.Vector_3;
+         --  Where that is from the ship, and in its directions
+         Goal_Radius  : Non_Negative_Real := 0.0;
+         --  How close is close enough
+         Goal_Is_Safe : Boolean := False;
+         --  Whether the ship is out of danger once it is there
+         Keeps_Course : Boolean := False;
+         --  Whether it should go there and not fly to its target
+         Protects     : Natural := 0;
+         --  How many ships are left that it should protect, wherever they are
+         Protected_Middle   : Flock.Vectors.Vector_3;
+         Protected_Velocity : Flock.Vectors.Vector_3;
+         --  Where their middle is, and how fast it moves compared with the
+         --  ship, in its directions
       end record;
 
    type Part_Report is
@@ -129,6 +145,8 @@ package Flock.Computers is
          Has_Lance     : Boolean := False;
          Is_Dangerous  : Boolean := False;
          --  Whether that lance reaches the ship, and can fire soon or now
+         Is_Protected  : Boolean := False;
+         --  Whether it is one that the ship should protect
       end record;
 
    type Contact_Report_Array is array (Positive range <>) of Contact_Report;

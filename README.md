@@ -614,12 +614,14 @@ floating point, emulated by [pdp11](https://github.com/blancolioni/pdp11). Only 
 rigours of space. Or starships are so complicated that the most powerful computers of the future are PDP-11s
 in comparison.
 
-`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are eight more to try in its
+`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are ten more to try in its
 place: `close-in.s` does the same as `--close-in=on`, and `keep-away.s` stays 140 m from the target, which is a
 good way to fight light fighters with `--flight=newtonian`. `attack.s` steers the ship itself, and
 `pilot.s` does that too, but also flees, dodges missiles and evades fire when the pilot would. Both are for
 small ships with that same flight. `best-side.s` rolls and turns a small ship like this one, and `wall.s` a
 [ship of the wall](#ships-of-the-wall), while the pilot steers. Change the `program` line of the ship to use them.
+
+    bin/flock-driver --scenario=battle --ships=ships/computer-scout.ship,scout --boids=10,10
 
 Two more are for a team of ships of the wall, whose computers work together with [messages](#messages):
 
@@ -628,9 +630,13 @@ Two more are for a team of ships of the wall, whose computers work together with
 - `line.s` keeps a line of battle, without `--tactics=line`. With a `speed` of 20 it takes two steps for each
   decision in a team of four. It fights better with 40, which is enough for one step.
 
-Their design has no computer, so add one, like the one below, to a copy of `ships/ship-of-the-wall.ship`.
+The last two are for a [convoy](#convoys). `escort.s` protects the traders: it attacks the enemy that threatens them
+most, and stays with them if there is none. `trader.s` flies a trader to safety, and dodges missiles.
+With `escort.bin` in the scouts:
 
-    bin/flock-driver --scenario=battle --ships=ships/computer-scout.ship,scout --boids=10,10
+    bin/flock-driver --scenario=convoy --ships=trader,light-fighter,ships/computer-scout.ship
+
+Ships of the wall and traders have no computer, so add one, like the one below, to a copy of the design in `ships`.
 
 To change the program, assemble it with [macro-11](https://github.com/blancolioni/macro-11):
 
@@ -692,7 +698,7 @@ use the memory below 100000 as it likes, and cannot write to its tables.
 | 100110 | Where the ship is in the world (vector, in the directions of the world) |
 | 100124 | The reach of the weapon that reaches furthest (float) |
 | 100130 | How many seconds the ship takes to turn around (float) |
-| 100134 | Flags, added up: 1 the ship retreats, 2 it has to point its bow at a target to use all its weapons, 4 it has bands |
+| 100134 | Flags, added up, in octal: 1 the ship retreats, 2 it has to point its bow at a target to use all its weapons, 4 it has bands, 10 there is somewhere to go, 20 it is safe there, 40 the ship should keep its course and not fly to its target |
 | 100136 | How many weapons there are |
 | 100140 | The number of the ship itself |
 | 100142 | The number of the ship that hit it last, or zero |
@@ -703,6 +709,11 @@ use the memory below 100000 as it likes, and cannot write to its tables.
 | 100174 | The same for the back |
 | 100200 | How full the wall on the left is, from 0 to 1 (float) |
 | 100204 | The same for the right |
+| 100210 | Where the team should go, from where the ship is now (vector) |
+| 100224 | How close to that is close enough, in metres (float) |
+| 100230 | How many ships are left that this one should protect |
+| 100234 | Where the middle of those is, from where the ship is now (vector). It knows this from any distance |
+| 100250 | The velocity of that middle, compared with that of the ship (vector) |
 | 101000 | Up to 64 parts of 8 bytes, in the order of the design |
 | 102000 | Up to 64 contacts of 32 bytes, nearest first |
 | 106000 | Up to 64 missiles that chase the ship, of 32 bytes, nearest first |
@@ -726,7 +737,7 @@ A vector is three floats: forward, up and right, as in a design. `ldv` loads it 
 | In a contact | What |
 |---|---|
 | 0 | Its number |
-| 2 | Flags, added up, in octal: 1 enemy, 2 large ship, 4 present target, 10 attacked by a teammate, 20 carries thargons, 40 shows a band, 100 has a lance, 200 that lance reaches us and can fire within a second |
+| 2 | Flags, added up, in octal: 1 enemy, 2 large ship, 4 present target, 10 attacked by a teammate, 20 carries thargons, 40 shows a band, 100 has a lance, 200 that lance reaches us and can fire within a second, 400 one to protect |
 | 4 | The gap between the hulls, in metres (float) |
 | 10 | Where it is, from the centre of the ship to its centre (vector) |
 | 24 | Its velocity compared with that of the ship (vector) |
@@ -770,7 +781,8 @@ With the velocity and the seconds a program steers the ship. The velocity is in 
 Write the seconds last, because that gives the order. The ship then remembers the velocity in the directions of the
 world, so that it stays the same while the ship turns. For a new velocity, write the seconds again.
 
-A ship that is steered like this does not fly to its target, flee, dodge, evade or keep a line by itself: that
+A ship that is steered like this does not fly to its target or destination, flee, dodge, evade, escort or keep a
+line by itself: that
 is up to the program. The pilot still fires, keeps clear of rocks and other ships, stays up near a planet, and
 takes a fighter that its carrier calls back home. The bow still turns to the target when the engine is not needed.
 

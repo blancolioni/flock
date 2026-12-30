@@ -1817,7 +1817,15 @@ procedure Flock_Tests is
                   Acceleration => 4.0,
                   Has_Bands => True,
                   Toughness => [200.0, 100.0],
-                  Walls     => [0.5, 1.0]);
+                  Walls     => [0.5, 1.0],
+                  Has_Goal     => True,
+                  Goal         => (8.0, 0.0, -2.0),
+                  Goal_Radius  => 40.0,
+                  Goal_Is_Safe => False,
+                  Keeps_Course => True,
+                  Protects     => 3,
+                  Protected_Middle   => (0.0, 16.0, 0.0),
+                  Protected_Velocity => (1.0, 0.0, 0.0));
       Weapons : constant Weapon_Report_Array :=
                  [(Reach => 100.0, others => <>),
                   (Reach => 150.0, Mount => (0.0, 1.0, 0.0), Limit => -0.5,
@@ -1837,7 +1845,8 @@ procedure Flock_Tests is
                     Has_Lance => True, Is_Dangerous => True);
 
       Friend : constant Contact_Report :=
-                 (Near with delta Id => 6, Is_Enemy => False);
+                 (Near with delta
+                    Id => 6, Is_Enemy => False, Is_Protected => True);
 
       function Situation
         (Contacts  : Contact_Report_Array;
@@ -2114,7 +2123,7 @@ procedure Flock_Tests is
              and then Seen (8#100122#) = 16#4100#
              and then Seen (8#100126#) = 16#4316#
              and then Seen (8#100132#) = 16#4000#
-             and then Seen (8#100134#) = 7);
+             and then Seen (8#100134#) = 8#57#);
       Check ("computers: ends and walls",
              Seen (8#100172#) = 16#4348#
              and then Seen (8#100176#) = 16#42C8#
@@ -2137,6 +2146,14 @@ procedure Flock_Tests is
              and then Seen (8#116056#) = 16#3F80#
              and then Seen (8#116066#) = 16#BF00#
              and then Seen (8#116100#) = 0);
+      Check ("computers: they say where to go, and whom to protect",
+             Seen (8#100212#) = 16#4100#
+             and then Seen (8#100222#) = 16#C000#
+             and then Seen (8#100226#) = 16#4220#
+             and then Seen (8#100230#) = 3
+             and then Seen (8#100242#) = 16#4180#
+             and then Seen (8#100252#) = 16#3F80#
+             and then Seen (8#102102#) = 8#400#);
       Check ("computers: the table of missiles",
              Seen (8#106000#) = 11
              and then Seen (8#106002#) = 0
@@ -2865,6 +2882,130 @@ procedure Flock_Tests is
          Check ("computers: a lone ship leaves this to the pilot",
                 Flown ("line").Orders.Steer_In = 0.0
                 and then Flown ("line").Orders.Bow = Zero);
+      end;
+
+      declare
+         --  What trader.s and escort.s do in one step
+
+         Calm    : constant Ship_Report :=
+                     (Ship with delta
+                        Retreats => False,
+                        Velocity => (0.0, 2.0, 0.0),
+                        Goal     => (0.0, 0.0, 700.0),
+                        Protected_Middle => (0.0, 0.0, 120.0));
+         Trader  : constant Contact_Report :=
+                     (Id => 6, Position => (0.0, 0.0, 90.0),
+                      Is_Protected => True, others => <>);
+         Close   : constant Contact_Report :=
+                     (Id => 5, Position => (0.0, 0.0, -80.0),
+                      Is_Enemy => True, others => <>);
+         Danger  : constant Contact_Report :=
+                     (Close with delta Id => 7, Position => (0.0, 0.0, 100.0));
+         Chaser  : constant Missile_Report :=
+                     (Id => 1, Gap => 47.0, Position => (50.0, 0.0, 0.0),
+                      others => <>);
+
+         function Flown
+           (Program  : String;
+            Ship     : Ship_Report := Calm;
+            Contacts : Contact_Report_Array := [];
+            Missiles : Missile_Report_Array := [])
+            return Orders_Type;
+
+         function Is_Near (Left, Right : Vector_3) return Boolean
+         is (Norm (Left - Right) < 1.0E-3);
+
+         -----------
+         -- Flown --
+         -----------
+
+         function Flown
+           (Program  : String;
+            Ship     : Ship_Report := Calm;
+            Contacts : Contact_Report_Array := [];
+            Missiles : Missile_Report_Array := [])
+            return Orders_Type
+         is
+            Computer : Computer_Type :=
+                         Create (Program_File (Program & ".bin"));
+         begin
+            Show (Computer,
+                  Situation (Contacts, Missiles, Now => Ship, Guns => []));
+            Run (Computer, 20.0);
+            pragma Assert (Failure (Computer) = "");
+            return Orders (Computer);
+         end Flown;
+
+      begin
+         Check ("computers: trader.s goes where it should",
+                Is_Near (Flown ("trader").Velocity, (0.0, 0.0, 8.0))
+                and then Flown ("trader").Steer_In = 5.0);
+         Check ("computers: and slows down there",
+                Is_Near
+                  (Flown ("trader",
+                          (Calm with delta
+                             Goal => (0.0, 0.0, 10.0))).Velocity,
+                   (0.0, 0.0, 4.0)));
+         Check ("computers: it dodges a missile first",
+                Is_Near
+                  (Flown ("trader", Missiles => [Chaser]).Velocity,
+                   (-0.94 * 4.0, 2.0, 0.0)));
+         Check ("computers: and leaves it to the pilot if it can go nowhere",
+                Flown ("trader",
+                       (Calm with delta Has_Goal => False)).Steer_In = 0.0);
+         Check ("computers: escort.s attacks who threatens the others",
+                Flown ("escort",
+                       Contacts => [Close, Trader, Danger]).Target = 7);
+         Check ("computers: or the closest, if there are no others",
+                Flown ("escort", (Calm with delta Protects => 0),
+                       [Close, Danger]).Target = 5);
+         Check ("computers: but nobody who is no danger to them",
+                Flown ("escort", Contacts => [Close, Trader]).Target = 0);
+         Check ("computers: then it stays with them",
+                Is_Near
+                  (Flown ("escort", Contacts => [Close, Trader]).Velocity,
+                   (1.0, 2.0, 15.0))
+                and then Is_Near
+                  (Flown ("escort",
+                          (Calm with delta
+                             Protected_Middle =>
+                               (0.0, 0.0, 20.0))).Velocity,
+                   (1.0, 2.0, 0.0)));
+      end;
+
+      declare
+         --  A trader does what the program says, and not what its pilot would
+
+         World : Flock.Worlds.World_Type := Flock.Scenarios.Convoy ([1, 1], 1);
+         Teams : Flock.Behaviours.Team_Behaviours;
+
+         function Flight
+           (Unused_Team : Team_Id)
+            return Flock.Boids.Flight_Model
+         is (Flock.Boids.Newtonian);
+
+         function Chosen_Ship
+           (Unused_Team : Team_Id)
+            return Flock.Builds.Build_Interface'Class
+         is (With_Program
+               (Code ([8#012737#, 16#C120#, 8#160042#,
+                       8#012737#, 16#4000#, 8#160056#, Stay])));
+         --  Fly backwards at 10 m/s, from where the ship is pointing at first
+      begin
+         Teams.Set_Team
+           (1, Flock.Scenarios.Convoy_Behaviours (Flocking => False));
+         World.Set_Fighters (1, Flock.Scenarios.Convoy_Habits (1));
+         Flock.Scenarios.Set_All_Ships
+           (World, Flight'Access, Chosen_Ship'Access);
+         declare
+            Way : constant Vector_3 := World.Boid (1).Attitude.Forward;
+         begin
+            for Step in 1 .. 150 loop
+               Flock.Simulation.Step (World, Teams, 0.1);
+            end loop;
+            Check ("computers: a program can steer a trader",
+                   Dot (World.Boid (1).Velocity, Way) < -9.0);
+         end;
       end;
 
       declare

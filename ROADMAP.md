@@ -1351,3 +1351,36 @@ Some results of earlier milestones, which were with pilots who always evaded, ar
 
 The conclusions still hold, but light fighters are more dangerous to a convoy, and it costs less to attack the same
 target together.
+
+### 49. Faster or more reliable ship computers
+
+Give speed a price, and let a design run several copies of a program that vote, so that it survives a hit. See
+[issue 10](https://github.com/blancolioni/flock/issues/10).
+
+### 50. A mission for ship computers (done)
+
+Programs did not know what their ship was there for. Now the tables say where its team should go, whether it is safe
+there, and whether the ship should keep its course. They also say which contacts to protect, and where the middle of
+all of those is. The [README](README.md#ship-computers) describes them. The program of a trader can steer it now, too.
+
+- `ships/trader.s` flies a trader to its destination, and dodges missiles that no turret can shoot down.
+- `ships/escort.s` attacks the enemy that is closest to the traders and to itself, and otherwise stays with them.
+
+What we found, from 60 convoys for each number, with 6 traders, 12 light fighters and 4 scouts:
+
+| Traders that arrive, of 6 | They fly as a flock | They fly alone |
+|---|---|---|
+| Pilots | 2.6 | 3.4 |
+| `trader.s` | 2.5 | 3.4 |
+| `escort.s` | 2.6 | 3.4 |
+| Both | 2.5 | 3.4 |
+
+- The programs do as well as the pilots. The averages are accurate to about 0.1.
+- `trader.s` takes about 25 instructions while there are no missiles. `escort.s` takes about 190 with one enemy in
+  sight, but 1080 with 12 enemies and 6 traders, because it compares them all. Then it takes three steps to decide.
+- Runs without computers are the same as before, byte for byte.
+
+### 51. Orders for each weapon
+
+Let a program use ECM, launch pods, hold fire, and choose what each turret fires at. See
+[issue 12](https://github.com/blancolioni/flock/issues/12).

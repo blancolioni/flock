@@ -55,36 +55,7 @@ package body Flock.Worlds.Advice is
    function Ship
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
-      return Flock.Computers.Ship_Report
-   is (Time      => World.Time,
-       Position  => Boid.Position,
-       Velocity  => Flock.Ships.To_Ship (Boid.Attitude, Boid.Velocity),
-       Forward   => Boid.Attitude.Forward,
-       Up        => Boid.Attitude.Up,
-       Top_Speed => Flock.Boids.Top_Speed (Boid),
-       Fuel      => World.Fuel_Share (Boid.Id),
-       Fights_At => Pilot_Fights_At (World, Boid),
-       Hit_Share =>
-         (if World.Aims.Contains (Boid.Team)
-          then World.Aims (Boid.Team).Hit_Share else 1.0),
-       Missiles  => Boid.Missiles,
-       Target    => Boid.Target,
-       Reach     => Flock.Ships.Reach (Boid.Ship),
-       Turn_Time =>
-         Flock.Ships.Time_To_Turn (Boid.Ship, Flock.Boids.Full_Circle / 2.0),
-       Retreats  => Boid.Retreating,
-       Must_Aim  => Flock.Ships.Must_Aim (Boid.Ship),
-       Id        => Boid.Id,
-       Hit_By    => Boid.Hit_By,
-       Hit_Ago   => Real'Max (0.0, World.Time - Boid.Last_Hit),
-       Hit_From  =>
-         (if Boid.Hit_By = 0 then Zero
-          else Flock.Ships.To_Ship
-                 (Boid.Attitude, Boid.Hit_From - Boid.Position)),
-       Acceleration => Boid.Max_Thrust / Boid.Mass,
-       Has_Bands => Boid.Ship.Has_Bands,
-       Toughness => Boid.Toughness,
-       Walls     => Boid.Ship.Walls);
+      return Flock.Computers.Ship_Report;
 
    function Weapon
      (Laser     : Flock.Ships.Laser_Type;
@@ -272,7 +243,9 @@ package body Flock.Worlds.Advice is
                     Flock.Boids.Shows_Band (Neighbour, Boid.Position),
                   Has_Lance     => Flock.Ships.Has_Lance (Neighbour.Ship),
                   Is_Dangerous  =>
-                    Combat.Is_In_Danger (World, Boid, Neighbour)));
+                    Combat.Is_In_Danger (World, Boid, Neighbour),
+                  Is_Protected  =>
+                    Neighbour.Team = World.Fighters (Boid.Team).Protects));
          end if;
       end Add;
 
@@ -418,6 +391,85 @@ package body Flock.Worlds.Advice is
          end loop;
       end return;
    end Parts;
+
+   ----------
+   -- Ship --
+   ----------
+
+   function Ship
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Flock.Computers.Ship_Report
+   is
+      Has_Goal : constant Boolean := World.Has_Goal (Boid.Team);
+      Friends  : constant Team_Id'Base :=
+                   World.Fighters (Boid.Team).Protects;
+      Count    : Natural := 0;
+      Middle   : Vector_3 := Zero;
+      Moving   : Vector_3 := Zero;
+   begin
+      if Friends > 0 then
+         for Other of World.Boids loop
+            if Other.Team = Friends then
+               Count := @ + 1;
+               Middle := @ + Other.Position;
+               Moving := @ + Other.Velocity;
+            end if;
+         end loop;
+      end if;
+      return
+        (Time      => World.Time,
+         Position  => Boid.Position,
+         Velocity  => Flock.Ships.To_Ship (Boid.Attitude, Boid.Velocity),
+         Forward   => Boid.Attitude.Forward,
+         Up        => Boid.Attitude.Up,
+         Top_Speed => Flock.Boids.Top_Speed (Boid),
+         Fuel      => World.Fuel_Share (Boid.Id),
+         Fights_At => Pilot_Fights_At (World, Boid),
+         Hit_Share =>
+           (if World.Aims.Contains (Boid.Team)
+            then World.Aims (Boid.Team).Hit_Share else 1.0),
+         Missiles  => Boid.Missiles,
+         Target    => Boid.Target,
+         Reach     => Flock.Ships.Reach (Boid.Ship),
+         Turn_Time =>
+           Flock.Ships.Time_To_Turn
+             (Boid.Ship, Flock.Boids.Full_Circle / 2.0),
+         Retreats  => Boid.Retreating,
+         Must_Aim  => Flock.Ships.Must_Aim (Boid.Ship),
+         Id        => Boid.Id,
+         Hit_By    => Boid.Hit_By,
+         Hit_Ago   => Real'Max (0.0, World.Time - Boid.Last_Hit),
+         Hit_From  =>
+           (if Boid.Hit_By = 0 then Zero
+            else Flock.Ships.To_Ship
+                   (Boid.Attitude, Boid.Hit_From - Boid.Position)),
+         Acceleration => Boid.Max_Thrust / Boid.Mass,
+         Has_Bands => Boid.Ship.Has_Bands,
+         Toughness => Boid.Toughness,
+         Walls     => Boid.Ship.Walls,
+         Has_Goal  => Has_Goal,
+         Goal      =>
+           (if Has_Goal
+            then Flock.Ships.To_Ship
+              (Boid.Attitude,
+               World.Goal (Boid.Team).Position - Boid.Position)
+            else Zero),
+         Goal_Radius  =>
+           (if Has_Goal then World.Goal (Boid.Team).Radius else 0.0),
+         Goal_Is_Safe => World.Is_Haven (Boid.Team),
+         Keeps_Course => World.Fighters (Boid.Team).Keeps_Course,
+         Protects     => Count,
+         Protected_Middle   =>
+           (if Count = 0 then Zero
+            else Flock.Ships.To_Ship
+              (Boid.Attitude, Middle / Real (Count) - Boid.Position)),
+         Protected_Velocity =>
+           (if Count = 0 then Zero
+            else Flock.Ships.To_Ship
+              (Boid.Attitude,
+               Moving / Real (Count) - Boid.Velocity)));
+   end Ship;
 
    ---------------
    -- Teammates --

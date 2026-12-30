@@ -70,6 +70,11 @@ package body Flock.Computers is
    Ship_Back      : constant Address_Type := 8#174#;
    Ship_Left      : constant Address_Type := 8#200#;
    Ship_Right     : constant Address_Type := 8#204#;
+   Ship_Goal      : constant Address_Type := 8#210#;
+   Ship_Goal_Radius : constant Address_Type := 8#224#;
+   Ship_Protects  : constant Address_Type := 8#230#;
+   Ship_Protected_Middle   : constant Address_Type := 8#234#;
+   Ship_Protected_Velocity : constant Address_Type := 8#250#;
 
    Part_Kind      : constant Address_Type := 8#0#;
    Part_Health    : constant Address_Type := 8#2#;
@@ -665,7 +670,8 @@ package body Flock.Computers is
           + (if Contact.Is_Mothership then 8#20# else 0)
           + (if Contact.Shows_Band then 8#40# else 0)
           + (if Contact.Has_Lance then 8#100# else 0)
-          + (if Contact.Is_Dangerous then 8#200# else 0));
+          + (if Contact.Is_Dangerous then 8#200# else 0)
+          + (if Contact.Is_Protected then 8#400# else 0));
 
       Is_Ready : Boolean;
    begin
@@ -699,7 +705,10 @@ package body Flock.Computers is
       Put (Ship_Table, Ship_Flags,
            (if Ship.Retreats then 1 else 0)
            + (if Ship.Must_Aim then 2 else 0)
-           + (if Ship.Has_Bands then 4 else 0));
+           + (if Ship.Has_Bands then 4 else 0)
+           + (if Ship.Has_Goal then 8#10# else 0)
+           + (if Ship.Goal_Is_Safe then 8#20# else 0)
+           + (if Ship.Keeps_Course then 8#40# else 0));
       Put (Ship_Table, Ship_Weapons, Weapon_Count);
       Put (Ship_Table, Ship_Id, Natural (Ship.Id));
       Put (Ship_Table, Ship_Hit_By, Natural (Ship.Hit_By));
@@ -710,6 +719,11 @@ package body Flock.Computers is
       Put (Ship_Table, Ship_Back, Ship.Toughness (Flock.Ships.Back));
       Put (Ship_Table, Ship_Left, Ship.Walls (Flock.Ships.Left_Side));
       Put (Ship_Table, Ship_Right, Ship.Walls (Flock.Ships.Right_Side));
+      Put (Ship_Table, Ship_Goal, Ship.Goal);
+      Put (Ship_Table, Ship_Goal_Radius, Ship.Goal_Radius);
+      Put (Ship_Table, Ship_Protects, Ship.Protects);
+      Put (Ship_Table, Ship_Protected_Middle, Ship.Protected_Middle);
+      Put (Ship_Table, Ship_Protected_Velocity, Ship.Protected_Velocity);
 
       Part_Table.Bytes := [others => 0];
       for I in 1 .. Part_Count loop

@@ -388,7 +388,13 @@ package body Flock.Scenarios is
          List.Append
            (Flock.Behaviours.Dodging.Dodging_Behaviour'(Share => 0.94),
             Weight   => 1.0,
-            Priority => 3);
+            Priority => 3,
+            Tactical => True);
+         List.Append
+           (Flock.Behaviours.Steering.Steering_Behaviour'(null record),
+            Weight   => 1.0,
+            Priority => 5);
+         --  In the place of all that is tactical
       end return;
    end Convoy_Behaviours;
 
@@ -1009,7 +1015,8 @@ package body Flock.Scenarios is
               (Speed            => Character.Speed,
                Slowing_Distance => 20.0,
                Response_Time    => 5.0),
-            Weight => 1.0);
+            Weight   => 1.0,
+            Tactical => True);
          List.Append
            (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
               (Look_Ahead => 10.0,
