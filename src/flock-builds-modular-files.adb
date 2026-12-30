@@ -866,8 +866,8 @@ package body Flock.Builds.Modular.Files is
                   & ", so choose another name", 0);
          elsif Fitted (Weapon) > Flock.Ships.Max_Weapons then
             Fail ("a ship can have at most 32 weapons", 0);
-         elsif Fitted (Computer) > 1 then
-            Fail ("a ship can have only one computer", 0);
+         elsif Fitted (Computer) > Flock.Computers.Max_Computers then
+            Fail ("a ship can have at most 8 computers", 0);
          elsif Fitted (ECM) > 1 then
             Fail ("a ship can have only one ecm", 0);
          elsif Fitted (Shield_Generator) > 1 then

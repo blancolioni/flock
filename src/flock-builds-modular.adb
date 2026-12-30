@@ -156,22 +156,17 @@ package body Flock.Builds.Modular is
       return Left / Strength;
    end Condition;
 
-   --------------------
-   -- Computer_Speed --
-   --------------------
+   ---------------
+   -- Computers --
+   ---------------
 
-   overriding function Computer_Speed
+   overriding function Computers
      (Build : Modular_Build)
-      return Non_Negative_Real
-   is
-   begin
-      for Part of Build.Parts loop
-         if Part.Kind = Computer and then Works (Part) then
-            return Part.Speed * Build.Power;
-         end if;
-      end loop;
-      return 0.0;
-   end Computer_Speed;
+      return Flock.Computers.Unit_Array
+   is ([for Part of Build.Parts when Part.Kind = Computer =>
+          (Program => Part.Program,
+           Speed   =>
+             (if Works (Part) then Part.Speed * Build.Power else 0.0))]);
 
    -----------
    -- Count --
@@ -759,23 +754,6 @@ package body Flock.Builds.Modular is
       end loop;
       return (if Output >= Needs then 1.0 else Output / Needs);
    end Power;
-
-   -------------
-   -- Program --
-   -------------
-
-   overriding function Program
-     (Build : Modular_Build)
-      return Flock.Computers.Program_Type
-   is
-   begin
-      for Part of Build.Parts loop
-         if Part.Kind = Computer then
-            return Part.Program;
-         end if;
-      end loop;
-      return Flock.Computers.No_Program;
-   end Program;
 
    -------------
    -- Recover --

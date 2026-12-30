@@ -105,15 +105,10 @@ package Fragile_Builds is
       return Boolean
    is (False);
 
-   overriding function Program
+   overriding function Computers
      (Build : Fragile_Build)
-      return Flock.Computers.Program_Type
-   is (Flock.Computers.No_Program);
-
-   overriding function Computer_Speed
-     (Build : Fragile_Build)
-      return Non_Negative_Real
-   is (0.0);
+      return Flock.Computers.Unit_Array
+   is ([]);
 
    overriding function Part_Reports
      (Build : Fragile_Build)

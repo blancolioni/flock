@@ -102,7 +102,7 @@ package body Flock.Worlds is
       World.Add_Boid (Crewed);
       World.Builds.Insert (Boid.Id, Build);
       Fill_Decks (World, Boid.Id, Build);
-      Fit_Computer (World, Boid.Id, Build);
+      Fit_Computers (World, Boid.Id, Build);
    end Add_Boid;
 
    ------------------
@@ -357,25 +357,37 @@ package body Flock.Worlds is
       return 0;
    end Find;
 
-   ------------------
-   -- Fit_Computer --
-   ------------------
+   -------------------
+   -- Fit_Computers --
+   -------------------
 
-   procedure Fit_Computer
+   procedure Fit_Computers
      (World : in out World_Type'Class;
       Id    : Boid_Id;
       Build : Flock.Builds.Build_Interface'Class)
    is
-      use type Flock.Computers.Program_Type;
+      Units : constant Flock.Computers.Unit_Array := Build.Computers;
+      Rack  : Rack_Type;
    begin
       World.Computers.Exclude (Id);
       World.Order_Book.Exclude (Id);
       World.Messages.Exclude (Id);
-      if Build.Program /= Flock.Computers.No_Program then
-         World.Computers.Insert (Id, Flock.Computers.Create (Build.Program));
-         Note_Failure (World, Id);
+      if Units'Length > 0 then
+         for I in Units'Range loop
+            declare
+               Computer : Flock.Computers.Computer_Type;
+            begin
+               Flock.Computers.Start
+                 (Computer, Units (I).Program, Rack.Shared,
+                  Number => I, Count => Units'Length);
+               Note_Failure (World, Id, Computer);
+               Rack.List.Append
+                 (Computer_Record'(Computer => Computer, others => <>));
+            end;
+         end loop;
+         World.Computers.Insert (Id, Rack);
       end if;
-   end Fit_Computer;
+   end Fit_Computers;
 
    ------------------------
    -- For_Each_Neighbour --
@@ -673,11 +685,11 @@ package body Flock.Worlds is
    ------------------
 
    procedure Note_Failure
-     (World : in out World_Type'Class;
-      Id    : Boid_Id)
+     (World    : in out World_Type'Class;
+      Id       : Boid_Id;
+      Computer : Flock.Computers.Computer_Type)
    is
-      Message : constant String :=
-                  Flock.Computers.Failure (World.Computers (Id));
+      Message : constant String := Flock.Computers.Failure (Computer);
    begin
       if Message /= "" then
          World.Computer_Failures.Append
@@ -878,7 +890,7 @@ package body Flock.Worlds is
             Flock.Boids.Board (Boid, Build, Flight);
             World.Builds.Include (Boid.Id, Build);
             Fill_Decks (World, Boid.Id, Build);
-            Fit_Computer (World, Boid.Id, Build);
+            Fit_Computers (World, Boid.Id, Build);
             World.Largest := Real'Max (@, Boid.Radius);
          end if;
       end loop;

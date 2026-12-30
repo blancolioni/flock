@@ -5,11 +5,11 @@ private with Ada.Finalization;
 
 package Flock.Computers is
 
-   --  The computers that ships can have to choose their tactics. Each is a
-   --  PDP-11 with floating point and a program of its own, which finds what
-   --  the ship knows in tables in its memory, and leaves its orders there.
-   --  Only this package knows about the emulator. The README describes the
-   --  tables.
+   --  The computers that ships can have to choose their tactics, one or more
+   --  for each ship. Each is a PDP-11 with floating point and a program of
+   --  its own, which finds what the ship knows in tables in its memory, and
+   --  leaves its orders there. Only this package knows about the emulator.
+   --  The README describes the tables.
 
    Program_Size : constant := 8#100000#;
    --  How many bytes there are for a program, its data and its stack
@@ -27,6 +27,20 @@ package Flock.Computers is
 
    overriding function "=" (Left, Right : Program_Type) return Boolean;
    --  Whether they have the same bytes
+
+   Max_Computers : constant := 8;
+   --  How many a ship can have
+
+   type Unit_Type is
+      record
+         Program : Program_Type;
+         Speed   : Non_Negative_Real := 0.0;
+         --  Milliseconds of its own time that the program gets in each
+         --  second. Zero if the computer does not work.
+      end record;
+
+   type Unit_Array is array (Positive range <>) of Unit_Type;
+   --  The computers of a ship, as they are now
 
    type Ship_Report is
       record
@@ -285,6 +299,14 @@ package Flock.Computers is
          Weapons   : Weapon_Order_Array := [others => <>];
       end record;
 
+   function Combine (First, Second : Orders_Type) return Orders_Type;
+   --  What First orders, and for all that it leaves to the pilot, what Second
+   --  does. A velocity belongs to its response time, and Holds_Bow to Bow.
+
+   type Shared_Memory_Type is private;
+   --  Memory that all computers of a ship can read and write. It is zero at
+   --  first.
+
    type Computer_Type is private;
    --  A copy is a computer of its own, in the same state
 
@@ -292,6 +314,15 @@ package Flock.Computers is
    with Pre => Program /= No_Program;
    --  A computer that has just started. The program has had some time to get
    --  ready for the first tables.
+
+   procedure Start
+     (Computer : out Computer_Type;
+      Program  : Program_Type;
+      Shared   : in out Shared_Memory_Type;
+      Number   : Positive := 1;
+      Count    : Positive := 1)
+   with Pre => Program /= No_Program and then Number <= Count;
+   --  The same for one of several in a ship, that can know which it is
 
    procedure Show
      (Computer  : in out Computer_Type;
@@ -313,6 +344,12 @@ package Flock.Computers is
       Milliseconds : Non_Negative_Real);
    --  Let the program run for this much of its own time. It goes on from
    --  where it was the last time.
+
+   procedure Run
+     (Computer     : in out Computer_Type;
+      Milliseconds : Non_Negative_Real;
+      Shared       : in out Shared_Memory_Type);
+   --  The same with this in its memory, which it can change
 
    function Shown_Attitude
      (Computer : Computer_Type)
@@ -351,6 +388,17 @@ private
        or else (Left.Image /= null
                 and then Right.Image /= null
                 and then Left.Image.all = Right.Image.all));
+
+   Shared_Size : constant := 8#1000#;
+
+   type Byte_Type is mod 2 ** 8;
+
+   type Shared_Byte_Array is array (0 .. Shared_Size - 1) of Byte_Type;
+
+   type Shared_Memory_Type is
+      record
+         Bytes : Shared_Byte_Array := [others => 0];
+      end record;
 
    type Hardware_Type;
    type Hardware_Reference is access Hardware_Type;

@@ -633,10 +633,27 @@ private
        (Boid_Id, Flock.Builds.Build_Interface'Class,
         "=" => Flock.Builds."=");
 
-   package Computer_Maps is
-     new Ada.Containers.Ordered_Maps
-       (Boid_Id, Flock.Computers.Computer_Type,
-        "=" => Flock.Computers."=");
+   type Computer_Record is
+      record
+         Computer : Flock.Computers.Computer_Type;
+         Works    : Boolean := False;
+         --  Whether it did in the last step
+         Orders   : Flock.Computers.Orders_Type;
+         --  Its own. Those of the ship are in the order book.
+      end record;
+
+   package Computer_Vectors is
+     new Ada.Containers.Vectors (Positive, Computer_Record);
+
+   type Rack_Type is
+      record
+         List   : Computer_Vectors.Vector;
+         Shared : Flock.Computers.Shared_Memory_Type;
+      end record;
+   --  The computers of a ship, in the order of the design
+
+   package Rack_Maps is
+     new Ada.Containers.Ordered_Maps (Boid_Id, Rack_Type);
 
    type Berth_Type is
       record
@@ -663,14 +680,15 @@ private
          --  Of where they are. Clear it when that changes.
          Builds     : Build_Maps.Map;
          --  Of the ships of these boids. Behaviours cannot see them.
-         Computers  : Computer_Maps.Map;
-         --  Of the ships that have one. They are not in the builds, which
-         --  are copied all the time.
+         Computers  : Rack_Maps.Map;
+         --  Of the ships that have any. They are not in the builds, which are
+         --  copied all the time.
          Computer_Failures : Computer_Failure_Vectors.Vector;
          Order_Book : Order_Maps.Map;
-         --  Those of computers that work
+         --  Those of ships with a computer that works
          Messages   : Message_Maps.Map;
-         --  What each of them said at the end of the last step, if anything
+         --  What each of these ships said at the end of the last step, if
+         --  anything
          Decks      : Deck_Maps.Map;
          --  The fighters that are aboard each carrier
          Sorties    : Natural           := 0;
@@ -718,16 +736,17 @@ private
       Build : Flock.Builds.Build_Interface'Class);
    --  Put fighters in the hangars of this ship, if it has any
 
-   procedure Fit_Computer
+   procedure Fit_Computers
      (World : in out World_Type'Class;
       Id    : Boid_Id;
       Build : Flock.Builds.Build_Interface'Class);
-   --  Start the computer of this ship, if it has one
+   --  Start the computers of this ship, if it has any
 
    procedure Note_Failure
-     (World : in out World_Type'Class;
-      Id    : Boid_Id);
-   --  Remember it if the computer of this ship has failed
+     (World    : in out World_Type'Class;
+      Id       : Boid_Id;
+      Computer : Flock.Computers.Computer_Type);
+   --  Remember it if this computer of this ship has failed
 
    function Computer_Failures
      (World : World_Type)

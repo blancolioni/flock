@@ -86,19 +86,45 @@ package body Flock.Worlds.Advice is
    is
       Boid : Flock.Boids.Boid_Type renames
                World.Boids.Constant_Reference (Index);
+      Units : constant Flock.Computers.Unit_Array :=
+                (if World.Computers.Contains (Boid.Id)
+                 then World.Builds (Boid.Id).Computers else []);
+
+      procedure Find_Working (Rack : in out Rack_Type);
+      --  See which computers work. The others give no orders.
+
+      ------------------
+      -- Find_Working --
+      ------------------
+
+      procedure Find_Working (Rack : in out Rack_Type) is
+      begin
+         for I in Units'Range loop
+            declare
+               Unit : Computer_Record renames Rack.List (I);
+            begin
+               Unit.Works := Units (I).Speed > 0.0
+                 and then Flock.Computers.Failure (Unit.Computer) = "";
+               if not Unit.Works then
+                  Unit.Orders := (others => <>);
+               end if;
+            end;
+         end loop;
+      end Find_Working;
+
    begin
       if not World.Computers.Contains (Boid.Id) then
          return;
-      elsif Flock.Computers.Failure (World.Computers (Boid.Id)) /= ""
-        or else World.Builds (Boid.Id).Computer_Speed = 0.0
+      end if;
+
+      Find_Working (World.Computers (Boid.Id));
+      if not (for some Unit of World.Computers (Boid.Id).List => Unit.Works)
       then
          World.Order_Book.Exclude (Boid.Id);
          return;
       end if;
 
       declare
-         Speed     : constant Non_Negative_Real :=
-                       World.Builds (Boid.Id).Computer_Speed;
          Reports   : constant Flock.Computers.Part_Report_Array :=
                        Parts (World, Boid);
          Known     : constant Contact_Vectors.Vector :=
@@ -127,39 +153,50 @@ package body Flock.Worlds.Advice is
               [for I in 1 .. Incoming.Last_Index => Incoming (I)],
             Teammate_List => [for I in 1 .. Team.Last_Index => Team (I)],
             Letter_List   => [for I in 1 .. Mail.Last_Index => Mail (I)]);
-         Orders    : Flock.Computers.Orders_Type;
-         Shown     : Flock.Ships.Attitude_Type;
+         Combined  : Flock.Computers.Orders_Type;
 
          function Is_Known_Enemy (Id : Boid_Id'Base) return Boolean
          is (for some Contact of Known =>
                Contact.Is_Enemy and then Contact.Id = Id);
-      begin
-         declare
-            Computer : Flock.Computers.Computer_Type renames
-                         World.Computers (Boid.Id);
-         begin
-            Flock.Computers.Show (Computer, Situation);
-            Flock.Computers.Run (Computer, Speed * Time_Step);
-            Orders := Flock.Computers.Orders (Computer);
-            Shown := Flock.Computers.Shown_Attitude (Computer);
-         end;
-         Note_Failure (World, Boid.Id);
-         if not Is_Known_Enemy (Orders.Target) then
-            Orders.Target := 0;
-         end if;
-         for Weapon of Orders.Weapons loop
-            if Weapon.Target > 0 and then not Is_Known_Enemy (Weapon.Target)
-            then
-               Weapon.Target := 0;
-            end if;
-         end loop;
 
-         --  The ship turns, but what it has to do does not turn with it. A
-         --  slow program gives orders for the directions that it was shown.
-         declare
-            Before : constant Flock.Computers.Orders_Type :=
-                       World.Orders (Boid);
+         procedure Consult
+           (Unit   : in out Computer_Record;
+            Speed  : Non_Negative_Real;
+            Shared : in out Flock.Computers.Shared_Memory_Type);
+         --  Let a computer work, and take note of its orders
+
+         -------------
+         -- Consult --
+         -------------
+
+         procedure Consult
+           (Unit   : in out Computer_Record;
+            Speed  : Non_Negative_Real;
+            Shared : in out Flock.Computers.Shared_Memory_Type)
+         is
+            Before : constant Flock.Computers.Orders_Type := Unit.Orders;
+            Orders : Flock.Computers.Orders_Type;
+            Shown  : Flock.Ships.Attitude_Type;
          begin
+            Flock.Computers.Show (Unit.Computer, Situation);
+            Flock.Computers.Run (Unit.Computer, Speed * Time_Step, Shared);
+            Orders := Flock.Computers.Orders (Unit.Computer);
+            Shown := Flock.Computers.Shown_Attitude (Unit.Computer);
+
+            if not Is_Known_Enemy (Orders.Target) then
+               Orders.Target := 0;
+            end if;
+            for Weapon of Orders.Weapons loop
+               if Weapon.Target > 0
+                 and then not Is_Known_Enemy (Weapon.Target)
+               then
+                  Weapon.Target := 0;
+               end if;
+            end loop;
+
+            --  The ship turns, but what it has to do does not turn with it.
+            --  A slow program gives orders for the directions that it was
+            --  shown.
             if Orders.Steered = Before.Steered then
                Orders.Steer_In := Before.Steer_In;
                Orders.Velocity := Before.Velocity;
@@ -175,8 +212,24 @@ package body Flock.Worlds.Advice is
               (if Orders.Rolled = Before.Rolled then Before.Roof
                else Normalise
                  (Flock.Ships.From_Ship (Shown, Orders.Roof)));
-         end;
-         World.Order_Book.Include (Boid.Id, Orders);
+            Unit.Orders := Orders;
+         end Consult;
+
+      begin
+         for I in Units'Range loop
+            if World.Computers (Boid.Id).List (I).Works then
+               declare
+                  Rack : Rack_Type renames World.Computers (Boid.Id);
+               begin
+                  Consult (Rack.List (I), Units (I).Speed, Rack.Shared);
+                  Combined :=
+                    Flock.Computers.Combine (Combined, Rack.List (I).Orders);
+               end;
+               Note_Failure
+                 (World, Boid.Id, World.Computers (Boid.Id).List (I).Computer);
+            end if;
+         end loop;
+         World.Order_Book.Include (Boid.Id, Combined);
       end;
    end Ask;
 
@@ -362,14 +415,18 @@ package body Flock.Worlds.Advice is
       World.Messages.Clear;
       for Position in World.Computers.Iterate loop
          declare
-            Id      : constant Boid_Id := Computer_Maps.Key (Position);
-            Message : constant Flock.Computers.Message_Type :=
-                        Flock.Computers.Message (World.Computers (Position));
+            Id      : constant Boid_Id := Rack_Maps.Key (Position);
+            Message : Flock.Computers.Message_Type :=
+                        Flock.Computers.No_Message;
          begin
-            --  A computer without orders is broken, or has not been asked
+            for Unit of World.Computers (Position).List loop
+               if Unit.Works and then Message = Flock.Computers.No_Message
+               then
+                  Message := Flock.Computers.Message (Unit.Computer);
+               end if;
+            end loop;
             if Message /= Flock.Computers.No_Message
               and then Id <= Flock.Computers.Highest_Id
-              and then World.Order_Book.Contains (Id)
             then
                World.Messages.Insert (Id, Message);
             end if;

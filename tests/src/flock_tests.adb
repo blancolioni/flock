@@ -1909,7 +1909,7 @@ procedure Flock_Tests is
       --  mov #value, @#address
 
       function Orders_Of (Address, Value : Word) return Orders_Type
-      is (Orders (Create (With_Order (Address, Value).Program)));
+      is (Orders (Create (With_Order (Address, Value).Computers (1).Program)));
 
       function Message (Computer_Lines : String) return String;
       --  What is wrong with a design that has these lines
@@ -1931,7 +1931,7 @@ procedure Flock_Tests is
         (Contacts : Contact_Report_Array)
          return Boid_Id'Base
       is
-         Computer : Computer_Type := Create (Scout.Program);
+         Computer : Computer_Type := Create (Scout.Computers (1).Program);
       begin
          Show (Computer, Situation (Contacts));
          Run (Computer, 2.0);
@@ -2225,7 +2225,7 @@ procedure Flock_Tests is
              Choice ([1 .. 90 => (Near with delta Is_Enemy => False)]) = 0);
 
       declare
-         Computer : Computer_Type := Create (Scout.Program);
+         Computer : Computer_Type := Create (Scout.Computers (1).Program);
          Copy     : Computer_Type;
          Steps    : Natural := 0;
       begin
@@ -2354,12 +2354,12 @@ procedure Flock_Tests is
              Failure_Of ([1 => Stay]) = "");
 
       Check ("computers: a design with one",
-             Scout.Program /= No_Program
-             and then Scout.Computer_Speed = 20.0
+             Scout.Computers (1).Program /= No_Program
+             and then Scout.Computers (1).Speed = 20.0
              and then Scout.Power = 1.0);
       Check ("computers: other ships have none",
-             Design (Flock.Ships.Kind_Scout).Program = No_Program
-             and then Elite.Viper.Program = No_Program);
+             Design (Flock.Ships.Kind_Scout).Computers = []
+             and then Elite.Viper.Computers = []);
       declare
          Broken  : Part_Array := Scout.Parts;
          Hungry  : Part_Array := Scout.Parts;
@@ -2377,11 +2377,12 @@ procedure Flock_Tests is
             end if;
          end loop;
          Check ("computers: a broken one does nothing",
-                Create (Flock.Ships.Kind_Scout, Broken).Computer_Speed
+                Create (Flock.Ships.Kind_Scout, Broken).Computers (1).Speed
                 = 0.0);
          Check ("computers: with half the power they are half as fast",
-                Close (Create (Flock.Ships.Kind_Scout, Hungry).Computer_Speed,
-                       10.0));
+                Close
+                  (Create (Flock.Ships.Kind_Scout, Hungry).Computers (1).Speed,
+                   10.0));
          Check ("computers: they know which part is which weapon",
                 Reports'Length = Broken'Length
                 and then
@@ -2407,13 +2408,143 @@ procedure Flock_Tests is
       Check ("computers: a design without a speed",
              Message ("program closest.bin") = Folder
                & "boat:6: computer has no speed");
-      Check ("computers: a ship has only one",
-             Message
-               ("speed 20" & LF & "program closest.bin" & LF
-                & "computer" & LF & "mass 1" & LF & "size 1 1 1" & LF
-                & "strength 1" & LF & "speed 20" & LF
-                & "program closest.bin")
-             = Folder & "boat: a ship can have only one computer");
+      declare
+         More : constant String :=
+                  LF & "computer" & LF & "mass 1" & LF & "size 1 1 1" & LF
+                  & "strength 1" & LF & "speed 20" & LF
+                  & "program closest.bin";
+         One  : constant String := "speed 20" & LF & "program closest.bin";
+      begin
+         Check ("computers: a design with eight",
+                Message (One & More & More & More & More & More & More & More)
+                = "no mistake in test_boat");
+         Check ("computers: but not with more",
+                Message
+                  (One & More & More & More & More & More & More & More
+                   & More)
+                = Folder & "boat: a ship can have at most 8 computers");
+      end;
+
+      declare
+         Nothing : constant Orders_Type := (others => <>);
+         Steers  : constant Orders_Type :=
+                     (Steer_In => 2.0, Velocity => (1.0, 0.0, 0.0),
+                      Steered  => 3, Launch => No, Holds_Bow => True,
+                      Weapons  => [2 => (Holds_Fire => True, others => <>),
+                                   others => <>],
+                      others   => <>);
+         Guns    : constant Orders_Type :=
+                     (Target => 5, Steer_In => 1.0,
+                      Velocity => (0.0, 9.0, 0.0), Steered => 1,
+                      Launch  => Yes, ECM => Yes, Bow => (0.0, 1.0, 0.0),
+                      Weapons => [1 .. 3 => (Target => 7, others => <>),
+                                  others => <>],
+                      others  => <>);
+      begin
+         Check ("computers: one that orders nothing changes nothing",
+                Combine (Nothing, Steers) = Steers
+                and then Combine (Nothing, Guns) = Guns
+                and then Combine (Guns, Nothing) = Guns);
+         Check ("computers: the first that gives an order wins",
+                Combine (Steers, Guns)
+                = (Guns with delta
+                     Steer_In => 2.0, Velocity => (1.0, 0.0, 0.0),
+                     Steered  => 3, Launch => No,
+                     Weapons  => [2 => (Holds_Fire => True, others => <>),
+                                  1 | 3 => (Target => 7, others => <>),
+                                  others => <>]));
+      end;
+
+      declare
+         type Program_List is array (Positive range <>) of Program_Type;
+
+         function Order_Of (Address, Value : Word) return Program_Type
+         is (With_Order (Address, Value).Computers (1).Program);
+
+         function Copy_Of (From, To : Word) return Program_Type
+         is (Code ([8#013737#, From, To, 8#000774#]));
+         --  mov @#from, @#to, again and again
+
+         function Ordered
+           (Programs : Program_List;
+            Broken   : Natural := 0;
+            Steps    : Positive := 3)
+            return Orders_Type;
+         --  What a scout with these computers does, near enemies 3 and 4.
+         --  One of them can be Broken.
+
+         -------------
+         -- Ordered --
+         -------------
+
+         function Ordered
+           (Programs : Program_List;
+            Broken   : Natural := 0;
+            Steps    : Positive := 3)
+            return Orders_Type
+         is
+            World : Flock.Worlds.World_Type := Empty_World;
+            Parts : constant Part_Array :=
+                      Part_Array'
+                        ([for Part of Scout.Parts
+                            when Part.Kind /= Computer => Part])
+                      & Part_Array'([for I in Programs'Range =>
+                           (Kind    => Computer,
+                            Mass    => 0.1,
+                            Extent  => (0.1, 0.1, 0.1),
+                            Worn    => (if I = Broken then 10.0 else 0.0),
+                            Speed   => 20.0,
+                            Program => Programs (I),
+                            others  => <>)]);
+         begin
+            for I in Boid_Id range 1 .. 4 loop
+               World.Add_Boid
+                 (Flock.Boids.Boid_Type'
+                    (Id       => I,
+                     Team     => (if I <= 2 then 1 else 2),
+                     Position => (40.0 * Real (I), 0.0, 9.0 * Real (I)),
+                     Velocity => (1.0, 0.0, 0.0),
+                     others   => <>));
+            end loop;
+            World.Set_Ship
+              (1, Create (Flock.Ships.Kind_Scout, Parts),
+               Flock.Boids.Newtonian);
+            World.Set_Ship (2, Pilot, Flock.Boids.Newtonian);
+            World.Set_Fighters (1);
+            World.Set_Fighters (2);
+            for Step in 1 .. Steps loop
+               World.Step ([1 .. 4 => Zero], 0.1);
+            end loop;
+            return World.Orders (World.Boid (1));
+         end Ordered;
+
+         Attack_3 : constant Program_Type := Order_Of (Order, 3);
+         Attack_4 : constant Program_Type := Order_Of (Order, 4);
+         Flee     : constant Program_Type := Order_Of (8#160012#, 1);
+         Fails    : constant Program_Type := Code ([1 => 0]);
+      begin
+         Check ("computers: two of them divide the work",
+                Ordered ([Attack_4, Flee])
+                = (Target => 4, Retreat => Yes, others => <>));
+         Check ("computers: the first in the design goes first",
+                Ordered ([Attack_4, Attack_3]).Target = 4
+                and then Ordered ([Attack_3, Attack_4]).Target = 3);
+         Check ("computers: an order that makes no sense does not count",
+                Ordered ([Order_Of (Order, 2), Attack_4]).Target = 4);
+         Check ("computers: a second one takes over from one that breaks",
+                Ordered ([Attack_4, Attack_3], Broken => 1).Target = 3
+                and then Ordered ([Fails, Attack_3]).Target = 3
+                and then Ordered ([Attack_4, Fails]).Target = 4);
+         Check ("computers: they share memory",
+                Ordered ([Order_Of (8#140776#, 4),
+                          Copy_Of (8#140776#, Order)]).Target = 4
+                and then Ordered ([Copy_Of (8#140000#, Order),
+                                   Order_Of (8#140000#, 4)]).Target = 4);
+         Check ("computers: each knows which one it is",
+                Ordered ([Flee, Flee, Copy_Of (8#100310#, Order)]).Target = 3
+                and then Ordered ([Copy_Of (8#100312#, Order),
+                                   Flee, Flee, Flee]).Target = 4);
+      end;
 
       declare
          Ordered : Flock.Worlds.World_Type := Fight (Scout, Scout);
@@ -2427,7 +2558,9 @@ procedure Flock_Tests is
          declare
             Fast     : constant := 200.0;
             Hand     : Flock.Worlds.World_Type :=
-                         Fight (With_Program (Scout.Program, Fast), Pilot);
+                         Fight
+                           (With_Program (Scout.Computers (1).Program, Fast),
+                            Pilot);
             Compiled : Flock.Worlds.World_Type :=
                          Fight
                            (With_Program
@@ -3164,7 +3297,7 @@ procedure Flock_Tests is
          is (World.Build (1).Energy);
 
          Now    : constant Program_Type :=
-                    With_Order (8#160112#, 1).Program;
+                    With_Order (8#160112#, 1).Computers (1).Program;
          Jams   : constant Modular_Build := With_ECM (Now);
       begin
          Check ("computers: ECM is used when they say so",
@@ -3511,10 +3644,12 @@ procedure Flock_Tests is
       declare
          function Heard
            (First, Second : Program_Type;
-            Steps         : Positive)
+            Steps         : Positive;
+            Silent        : Boolean := False)
             return Boid_Id'Base;
          --  What boid 1 attacks. Boid 2 is on its side, but far behind it,
-         --  and 3 and 4 are enemies ahead.
+         --  and 3 and 4 are enemies ahead. Boid 2 can have another computer,
+         --  before the one with Second, that is Silent.
 
          Listen : constant Program_Type :=
                     Code ([8#013737#, 8#114002#, Order, 8#000774#]);
@@ -3528,10 +3663,18 @@ procedure Flock_Tests is
 
          function Heard
            (First, Second : Program_Type;
-            Steps         : Positive)
+            Steps         : Positive;
+            Silent        : Boolean := False)
             return Boid_Id'Base
          is
             World : Flock.Worlds.World_Type := Empty_World;
+            Quiet : constant Part_Array :=
+                      [for Part of Pilot.Parts
+                         when Part.Kind /= Computer or else Silent => Part];
+            --  The parts without a computer, or with one that says nothing
+            Talks : constant Part_Array :=
+                      [for Part of With_Program (Second).Parts
+                         when Part.Kind = Computer => Part];
 
             procedure Add
               (Id    : Boid_Id;
@@ -3562,7 +3705,8 @@ procedure Flock_Tests is
 
          begin
             Add (1, 1, 0.0, With_Program (First));
-            Add (2, 1, -700.0, With_Program (Second));
+            Add (2, 1, -700.0,
+                 Create (Flock.Ships.Kind_Scout, Quiet & Talks));
             Add (3, 2, 60.0, With_Program (Speak));
             Add (4, 2, 120.0, Pilot);
             World.Set_Fighters (1);
@@ -3577,8 +3721,10 @@ procedure Flock_Tests is
          Check ("computers: a message arrives a step later, from any distance",
                 Heard (Listen, Speak, 1) = 3
                 and then Heard (Listen, Speak, 2) = 4);
+         Check ("computers: a ship sends the first message that it has",
+                Heard (Listen, Speak, 2, Silent => True) = 4);
          Check ("computers: messages are only for the team",
-                Heard (Listen, Pilot.Program, 5) = 3);
+                Heard (Listen, Pilot.Computers (1).Program, 5) = 3);
       end;
 
       declare
@@ -3652,7 +3798,8 @@ procedure Flock_Tests is
                         Mass     => 1.0,
                         Extent   => (0.5, 0.5, 0.5),
                         Speed    => 20.0,
-                        Program  => With_Order (8#160010#, 2).Program,
+                        Program  =>
+                          With_Order (8#160010#, 2).Computers (1).Program,
                         others   => <>)),
                 Closes_In => False));
 

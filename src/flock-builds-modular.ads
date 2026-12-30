@@ -287,14 +287,9 @@ package Flock.Builds.Modular is
    is (for some Part of Parts (Build) =>
          Part.Kind = ECM and then Works (Part));
 
-   overriding function Program
+   overriding function Computers
      (Build : Modular_Build)
-      return Flock.Computers.Program_Type;
-   --  Also if the computer is broken
-
-   overriding function Computer_Speed
-     (Build : Modular_Build)
-      return Non_Negative_Real;
+      return Flock.Computers.Unit_Array;
    --  With less power than its parts need, a ship also thinks more slowly
 
    overriding function Part_Reports

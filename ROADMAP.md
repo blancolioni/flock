@@ -1408,3 +1408,27 @@ that were the same but for the program, for 300 seconds, with `--tactics=line --
 - It does not help to give each gun a different target against many small ships, or to hold missiles back until
   ECM has been used.
 - Runs without computers are the same as before, byte for byte.
+
+### 52. Several computers on one ship (done)
+
+A ship can have up to 8 computers, each with its own program. For each order the first one that gives it wins, and
+they share some memory. If one breaks, the others go on. See the [README](README.md#several-computers) and
+[issue 13](https://github.com/blancolioni/flock/issues/13).
+
+Do two programs together fight better than one? Four ships of the wall fought four others with the same ECM, for 300
+seconds. Those with `volley.s` or `gunner.s` used `--tactics=line`:
+
+| Programs | Against | Won | Lost | Neither | Ships left | Theirs |
+|---|---|---|---|---|---|---|
+| `volley.s` and `gunner.s` | `gunner.s` | 13 | 5 | 30 | 117 | 73 |
+| `volley.s` and `gunner.s` | `volley.s` | 18 | 16 | 70 | 215 | 198 |
+| `line.s` and `gunner.s` | `line.s` | 13 | 8 | 83 | 292 | 276 |
+
+- They work together without any change, but two are not clearly better than `volley.s` or `line.s` alone. With
+  `--concentrate=on` instead of `volley.s`, `gunner.s` still makes a large difference: it won 16 more battles and
+  lost 3. We do not know why it adds nothing to `volley.s`.
+- Each computer takes about 20 microseconds in each step with `gunner.s`, and about 40 kB of memory. Eight on each of
+  16 ships made a run 1.6 times as long.
+- Only one program on a ship can send messages, so `line.s` and `volley.s` do not work together yet. Computers could
+  have a channel each, but then a spare one would not hear what the first did.
+- Runs with one computer or none are the same as before, byte for byte.

@@ -556,7 +556,7 @@ Some have more, which cannot be left out unless the table says so:
 | `computer` | `speed`, `program` | Milliseconds of its own time that the [computer](#ship-computers) gets in each second, and the file with its program, from the directory of the design |
 | `ecm` | `energy`, `recharge` | The energy that it can hold, and what it gains per second. It takes 50 to use ECM once. The team also needs `--ecm` |
 
-A ship can have any number of most parts, but at most 32 weapons, one shield generator, one computer and one ecm.
+A ship can have any number of most parts, but at most 32 weapons, one shield generator, one ecm and 8 computers.
 On a ship with bands, a turret only fires out of the face that it is mounted on, so those with `up`
 and `down` are useless while the drive works.
 A ship with a generator always has shields, also with `--shields=off`. `--shields=on` does not
@@ -668,6 +668,8 @@ The computer is a part of the design:
       speed     20
       program   closest.bin
 
+A ship can have [several](#several-computers).
+
 With a `speed` of 20, a program gets 2 ms of its own time in each step of 0.1 s. That is about 400
 instructions. With less power than the ship needs, it gets less.
 
@@ -735,12 +737,15 @@ use the memory below 100000 as it likes, and cannot write to its tables.
 | 100300 | ECM destroys all missiles within this many metres, also those of friends (float) |
 | 100304 | How many missile pods the ship tows |
 | 100306 | Tenths of a second until it can launch the next |
+| 100310 | Which computer of the ship this is, from 1, in the order of the design |
+| 100312 | How many it has, also if they are broken |
 | 101000 | Up to 64 parts of 8 bytes, in the order of the design |
 | 102000 | Up to 64 contacts of 32 bytes, nearest first |
 | 106000 | Up to 64 missiles that chase the ship, of 32 bytes, nearest first |
 | 112000 | Up to 64 teammates of 16 bytes, nearest first |
 | 114000 | Up to 64 messages of 16 bytes |
 | 116000 | Up to 32 weapons of 32 bytes. Broken ones are left out |
+| 140000 | 1000 (octal) bytes that all [computers of the ship](#several-computers) can read and write |
 | 160000 | Orders |
 | 160020 | 7 words to tell the team |
 | 160040 | The velocity to steer for, and how soon |
@@ -850,6 +855,41 @@ then attacks what the first of them does:
 There are no instructions to turn floats into integers. If a message needs more than three floats, send only the
 second word of each, which has the sign, the exponent and the first 7 bits. Put 100000 in the place of the other
 one, and the number is right to within half a percent. `line.s` does that.
+
+### Several computers
+
+A ship can have up to 8 computers, each with a program of its own: one for the guns, for example, and one for
+everything else. Add a `computer` part for each. This is how to use `volley.s` and `gunner.s` together:
+
+    computer
+      mass      1
+      size      0.6 0.4 0.6
+      strength  10
+      needs     1
+      speed     20
+      program   volley.bin
+
+    computer
+      mass      1
+      size      0.6 0.4 0.6
+      strength  10
+      needs     1
+      speed     20
+      program   gunner.bin
+
+They all get the same tables, and a slow program does not hold up the others. For each order, the first computer in
+the design that gives one wins, and 0 leaves it to the next, or in the end to the pilot. The velocity and the seconds
+at 160040 are one order, and so are the bow and the 1 that keeps it there. Each weapon has an order of its own.
+
+If a computer breaks or its program fails, its orders are gone, and the others go on. So a second one with the same
+program takes over when the first is hit.
+
+They share the memory at 140000. It is all zero at the start. In each step they work one after the other, in the order
+of the design, so each finds what those before it wrote in the same step. A program can be stopped halfway through
+writing something, so write the word that says it is complete last.
+
+A ship sends one message to its team: that of the first computer that has one. So only one of its programs can talk to
+other ships. `volley.s` and `line.s` both do, and do not work together.
 
 ### Programs in Ada
 

@@ -22,6 +22,7 @@ package body Flock.Computers is
    Team_Base     : constant Address_Type := 8#112000#;
    Letters_Base  : constant Address_Type := 8#114000#;
    Weapons_Base  : constant Address_Type := 8#116000#;
+   Shared_Base   : constant Address_Type := 8#140000#;
    Orders_Base   : constant Address_Type := 8#160000#;
 
    Part_Size     : constant := 8;
@@ -82,6 +83,9 @@ package body Flock.Computers is
    Ship_ECM_Radius : constant Address_Type := 8#300#;
    Ship_Pods       : constant Address_Type := 8#304#;
    Ship_Pod_In     : constant Address_Type := 8#306#;
+   Ship_Computer   : constant Address_Type := 8#310#;
+   Ship_Computers  : constant Address_Type := 8#312#;
+   --  These two do not change after the start
 
    Part_Kind      : constant Address_Type := 8#0#;
    Part_Health    : constant Address_Type := 8#2#;
@@ -187,7 +191,7 @@ package body Flock.Computers is
 
    type Block_Name is
      (Program, Ship, Parts, Contacts, Missiles, Teammates, Letters, Weapons,
-      Orders);
+      Shared, Orders);
 
    type Block_Set is array (Block_Name) of Block_Reference;
 
@@ -266,6 +270,49 @@ package body Flock.Computers is
    end Adjust;
 
    -------------
+   -- Combine --
+   -------------
+
+   function Combine (First, Second : Orders_Type) return Orders_Type is
+
+      function Combine (First, Second : Order_Type) return Order_Type
+      is (if First = Pilot_Decides then Second else First);
+
+      use type Flock.Vectors.Vector_3;
+      Steering : constant Orders_Type :=
+                   (if First.Steer_In > 0.0 then First else Second);
+      Pointing : constant Orders_Type :=
+                   (if First.Bow /= Flock.Vectors.Zero then First else Second);
+      Rolling  : constant Orders_Type :=
+                   (if First.Roof /= Flock.Vectors.Zero then First
+                    else Second);
+   begin
+      return
+        (Target    => (if First.Target > 0 then First.Target
+                       else Second.Target),
+         Launch    => Combine (First.Launch, Second.Launch),
+         Distance  => (if First.Distance > 0.0 then First.Distance
+                       else Second.Distance),
+         Roll_Away => Combine (First.Roll_Away, Second.Roll_Away),
+         Retreat   => Combine (First.Retreat, Second.Retreat),
+         Point     => Combine (First.Point, Second.Point),
+         Steer_In  => Steering.Steer_In,
+         Velocity  => Steering.Velocity,
+         Steered   => Steering.Steered,
+         Bow       => Pointing.Bow,
+         Pointed   => Pointing.Pointed,
+         Holds_Bow => Pointing.Holds_Bow,
+         Roof      => Rolling.Roof,
+         Rolled    => Rolling.Rolled,
+         ECM       => Combine (First.ECM, Second.ECM),
+         Pods      => Combine (First.Pods, Second.Pods),
+         Weapons   =>
+           [for I in Flock.Ships.Weapon_Index =>
+              (if First.Weapons (I) = (others => <>) then Second.Weapons (I)
+               else First.Weapons (I))]);
+   end Combine;
+
+   -------------
    -- Connect --
    -------------
 
@@ -283,35 +330,11 @@ package body Flock.Computers is
    ------------
 
    function Create (Program : Program_Type) return Computer_Type is
-      Hardware : constant Hardware_Reference := new Hardware_Type;
+      Shared : Shared_Memory_Type;
    begin
-      Hardware.Blocks :=
-        [Computers.Program => New_Block (0, Program_Size, Writable => True),
-         Ship              => New_Block (Ship_Base, 8#1000#, False),
-         Parts             =>
-           New_Block (Parts_Base, Max_Parts * Part_Size, False),
-         Contacts          =>
-           New_Block (Contacts_Base, Max_Contacts * Contact_Size, False),
-         Missiles          =>
-           New_Block (Missiles_Base, Max_Missiles * Contact_Size, False),
-         Teammates         =>
-           New_Block (Team_Base, Max_Teammates * Teammate_Size, False),
-         Letters           =>
-           New_Block (Letters_Base, Max_Letters * Letter_Size, False),
-         Weapons           =>
-           New_Block (Weapons_Base, Max_Weapons * Weapon_Size, False),
-         Orders            => New_Block (Orders_Base, 8#300#, True)];
-      Connect (Hardware.all);
-      for I in Program.Image'Range loop
-         Hardware.Blocks (Computers.Program).Bytes
-           (Address_Type (I - Program.Image'First)) :=
-             Character'Pos (Program.Image (I));
-      end loop;
-      for Register in Pdp11.Machine.Machine_Register loop
-         Hardware.Machine.Set_Register (Register, 0);
-      end loop;
-      Execute (Hardware.all, Boot_Time);
-      return (Ada.Finalization.Controlled with Hardware => Hardware);
+      return Computer : Computer_Type do
+         Start (Computer, Program, Shared);
+      end return;
    end Create;
 
    -------------
@@ -600,6 +623,27 @@ package body Flock.Computers is
       Execute (Hardware, Time);
    end Run;
 
+   ---------
+   -- Run --
+   ---------
+
+   procedure Run
+     (Computer     : in out Computer_Type;
+      Milliseconds : Non_Negative_Real;
+      Shared       : in out Shared_Memory_Type)
+   is
+      Block : Block_Type renames
+                Computer.Hardware.Blocks (Computers.Shared).all;
+   begin
+      for I in Shared.Bytes'Range loop
+         Block.Bytes (Address_Type (I)) := Word_8 (Shared.Bytes (I));
+      end loop;
+      Run (Computer, Milliseconds);
+      for I in Shared.Bytes'Range loop
+         Shared.Bytes (I) := Byte_Type (Block.Bytes (Address_Type (I)));
+      end loop;
+   end Run;
+
    -----------------
    -- Set_Word_16 --
    -----------------
@@ -872,6 +916,52 @@ package body Flock.Computers is
      (Computer : Computer_Type)
       return Flock.Ships.Attitude_Type
    is (Computer.Hardware.Shown);
+
+   -----------
+   -- Start --
+   -----------
+
+   procedure Start
+     (Computer : out Computer_Type;
+      Program  : Program_Type;
+      Shared   : in out Shared_Memory_Type;
+      Number   : Positive := 1;
+      Count    : Positive := 1)
+   is
+      Hardware : constant Hardware_Reference := new Hardware_Type;
+   begin
+      Hardware.Blocks :=
+        [Computers.Program => New_Block (0, Program_Size, Writable => True),
+         Ship              => New_Block (Ship_Base, 8#1000#, False),
+         Parts             =>
+           New_Block (Parts_Base, Max_Parts * Part_Size, False),
+         Contacts          =>
+           New_Block (Contacts_Base, Max_Contacts * Contact_Size, False),
+         Missiles          =>
+           New_Block (Missiles_Base, Max_Missiles * Contact_Size, False),
+         Teammates         =>
+           New_Block (Team_Base, Max_Teammates * Teammate_Size, False),
+         Letters           =>
+           New_Block (Letters_Base, Max_Letters * Letter_Size, False),
+         Weapons           =>
+           New_Block (Weapons_Base, Max_Weapons * Weapon_Size, False),
+         Computers.Shared  => New_Block (Shared_Base, Shared_Size, True),
+         Orders            => New_Block (Orders_Base, 8#300#, True)];
+      Connect (Hardware.all);
+      for I in Program.Image'Range loop
+         Hardware.Blocks (Computers.Program).Bytes
+           (Address_Type (I - Program.Image'First)) :=
+             Character'Pos (Program.Image (I));
+      end loop;
+      for Register in Pdp11.Machine.Machine_Register loop
+         Hardware.Machine.Set_Register (Register, 0);
+      end loop;
+      Put (Hardware.Blocks (Ship).all, Ship_Computer, Number);
+      Put (Hardware.Blocks (Ship).all, Ship_Computers, Count);
+      Finalize (Computer);
+      Computer.Hardware := Hardware;
+      Run (Computer, Boot_Time / 1_000.0, Shared);
+   end Start;
 
    ----------------
    -- To_Program --

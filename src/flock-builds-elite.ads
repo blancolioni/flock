@@ -125,15 +125,10 @@ package Flock.Builds.Elite is
       Id    : Boid_Id)
       return Boolean;
 
-   overriding function Program
+   overriding function Computers
      (Build : Elite_Build)
-      return Flock.Computers.Program_Type
-   is (Flock.Computers.No_Program);
-
-   overriding function Computer_Speed
-     (Build : Elite_Build)
-      return Non_Negative_Real
-   is (0.0);
+      return Flock.Computers.Unit_Array
+   is ([]);
 
    overriding function Part_Reports
      (Build : Elite_Build)
