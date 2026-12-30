@@ -1789,6 +1789,9 @@ procedure Flock_Tests is
          return Modular_Build;
       --  The scout with this in its computer
 
+      function Program_File (Name : String) return Program_Type;
+      --  One that is in the folder with the ships
+
       function With_Order
         (Address, Value : Word)
          return Modular_Build
@@ -1919,6 +1922,29 @@ procedure Flock_Tests is
          when E : Flock.Builds.Modular.Files.Design_Error =>
             return Ada.Exceptions.Exception_Message (E);
       end Message;
+
+      ------------------
+      -- Program_File --
+      ------------------
+
+      function Program_File (Name : String) return Program_Type is
+         Parts : constant Part_Array :=
+                   Flock.Builds.Modular.Files.Parse
+                     ("ship Test boat" & LF & "hull" & LF & "mass 1" & LF
+                      & "size 1 1 1" & LF & "strength 1" & LF
+                      & "computer" & LF & "mass 1" & LF
+                      & "size 1 1 1" & LF & "strength 1" & LF
+                      & "speed 20" & LF & "program " & Name,
+                      Folder & "boat").Parts;
+      begin
+         return Program : Program_Type do
+            for Part of Parts loop
+               if Part.Kind = Computer then
+                  Program := Part.Program;
+               end if;
+            end loop;
+         end return;
+      end Program_File;
 
       ----------
       -- Seen --
@@ -2165,6 +2191,22 @@ procedure Flock_Tests is
          Copy := Ordered;
          Go_On (Ordered, 250);
          Go_On (Free, 400);
+         declare
+            Fast     : constant := 200.0;
+            Hand     : Flock.Worlds.World_Type :=
+                         Fight (With_Program (Scout.Program, Fast), Pilot);
+            Compiled : Flock.Worlds.World_Type :=
+                         Fight
+                           (With_Program
+                              (Program_File ("closest_ada.bin"), Fast),
+                            Pilot);
+         begin
+            Go_On (Hand, 400);
+            Go_On (Compiled, 400);
+            Check ("computers: closest_ada.adb fights as closest.s does",
+                   Compiled.Boids = Hand.Boids
+                   and then Compiled.Destroyed.Last_Index > 2);
+         end;
          Check ("computers: closest.s fights as a pilot does",
                 Ordered.Boids = Free.Boids
                 and then Ordered.Destroyed.Last_Index > 2);

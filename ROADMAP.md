@@ -1136,6 +1136,9 @@ What we found:
   missiles, to stay away with a weak hull or when outnumbered, or to attack what is closest to the middle of the
   team. Nor did it help ships with bands to pull back until their walls are full again.
 - A computer now adds about 0.05 ms to a step for each ship.
+- Programs can also be in Ada: see [Programs in Ada](README.md#programs-in-ada). `ships/closest_ada.adb` fights the
+  same as `closest.s` when its computer is fast enough. In four battles of 3 against 3, the usual speed is enough.
+  With 10 against 10 it needs more than a step to decide, and the battles go differently.
 
 ### 43. Computers that break (design)
 

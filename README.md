@@ -619,6 +619,8 @@ To change the program, assemble it with [macro-11](https://github.com/blancolion
 
     macro11-driver ships/closest.s --output=ships/closest.bin
 
+You can also [write it in Ada](#programs-in-ada).
+
 The computer is a part of the design:
 
     computer
@@ -738,6 +740,40 @@ then attacks what the first of them does:
 
 `closest.s` does the same as a pilot without orders, except that it measures the distance to large ships
 between the hulls, and not between their keels.
+
+### Programs in Ada
+
+[minerva](https://github.com/blancolioni/minerva) compiles a part of Ada for the PDP-11. For now this needs its
+branch `pdp11-ship-programs`, with the branch `pdp11-fixes` of [tagatha](https://github.com/blancolioni/tagatha).
+Write a procedure with the name of its file, without `with` clauses, and build it:
+
+    ships/build.sh ships/closest_ada.adb
+
+This writes `ships/closest_ada.bin`, for the `program` line of a ship. The script looks for minerva and macro-11
+in the folders next to this one. If they are elsewhere, set `MINERVA` and `MACRO11` to the two programs. On
+Windows, use Git Bash.
+
+The procedure is called in each step, with `ships/start.s` around it. Its variables are new each time. Use
+aspects for the tables and the orders, with the addresses from above:
+
+    procedure Dodge is
+       Incoming : Integer with Address => 8#100074#;
+       Retreat  : Integer with Address => 8#160012#;
+    begin
+       if Incoming > 0 then
+          Retreat := 1;
+       else
+          Retreat := 0;
+       end if;
+    end Dodge;
+
+`ships/closest_ada.adb` does the same as `closest.s`, and shows how to go through a table. There are records,
+`if`, `while`, `Integer`, `Float`, `Boolean` and `Word`, but no arrays, `for` loops, functions like square root
+or brackets in expressions yet. When there are no spare registers, split the expression.
+
+A compiled program is slow. This one takes about 50 instructions for each contact, and `closest.s` takes 14. In a
+battle of 10 against 10 it needs two or three steps for a decision. If that matters, give the computer more
+`speed`.
 
 ## Senses
 
