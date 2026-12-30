@@ -18,6 +18,7 @@ with Flock.Behaviours.In_Line;
 with Flock.Behaviours.Landing;
 with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
+with Flock.Behaviours.Steering;
 with Flock.Gravity;
 with Flock.Obstacles;
 with Flock.Routes;
@@ -450,7 +451,8 @@ package body Flock.Scenarios is
                Response_Time => 3.0,
                Lead          => 60.0),
             Weight   => 1.0,
-            Priority => 5);
+            Priority => 5,
+            Tactical => True);
       end return;
    end Escort_Behaviours;
 
@@ -481,16 +483,19 @@ package body Flock.Scenarios is
            (Flock.Behaviours.Fleeing.Fleeing_Behaviour'
               (Pace => Flat_Out, Response_Time => 1.0),
             Weight   => 1.0,
-            Priority => 3);
+            Priority => 3,
+            Tactical => True);
          List.Append
            (Flock.Behaviours.Dodging.Dodging_Behaviour'(Share => 0.94),
             Weight   => 1.0,
-            Priority => 3);
+            Priority => 3,
+            Tactical => True);
          List.Append
            (Flock.Behaviours.Evading.Evading_Behaviour'
               (Share => 0.78, Duration => 1.5, Change_Time => 2.0),
             Weight   => 1.0,
-            Priority => 4);
+            Priority => 4,
+            Tactical => True);
          List.Append
            (Flock.Behaviours.Attacking.Attacking_Behaviour'
               (Share         => 0.86,
@@ -501,13 +506,20 @@ package body Flock.Scenarios is
                Steady_Time   => 3.0,
                Escorts       => Escorts),
             Weight   => 1.0,
-            Priority => 5);
+            Priority => 5,
+            Tactical => True);
          List.Append
            (Flock.Behaviours.In_Line.In_Line_Behaviour'
               (Gap => 30.0, Stand_Off => 120.0, Closing_Time => 10.0,
                Response_Time => 3.0, Steady_Time => 10.0),
             Weight   => 1.0,
+            Priority => 5,
+            Tactical => True);
+         List.Append
+           (Flock.Behaviours.Steering.Steering_Behaviour'(null record),
+            Weight   => 1.0,
             Priority => 5);
+         --  In the place of all that is tactical
          if Planet then
             List.Append
               (Flock.Behaviours.Gravity_Compensation

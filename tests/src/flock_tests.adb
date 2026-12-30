@@ -21,6 +21,7 @@ with Flock.Behaviours.Holding_Height;
 with Flock.Behaviours.Hunting;
 with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
+with Flock.Behaviours.Steering;
 with Flock.Boids;
 with Flock.Builds.Bands;
 with Flock.Builds.Elite;
@@ -1734,7 +1735,10 @@ procedure Flock_Tests is
                   Fights_At => 100.0,
                   Hit_Share => 0.25,
                   Missiles  => 7,
-                  Target    => 9);
+                  Target    => 9,
+                  Reach     => 150.0,
+                  Turn_Time => 2.0,
+                  Retreats  => True);
       Parts  : constant Part_Report_Array :=
                  [(Kind => 1, Health => 0.001, others => <>),
                   (Kind => 7, Health => 1.0, Full => 0.25,
@@ -2016,7 +2020,10 @@ procedure Flock_Tests is
              and then Seen (8#100102#) = 16#3E80#
              and then Seen (8#100104#) = 2
              and then Seen (8#100112#) = 16#4080#
-             and then Seen (8#100122#) = 16#4100#);
+             and then Seen (8#100122#) = 16#4100#
+             and then Seen (8#100126#) = 16#4316#
+             and then Seen (8#100132#) = 16#4000#
+             and then Seen (8#100134#) = 1);
       Check ("computers: the table of missiles",
              Seen (8#106000#) = 11
              and then Seen (8#106002#) = 0
@@ -2109,6 +2116,27 @@ procedure Flock_Tests is
                 and then (Value = 3
                           or else Orders_Of (8#160006#, Value)
                                   = (others => <>))));
+
+      declare
+         function Steered (Speed, Seconds : Word) return Orders_Type
+         is (Orders
+               (Create
+                  (Code ([8#012737#, Speed, 8#160042#,
+                          8#012737#, Seconds, 8#160056#, Stay]))));
+         --  mov #speed, @#160042; mov #seconds, @#160056: only the high
+         --  words of the speed forward and of the time
+      begin
+         Check ("computers: an order to steer",
+                Steered (16#4120#, 16#4000#)
+                = (Steer_In => 2.0, Velocity => (10.0, 0.0, 0.0),
+                   Steered  => 1, others => <>));
+         Check ("computers: steering that means nothing is up to the pilot",
+                (for all Bad of Word_Array'[16#7F80#, 16#7FC0#, 16#FF80#] =>
+                   Steered (Bad, 16#4000#).Steer_In = 0.0
+                   and then Steered (16#4120#, Bad).Steer_In = 0.0)
+                and then Steered (16#4120#, 16#C000#).Steer_In = 0.0
+                and then Steered (16#4120#, 0).Steer_In = 0.0);
+      end;
 
       Check ("computers: a program cannot change its tables",
              Failure_Of ([8#005037#, 8#100000#, Stay]) /= "");
@@ -2316,6 +2344,76 @@ procedure Flock_Tests is
                 (for all Boid of Far.Boids =>
                    Far.Fights_At (Boid)
                    = (if Boid.Team = 1 then 100.0 else 0.0)));
+      end;
+
+      declare
+         --  A ship that turns, with an order from before that
+         World : Flock.Worlds.World_Type := Empty_World;
+         First : Vector_3;
+      begin
+         World.Add_Boid
+           (Flock.Boids.Boid_Type'
+              (Id => 1, Team => 1, Position => Zero,
+               Velocity => (1.0, 0.0, 0.0), others => <>));
+         World.Set_Ship
+           (1,
+            With_Program
+              (Code ([8#012737#, 16#4120#, 8#160046#,
+                      8#012737#, 16#4000#, 8#160056#, Stay])),
+            Flock.Boids.Newtonian);
+         --  10 m/s up
+         World.Set_Fighters (1);
+         World.Step ([1 => Zero], 0.1);
+         First := World.Orders (World.Boid (1)).Velocity;
+         declare
+            Up : constant Vector_3 := World.Boid (1).Attitude.Up;
+         begin
+            Check ("computers: a ship steers in its own directions",
+                   World.Is_Steered (World.Boid (1))
+                   and then Norm (First - Up * 10.0) < 1.0E-6);
+            for Step in 1 .. 100 loop
+               World.Step
+                 ([1 => Flock.Behaviours.Steering.Steering_Behaviour'
+                     (null record).Force (World.Boid (1), Zero, World)],
+                  0.1);
+            end loop;
+            Check ("computers: an order does not turn with the ship",
+                   Dot (World.Boid (1).Attitude.Up, Up) < 0.9
+                   and then World.Orders (World.Boid (1)).Velocity = First
+                   and then Norm (World.Boid (1).Velocity - First) < 1.0);
+         end;
+      end;
+
+      declare
+         World  : Flock.Worlds.World_Type :=
+                    Fight (With_Program (Program_File ("attack.bin"), 200.0),
+                           Pilot);
+         Attack : constant Flock.Behaviours.Attacking.Attacking_Behaviour :=
+                    (Share => 0.86, Patrol_Speed => 10.0, Stand_Off => 60.0,
+                     Break_Off => 40.0, Response_Time => 1.0,
+                     Steady_Time => 3.0, others => <>);
+         Count  : Natural := 0;
+         Worst  : Real := 0.0;
+         --  The largest difference in acceleration, in m/s^2
+      begin
+         for Step in 1 .. 300 loop
+            Go_On (World, 1);
+            for Boid of World.Boids loop
+               if World.Is_Steered (Boid) then
+                  Count := @ + 1;
+                  Worst := Real'Max
+                    (@,
+                     Norm (Attack.Force (Boid, Zero, World)
+                           - Flock.Behaviours.Steering.Steering_Behaviour'
+                               (null record).Force (Boid, Zero, World))
+                     / Boid.Mass);
+               end if;
+            end loop;
+         end loop;
+         Check ("computers: attack.s steers as a pilot does",
+                Count > 300 and then Worst < 1.0E-3);
+         Check ("computers: and does not fail",
+                World.Computer_Failures.Is_Empty);
       end;
 
       declare

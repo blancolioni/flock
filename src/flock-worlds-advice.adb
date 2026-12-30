@@ -68,7 +68,11 @@ package body Flock.Worlds.Advice is
          (if World.Aims.Contains (Boid.Team)
           then World.Aims (Boid.Team).Hit_Share else 1.0),
        Missiles  => Boid.Missiles,
-       Target    => Boid.Target);
+       Target    => Boid.Target,
+       Reach     => Flock.Ships.Reach (Boid.Ship),
+       Turn_Time =>
+         Flock.Ships.Time_To_Turn (Boid.Ship, Flock.Boids.Full_Circle / 2.0),
+       Retreats  => Boid.Retreating);
 
    ---------
    -- Ask --
@@ -131,6 +135,15 @@ package body Flock.Worlds.Advice is
                    Contact.Is_Enemy and then Contact.Id = Orders.Target)
          then
             Orders.Target := 0;
+         end if;
+
+         --  The ship turns, but what it has to do does not turn with it
+         if Orders.Steered = World.Orders (Boid).Steered then
+            Orders.Steer_In := World.Orders (Boid).Steer_In;
+            Orders.Velocity := World.Orders (Boid).Velocity;
+         else
+            Orders.Velocity :=
+              Flock.Ships.From_Ship (Boid.Attitude, Orders.Velocity);
          end if;
          World.Order_Book.Include (Boid.Id, Orders);
       end;

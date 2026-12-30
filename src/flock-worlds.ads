@@ -197,7 +197,16 @@ package Flock.Worlds is
       Boid  : Flock.Boids.Boid_Type)
       return Flock.Computers.Orders_Type;
    --  What the computer of Boid wants, as far as it makes sense. They come
-   --  before the habits of its team. A ship without a computer has none.
+   --  before the habits of its team. A ship without a computer has none. The
+   --  velocity is in the directions of the world.
+
+   function Is_Steered
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether the computer of Boid says how fast to fly, and which way. The
+   --  pilot still avoids collisions, and takes a fighter that its carrier
+   --  calls back home.
 
    function Way_From_Rock
      (World : World_Type;
@@ -756,6 +765,12 @@ private
    is (if World.Order_Book.Contains (Boid.Id)
        then World.Order_Book (Boid.Id)
        else (others => <>));
+
+   function Is_Steered
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (not Boid.Returning and then World.Orders (Boid).Steer_In > 0.0);
 
    function Pilot_Fights_At
      (World : World_Type'Class;

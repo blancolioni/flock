@@ -47,6 +47,11 @@ package Flock.Computers is
          --  Of the last missiles of its team, roughly how many hit
          Missiles  : Natural := 0;
          Target    : Boid_Id'Base := 0;
+         Reach     : Non_Negative_Real := 0.0;
+         --  Of the weapon that reaches furthest
+         Turn_Time : Non_Negative_Real := 0.0;
+         --  Seconds that it takes to turn around
+         Retreats  : Boolean := False;
       end record;
 
    type Part_Report is
@@ -168,6 +173,15 @@ package Flock.Computers is
          Point     : Order_Type := Pilot_Decides;
          --  Whether to point the bow at the target, or to show it the best
          --  side
+         Steer_In  : Non_Negative_Real := 0.0;
+         Velocity  : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
+         --  The velocity to fly at, and the response time: how many seconds
+         --  it takes to get most of the way there. Zero seconds leave the
+         --  steering to the pilot. A program uses the directions of its ship,
+         --  and the world keeps this in its own.
+         Steered   : Natural := 0;
+         --  How often the program has given this order. When this changes, it
+         --  is a new one, even if it looks the same.
       end record;
 
    type Computer_Type is private;

@@ -609,9 +609,10 @@ floating point, emulated by [pdp11](https://github.com/blancolioni/pdp11). Only 
 rigours of space. Or starships are so complicated that the most powerful computers of the future are PDP-11s
 in comparison.
 
-`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are two more to try in its
+`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are three more to try in its
 place: `close-in.s` does the same as `--close-in=on`, and `keep-away.s` stays 140 m from the target, which is a
-good way to fight light fighters with `--flight=newtonian`. Change the `program` line of the ship to use them.
+good way to fight light fighters with `--flight=newtonian`. `attack.s` steers the ship itself. It is for small
+ships with that same flight. Change the `program` line of the ship to use them.
 
     bin/flock-driver --scenario=battle --ships=ships/computer-scout.ship,scout --boids=10,10
 
@@ -671,6 +672,9 @@ use the memory below 100000 as it likes, and cannot write to its tables.
 | 100100 | Of the last missiles of the team, roughly how many hit, from 0 to 1 (float) |
 | 100104 | How many messages there are |
 | 100110 | Where the ship is in the world (vector, in the directions of the world) |
+| 100124 | The reach of the weapon that reaches furthest (float) |
+| 100130 | How many seconds the ship takes to turn around (float) |
+| 100134 | 1 if the ship retreats |
 | 101000 | Up to 64 parts of 8 bytes, in the order of the design |
 | 102000 | Up to 64 contacts of 32 bytes, nearest first |
 | 106000 | Up to 64 missiles that chase the ship, of 32 bytes, nearest first |
@@ -678,6 +682,7 @@ use the memory below 100000 as it likes, and cannot write to its tables.
 | 114000 | Up to 64 messages of 16 bytes |
 | 160000 | Orders |
 | 160020 | 7 words to tell the team |
+| 160040 | The velocity to steer for, and how soon |
 
 A vector is three floats: forward, up and right, as in a design. `ldv` loads it at once.
 
@@ -717,6 +722,16 @@ An order stands until the program changes it, and zero always leaves the choice 
 | 160010 | 1 to roll away from waves, 2 not to. Only for ships with bands |
 | 160012 | 1 to retreat, 2 not to. A ship with nothing left to fight with always retreats |
 | 160014 | 1 to point the bow at the target, 2 to show it the best side. A ship that points at its target does not roll away. Only for Newtonian flight |
+| 160040 | The velocity to fly at (vector) |
+| 160054 | In how many seconds to get most of the way there (float). Zero leaves the steering to the pilot |
+
+With the last two a program steers the ship. The velocity is in the directions of the ship, like the one at 100014.
+Write the seconds last, because that gives the order. The ship then remembers the velocity in the directions of the
+world, so that it stays the same while the ship turns. For a new velocity, write the seconds again.
+
+A ship that is steered like this does not fly to its target, flee, dodge, evade or keep a line by itself: that
+is up to the program. The pilot still fires, keeps clear of rocks and other ships, stays up near a planet, and
+takes a fighter that its carrier calls back home. The bow still turns to the target when the engine is not needed.
 
 The contacts are the ships that the pilot knows of, friends included. An order to attack anything but an enemy
 among them is ignored, and the pilot chooses as usual. That also happens when the computer is broken, or when its

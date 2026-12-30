@@ -61,14 +61,16 @@ package body Flock.Behaviours is
      (List      : in out Behaviour_List;
       Behaviour : Behaviour_Interface'Class;
       Weight    : Real;
-      Priority  : Positive := Positive'Last)
+      Priority  : Positive := Positive'Last;
+      Tactical  : Boolean  := False)
    is
    begin
       List.Items.Append
         (Weighted_Behaviour'
            (Behaviour => Behaviour_Holders.To_Holder (Behaviour),
             Weight    => Weight,
-            Priority  => Priority));
+            Priority  => Priority,
+            Tactical  => Tactical));
    end Append;
 
    -----------------
@@ -122,10 +124,11 @@ package body Flock.Behaviours is
       return Flock.Vectors.Vector_3
    is
       use Flock.Vectors;
+      Steers : constant Boolean := World.Is_Steered (Boid);
       Sums   : Priority_Maps.Map;
       Result : Vector_3 := Zero;
    begin
-      for Item of List.Items loop
+      for Item of List.Items when not (Steers and then Item.Tactical) loop
          declare
             Force : constant Vector_3 :=
                       Item.Weight

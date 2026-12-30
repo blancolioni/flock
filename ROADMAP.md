@@ -1162,3 +1162,49 @@ Two things to find out:
 - When is a battle over? Ships that drift are not destroyed, so a team may have only those left, and never
   lose. They could count as lost.
 - Does it pay to carry two computers, or to put one deep inside the hull?
+
+### 44. Programs that steer (done)
+
+A program can say how fast to fly, which way, and how soon. This takes the place of attacking, fleeing, dodging,
+evading, escorting and the line of battle. Avoiding rocks, passing other ships, holding height and working against
+gravity stay with the pilot, and still come first where they did. The [README](README.md#ship-computers) describes
+the order.
+
+An order is a velocity and not an acceleration, because that still makes sense when the program needs some steps
+for the next one. It is in the directions of the ship, like the tables, and is converted to those of the world
+once.
+
+What we found:
+
+- `ships/attack.s` chooses a target as `closest.s` does, and steers as the pilot of a small ship with Newtonian
+  flight. In a battle of 6 against 6 scouts, the acceleration that it asks for is always within 0.001 m/s^2 of
+  what the pilot's would be. Against a large target it flies to the middle and not to the nearest part.
+- It leaves the steering to the pilot while the ship retreats or a missile chases it. It never evades after a hit,
+  because the tables do not say that there was one. That is for [milestone 45](#45-a-whole-pilot-in-a-program).
+- Whole battles go differently, but not better or worse. Computer scouts with `attack.s` fought the same ships
+  with `closest.s`, in 48 battles for each row:
+
+  | Ships | Won | Lost | Not decided |
+  |---|---|---|---|
+  | 3 against 3 | 25 | 21 | 2 |
+  | 10 against 10 | 21 | 25 | 2 |
+
+- Steering takes only 28 to 40 instructions. With 19 contacts, `attack.s` takes at most about 260 of the 400 in a
+  step. A computer that is ten times as fast gives the same results in all of these battles.
+- Runs without this order are the same as before, byte for byte: seven battles, a convoy, and one each of flock,
+  tour, rock and hunt.
+
+### 45. A whole pilot in a program
+
+Add fleeing, dodging and evading to `attack.s`. The tables need to say who hit the ship last, from where and when,
+and where each weapon points and how far it can turn. See [issue 6](https://github.com/blancolioni/flock/issues/6).
+
+### 46. Programs that point and roll the ship
+
+Orders for where to point the bow, and where the top of the ship should face. See
+[issue 7](https://github.com/blancolioni/flock/issues/7).
+
+### 47. Lines of battle by message
+
+Attack one target together, time waves of missiles, and perhaps keep a line, with nothing but the messages between
+computers. See [issue 8](https://github.com/blancolioni/flock/issues/8).

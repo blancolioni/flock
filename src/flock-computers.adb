@@ -55,6 +55,9 @@ package body Flock.Computers is
    Ship_Hit_Share : constant Address_Type := 8#100#;
    Ship_Letters   : constant Address_Type := 8#104#;
    Ship_Position  : constant Address_Type := 8#110#;
+   Ship_Reach     : constant Address_Type := 8#124#;
+   Ship_Turn_Time : constant Address_Type := 8#130#;
+   Ship_Flags     : constant Address_Type := 8#134#;
 
    Part_Kind      : constant Address_Type := 8#0#;
    Part_Health    : constant Address_Type := 8#2#;
@@ -85,6 +88,9 @@ package body Flock.Computers is
    Orders_Retreat   : constant Address_Type := 8#12#;
    Orders_Point     : constant Address_Type := 8#14#;
    Orders_Message   : constant Address_Type := 8#20#;
+   Orders_Velocity  : constant Address_Type := 8#40#;
+   Orders_Steer_In  : constant Address_Type := 8#54#;
+   --  A program writes this last, and that makes it a new order
 
    type Byte_Array is array (Address_Type range <>) of Word_8;
 
@@ -93,6 +99,8 @@ package body Flock.Computers is
       record
          Writable : Boolean := False;
          --  Whether the program can change it
+         Steered  : Natural := 0;
+         --  How often it has written to Orders_Steer_In, for the orders
          Bytes    : Byte_Array (0 .. Last) := [others => 0];
       end record;
    --  Memory that we can fill in directly
@@ -364,23 +372,24 @@ package body Flock.Computers is
              when 2      => No,
              when others => Pilot_Decides);
 
-      function Distance return Non_Negative_Real;
+      function Is_Number (Address : Address_Type) return Boolean
+      is ((Word (Address + 2) and 16#7F80#) /= 16#7F80#);
+      --  Whether the float there is not infinite, and is a number at all
 
-      --------------
-      -- Distance --
-      --------------
+      function Number (Address : Address_Type) return Real
+      is (Real (Pdp11.Conversions.As_Float_32
+                  (Word (Address), Word (Address + 2))))
+      with Pre => Is_Number (Address);
 
-      function Distance return Non_Negative_Real is
-         High : constant Word_16 := Word (Orders_Distance + 2);
-      begin
-         --  This leaves out infinity, what is not a number, and all that is
-         --  negative
-         if High >= 16#7F80# then
-            return 0.0;
-         end if;
-         return Real (Pdp11.Conversions.As_Float_32
-                        (Word (Orders_Distance), High));
-      end Distance;
+      function Not_Negative (Address : Address_Type) return Non_Negative_Real
+      is (if Is_Number (Address) then Real'Max (0.0, Number (Address))
+          else 0.0);
+
+      function Steers return Boolean
+      is (Is_Number (Orders_Velocity)
+          and then Is_Number (Orders_Velocity + 4)
+          and then Is_Number (Orders_Velocity + 8)
+          and then Not_Negative (Orders_Steer_In) > 0.0);
 
       ----------
       -- Word --
@@ -401,10 +410,17 @@ package body Flock.Computers is
       return
         (Target    => Boid_Id'Base (Word (Orders_Target)),
          Launch    => Order (Orders_Launch),
-         Distance  => Distance,
+         Distance  => Not_Negative (Orders_Distance),
          Roll_Away => Order (Orders_Roll_Away),
          Retreat   => Order (Orders_Retreat),
-         Point     => Order (Orders_Point));
+         Point     => Order (Orders_Point),
+         Steer_In  => (if Steers then Not_Negative (Orders_Steer_In) else 0.0),
+         Velocity  =>
+           (if Steers
+            then (Number (Orders_Velocity), Number (Orders_Velocity + 4),
+                  Number (Orders_Velocity + 8))
+            else Flock.Vectors.Zero),
+         Steered   => Computer.Hardware.Blocks (Computers.Orders).Steered);
    end Orders;
 
    ---------
@@ -516,6 +532,10 @@ package body Flock.Computers is
            "a program cannot write to its tables";
       end if;
       To.Bytes (Address) := Value;
+      if Address = Orders_Steer_In + 3 then
+         --  The last byte of the order
+         To.Steered := (@ + 1) mod Natural'Last;
+      end if;
    end Set_Word_8;
 
    ----------
@@ -580,6 +600,9 @@ package body Flock.Computers is
       Put (Ship_Table, Ship_Hit_Share, Ship.Hit_Share);
       Put (Ship_Table, Ship_Letters, Letter_Count);
       Put (Ship_Table, Ship_Position, Ship.Position);
+      Put (Ship_Table, Ship_Reach, Ship.Reach);
+      Put (Ship_Table, Ship_Turn_Time, Ship.Turn_Time);
+      Put (Ship_Table, Ship_Flags, (if Ship.Retreats then 1 else 0));
 
       Part_Table.Bytes := [others => 0];
       for I in 1 .. Part_Count loop
