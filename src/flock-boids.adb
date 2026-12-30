@@ -304,6 +304,12 @@ package body Flock.Boids is
    is
    begin
       Boid.Ship := Build.Performance;
+      if Boid.Ship.Mass > 0.0 then
+         Boid.Ship.Acceleration :=
+           @ * Boid.Ship.Mass
+             / (Boid.Ship.Mass
+                + Real (Flock.Ships.Count (Boid.Pods)) * Flock.Ships.Pod_Mass);
+      end if;
       Boid.Condition := Build.Condition;
       Boid.Toughness := Build.Toughness;
       Boid.Radius := Boid.Ship.Radius;

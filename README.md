@@ -429,11 +429,17 @@ missiles arrive from two sides. It is good to watch, but it usually loses agains
     bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=pincer,line --steps=4000
 
 Ships with bands can tow missile pods, two by two behind the stern. With `--pods=4` each has four, with ten
-missiles in each, and with `--pods=4,0` only those of team 1 do. A ship launches all of them with its first
-wave, as soon as its target is in reach, and leaves the empty pods behind. These missiles do not fly
+missiles in each, and with `--pods=4,0` only those of team 1 do. As soon as its target is in reach, a ship
+launches what is in them, one pod a second, and leaves the empty ones behind. These missiles do not fly
 straight at the target. They spread out in a ring and close in from all around, so that a ship cannot meet
-them all with one band. Four each are enough for three light cruisers to destroy a ship of the wall, usually
-in little more than a minute:
+them all with one band.
+
+The bands do not protect the pods. An explosion within 25 m destroys those that a ship still tows, whoever
+launched the missile. Each also weighs 100 t with its missiles, which makes the ship slower. So the more pods
+a ship has, the more it can lose.
+
+Four each are enough for three light cruisers to destroy a ship of the wall most of the time, usually within
+two minutes:
 
     bin/flock-driver --scenario=battle --ships=ships/light-cruiser.ship,ships/ship-of-the-wall.ship --boids=3,1 --pods=4,0 --steps=3000
 
@@ -606,7 +612,7 @@ One JSON document, with one frame per line:
        {"step", "time", "lost", "caught", "destroyed", "arrived", "aboard",
         "missiles": [{"id", "team", "position", "velocity"}],
         "blasts": [{"kind", "time", "position", "radius", "missile",
-                    "stopped_by"}],
+                    "stopped_by", "ship", "pod"}],
         "contacts",
         "obstacles": [{"id", "position", "velocity"}],
         "goals": [{"team", "position", "radius", "reached", "haven"}],
@@ -642,8 +648,8 @@ others in `more_shots`. `from` is where the weapon is on a ship made from parts,
 ships that have them, and `shielded` is true for a shot that one of them, a wall or a band stopped.
 `lance` is true for a shot that empties a wall.
 `walls` is how full the walls of a [ship of the wall](#ships-of-the-wall) are. It is left out when
-its bands do not work. `hiding` is true while its pilot rolls to put one in the way. `pods` is how many
-missile pods it still tows. `parts` has the condition of each part of a damaged ship, from 0
+its bands do not work. `hiding` is true while its pilot rolls to put one in the way. `pods` has the
+numbers of the missile pods that it still tows, from 1. `parts` has the condition of each part of a damaged ship, from 0
 for a broken one to 1, in the same order as in `designs`. A thargon also has `ship`, because it differs
 from that of its team, and `inert`, which is true once it has gone dead. Thargons
 appear in `boids` when they are launched, with new ids. So do the fighters of a carrier,
@@ -657,7 +663,8 @@ position of the pilot, and `frame` what is around the windows, if the design say
 
 `missiles` has those in flight, with the id of their `target`, and `blasts` what happened since the previous
 frame: an `explosion` next to a ship, a `puff` for a missile that was destroyed or
-gave up, or an `ecm` pulse. `missile` is the id of the missile that it was, and
+gave up, an `ecm` pulse, or a `pod` that was destroyed while a ship towed it. `ship` and `pod` say which
+one that was. `missile` is the id of the missile that it was, and
 `stopped_by` that of the ship whose band or wall it exploded on, if any. Both are left out until the first launch.
 
 ## Viewer

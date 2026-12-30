@@ -10,18 +10,22 @@ const SHRINK_TIME = 3; // at the end of that
 const POD_COLOUR = '#a9b0ba';
 const TETHER_COLOUR = '#5d6673';
 
-// Where a ship tows pod number `index`, from 0, as [ahead, above, beside] from its centre.
+// Where a ship tows pod `number`, from 1, as [ahead, above, beside] from its centre.
 // This is where the simulator launches the missiles from.
-export const podPlace = (radius, index) => [
-  -(radius + 8 + 6 * Math.floor(index / 2)), 0, index % 2 ? 4 : -4,
+export const podPlace = (radius, number) => [
+  -(radius + 8 + 6 * Math.floor((number - 1) / 2)), 0, number % 2 ? -4 : 4,
 ];
 
-// The missile pods that ships tow behind them. When they are empty they are left behind.
+// The missile pods that ships tow behind them. Empty ones are left behind, unless an
+// explosion destroyed them first.
 export class Pods {
-  constructor({ boids, times }) {
+  constructor({ boids, times, blasts }) {
     this.times = times;
+    this.broken = new Set(
+      blasts.filter(({ kind }) => kind === 'pod').map(({ ship, pod }) => `${ship} ${pod}`),
+    );
     this.boids = boids.filter((boid) => boid.pods);
-    const count = Math.max(1, this.boids.reduce((sum, { pods }) => sum + Math.max(...pods), 0));
+    const count = Math.max(1, this.boids.reduce((sum, { pods }) => sum + new Set(pods.flat()).size, 0));
     const pod = new THREE.BoxGeometry(WIDTH, HEIGHT, LENGTH);
     const tether = new THREE.CylinderGeometry(TETHER_RADIUS, TETHER_RADIUS, 1, 5, 1, true);
     tether.translate(0, 0.5, 0).rotateX(Math.PI / 2); // from the origin to +z
@@ -35,28 +39,32 @@ export class Pods {
       },
     );
     this.meshes = [this.pods, this.tethers];
-    this.dropped = this.boids.map((boid) => this.findDrop(boid));
+    this.dropped = this.boids.map((boid) => this.findDrops(boid));
   }
 
-  // When a ship lets go of its pods, how many, and its place and velocity then. Null if
-  // it never does.
-  findDrop({ pods, ...boid }) {
-    const frame = pods.findIndex((count, i) => !count && pods[i - 1] > 0);
-    if (frame < 0 || frame > boid.last) return null; // it was destroyed before that
-    const time = this.times[frame];
-    const state = { position: [], velocity: [], forward: [], up: [] };
-    sampleTrack(boid, this.times, time, state);
-    const forward = new THREE.Vector3(...state.forward).normalize();
-    const left = new THREE.Vector3(...state.up).cross(forward).normalize();
-    return {
-      time,
-      count: pods[frame - 1],
-      velocity: new THREE.Vector3(...state.velocity),
-      at: {
+  // When a ship lets go of each of its pods, and its place and velocity then. Leaves out
+  // pods that were destroyed, also with the ship.
+  findDrops(boid) {
+    const { id, pods, last } = boid;
+    const drops = [];
+    for (let frame = 1; frame <= last; frame++) {
+      const gone = pods[frame - 1].filter(
+        (number) => !pods[frame].includes(number) && !this.broken.has(`${id} ${number}`),
+      );
+      if (!gone.length) continue;
+      const time = this.times[frame];
+      const state = { position: [], velocity: [], forward: [], up: [] };
+      sampleTrack(boid, this.times, time, state);
+      const forward = new THREE.Vector3(...state.forward).normalize();
+      const left = new THREE.Vector3(...state.up).cross(forward).normalize();
+      const at = {
         position: new THREE.Vector3(...state.position), forward, left,
         up: forward.clone().cross(left), enlarge: 1,
-      },
-    };
+      };
+      const velocity = new THREE.Vector3(...state.velocity);
+      drops.push(...gone.map((number) => ({ number, time, velocity, at })));
+    }
+    return drops;
   }
 
   // `place` is as for Bands.
@@ -64,23 +72,22 @@ export class Pods {
     this.pods.count = 0;
     this.tethers.count = 0;
     this.boids.forEach((boid, index) => {
-      const drop = this.dropped[index];
       const towed = boid.pods[frame];
-      const at = towed > 0 && place(boid);
-      if (at) {
-        for (let i = 0; i < towed; i++) this.draw(boid, i, at, at.enlarge, true);
-      } else if (drop && time >= drop.time && time < drop.time + DRIFT_TIME) {
-        const size = Math.min(1, (drop.time + DRIFT_TIME - time) / SHRINK_TIME);
-        const position = drop.at.position.clone()
-          .addScaledVector(drop.velocity, time - drop.time);
-        for (let i = 0; i < drop.count; i++) this.draw(boid, i, { ...drop.at, position }, size, false);
+      const at = towed.length > 0 && place(boid);
+      if (at) for (const number of towed) this.draw(boid, number, at, at.enlarge, true);
+      for (const { number, time: start, velocity, at: from } of this.dropped[index]) {
+        const age = time - start;
+        if (age < 0 || age >= DRIFT_TIME) continue;
+        const position = from.position.clone().addScaledVector(velocity, age);
+        const size = Math.min(1, (DRIFT_TIME - age) / SHRINK_TIME);
+        this.draw(boid, number, { ...from, position }, size, false);
       }
     });
     for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true;
   }
 
-  draw({ radius }, index, { position, left, up, forward, enlarge }, size, towed) {
-    const [ahead, above, beside] = podPlace(radius, index);
+  draw({ radius }, number, { position, left, up, forward, enlarge }, size, towed) {
+    const [ahead, above, beside] = podPlace(radius, number);
     const point = (x, y, z) => position.clone()
       .addScaledVector(forward, x * enlarge)
       .addScaledVector(up, y * enlarge)

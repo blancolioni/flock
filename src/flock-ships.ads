@@ -131,6 +131,8 @@ package Flock.Ships is
          Has_Bands          : Boolean := False;
          Walls              : Wall_Array := [others => 0.0];
          --  Whether its bands work, and how full the walls between them are
+         Mass               : Non_Negative_Real := 0.0;
+         --  In tonnes. Only for ships that can tow missile pods.
          Fights_At          : Non_Negative_Real := 0.0;
          --  How far a ship with bands stays from its target. Zero is the
          --  usual distance.
@@ -294,9 +296,22 @@ package Flock.Ships is
    function Has_Lance (Ship : Performance_Type) return Boolean
    is (for some I in 1 .. Ship.Weapon_Count => Ship.Weapons (I).Breaks_Walls);
 
+   Max_Pods : constant := 20;
+
+   subtype Pod_Index is Positive range 1 .. Max_Pods;
+
+   type Pod_Set is array (Pod_Index) of Boolean;
+   --  Which missile pods a ship still tows
+
+   function Count (Pods : Pod_Set) return Natural
+   is ([for Pod of Pods => (if Pod then 1 else 0)]'Reduce ("+", 0));
+
+   Pod_Mass : constant := 100.0;
+   --  In tonnes, with its missiles
+
    function Pod_Place
      (Ship  : Performance_Type;
-      Index : Positive)
+      Index : Pod_Index)
       return Flock.Vectors.Vector_3
    is (-(Ship.Radius + 8.0 + 6.0 * Real ((Index - 1) / 2)), 0.0,
        (if Index mod 2 = 1 then -4.0 else 4.0));

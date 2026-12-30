@@ -1,4 +1,3 @@
-with Flock.Ships;
 with Flock.Worlds.Combat;
 with Flock.Worlds.Missile_Combat;
 
@@ -514,8 +513,9 @@ package body Flock.Worlds is
          for Boid of World.Boids loop
             if Boid.Team = Team then
                Boid.Pods :=
-                 (if Boid.Ship.Has_Bands then World.Fighters (Team).Pods
-                  else 0);
+                 [for Pod in Boid.Pods'Range =>
+                    Boid.Ship.Has_Bands
+                    and then Pod <= World.Fighters (Team).Pods];
             end if;
          end loop;
       end if;

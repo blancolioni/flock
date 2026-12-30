@@ -2293,27 +2293,47 @@ procedure Flock_Tests is
          Before : constant Flock.Worlds.World_Type := Towing (3, 400.0, 1);
          After  : constant Flock.Worlds.World_Type := Towing (3, 200.0, 1);
          Plain  : constant Flock.Worlds.World_Type := Towing (0, 200.0, 1);
+         Late   : constant Flock.Worlds.World_Type := Towing (20, 60.0, 80);
       begin
          Check ("pods: a missile that swings out comes in from the side",
                 Fly_In (Zero).X > 0.99
                 and then Fly_In (Up * 1.5).Y < -0.7
                 and then Fly_In (To_Right * 1.5).Z < -0.7);
          Check ("pods: a ship tows them until its target is in reach",
-                Before.Boid (1).Pods = 3
+                Flock.Ships.Count (Before.Boid (1).Pods) = 3
                 and then Before.Missile_Counts.Launched = 0);
-         Check ("pods: and then launches all of them with its first wave",
-                After.Boid (1).Pods = 0
+         Check ("pods: and then launches the last one with its first wave",
+                After.Boid (1).Pods
+                = Flock.Ships.Pod_Set'[True, True, others => False]
                 and then After.Missile_Counts.Launched
                          = Plain.Missile_Counts.Launched
-                           + 2 * 3 * Flock.Missiles.Per_Pod);
+                           + 2 * Flock.Missiles.Per_Pod);
          Check ("pods: these do not come from its launchers",
                 After.Boid (1).Missiles = Plain.Boid (1).Missiles);
-         Check ("pods: only once",
-                Towing (3, 200.0, 30).Missile_Counts.Launched
-                = After.Missile_Counts.Launched);
+         Check ("pods: and the others a second apart",
+                Flock.Ships.Count (Towing (3, 200.0, 13).Boid (1).Pods) = 1
+                and then Flock.Ships.Count
+                           (Towing (3, 200.0, 25).Boid (1).Pods) = 0
+                and then Towing (3, 200.0, 40).Missile_Counts.Launched
+                         = Plain.Missile_Counts.Launched
+                           + 2 * 3 * Flock.Missiles.Per_Pod);
+         Check ("pods: they make a ship slower",
+                Close (Before.Boid (1).Ship.Acceleration
+                       * (Waller.Mass + 300.0),
+                       Plain.Boid (1).Ship.Acceleration * Waller.Mass,
+                       1.0));
+         Check ("pods: explosions destroy those that it still tows",
+                Late.Pods_Lost > 0
+                and then
+                  (for some Blast of Late.Blasts =>
+                     Blast.Kind in Flock.Worlds.Pod_Lost
+                     and then Blast.Pod in 1 .. 20
+                     and then not Late.Boid (Late.Find (Blast.Towed_By))
+                                    .Pods (Blast.Pod)));
          Check ("pods: ships without bands do not tow them",
-                Towing (3, 400.0, 1, Design (Flock.Ships.Kind_Trader))
-                  .Boid (1).Pods = 0);
+                Flock.Ships.Count
+                  (Towing (3, 400.0, 1, Design (Flock.Ships.Kind_Trader))
+                     .Boid (1).Pods) = 0);
       end Test_Pods;
 
       ----------------------------

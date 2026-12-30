@@ -621,6 +621,7 @@ package body Flock.Builds.Modular is
                Laser.Overlap := Along_Hull;
             end loop;
          end if;
+         Result.Mass := Build.Mass;
          Result.Acceleration := Thrust / Build.Mass;
          Result.Max_Speed :=
            Flock.Ships.Braking_Speed (Result.Acceleration);

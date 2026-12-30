@@ -111,8 +111,10 @@ package Flock.Boids is
          Missiles   : Natural           := 0;
          Missile_In : Non_Negative_Real := 0.0;
          --  Missiles left, and seconds until it can launch another
-         Pods       : Natural           := 0;
-         --  Missile pods that it still tows
+         Pods       : Flock.Ships.Pod_Set := [others => False];
+         Pod_In     : Non_Negative_Real := 0.0;
+         --  Missile pods that it still tows, and seconds until it can launch
+         --  what is in the next one
          ECM_In     : Non_Negative_Real := 0.0;
          --  Seconds until it can use its ECM again
          Inert      : Boolean           := False;

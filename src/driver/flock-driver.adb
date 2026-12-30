@@ -525,7 +525,7 @@ procedure Flock.Driver is
    -----------------
 
    function Chosen_Pods (Team : Team_Id) return Natural is
-      Most  : constant := 20;
+      Most  : constant := Flock.Ships.Max_Pods;
       Count : constant Natural :=
                 To_Integer ("--pods", Item (Pods.all, Positive (Team)), 0, 0);
    begin
@@ -932,7 +932,7 @@ procedure Flock.Driver is
          Help        =>
            "How many missile pods each ship with bands tows, from 0 (default)"
            & " to 20, for battle and convoy. It launches the 10 missiles in"
-           & " each with its first wave. A,B gives each team its own.",
+           & " each at the start. A,B gives each team its own.",
          Argument    => "PODS");
       Define_Switch
         (Config, Roll_Away'Access,
@@ -1058,6 +1058,11 @@ procedure Flock.Driver is
             & World.Missile_Counts.Jammed'Image & " jammed,"
             & World.Missile_Counts.Blocked'Image & " hit an obstacle,"
             & World.Missile_Counts.Gave_Up'Image & " gave up");
+         if World.Pods_Lost > 0 then
+            Ada.Text_IO.Put_Line
+              ("Pods:" & World.Pods_Lost'Image
+               & " destroyed before they were launched");
+         end if;
       end if;
    end Report;
 

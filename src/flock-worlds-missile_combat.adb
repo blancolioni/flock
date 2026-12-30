@@ -28,6 +28,14 @@ package body Flock.Worlds.Missile_Combat is
    --  A pilot does not launch at a target nearer than this, because the
    --  blast would hurt its own ship
 
+   Pod_Interval : constant := 1.0;
+   --  Seconds between pods from one ship. Launching all of them at once would
+   --  leave no time to destroy any.
+
+   Pod_Safety : constant := 25.0;
+   --  An explosion destroys a pod within this many metres. It is much weaker
+   --  than a ship, and full of missiles.
+
    Room_For_Teammates : constant := 5.0;
    --  A pilot does not launch if a teammate is this close to the target
 
@@ -84,6 +92,12 @@ package body Flock.Worlds.Missile_Combat is
    --  a band or wall, Stop is the index of that boid, and Sheet is what it
    --  meets.
 
+   procedure Destroy_Pods
+     (World    : in out World_Type'Class;
+      Position : Vector_3);
+   --  Something explodes at Position. Destroy the pods near it that a ship
+   --  still tows, whoever launched it.
+
    procedure Wear_Down
      (World : in out World_Type'Class;
       Boid  : in out Flock.Boids.Boid_Type;
@@ -108,6 +122,44 @@ package body Flock.Worlds.Missile_Combat is
          (Boid.Missiles,
           Boid.Ship.Tubes (Flock.Boids.Face_Shown (Boid, Target.Position))));
    --  How many missiles a ship with launchers can send to Target at once
+
+   ------------------
+   -- Destroy_Pods --
+   ------------------
+
+   procedure Destroy_Pods
+     (World    : in out World_Type'Class;
+      Position : Vector_3)
+   is
+   begin
+      for Boid of World.Boids loop
+         for Pod in Boid.Pods'Range loop
+            if Boid.Pods (Pod) then
+               declare
+                  Place : constant Vector_3 :=
+                            Boid.Position
+                            + Flock.Ships.From_Ship
+                                (Boid.Attitude,
+                                 Flock.Ships.Pod_Place (Boid.Ship, Pod));
+               begin
+                  if Norm (Place - Position) <= Pod_Safety then
+                     Boid.Pods (Pod) := False;
+                     World.Pods_Lost := @ + 1;
+                     World.Blasts.Append
+                       (Blast_Type'
+                          (Kind     => Pod_Lost,
+                           Time     => World.Time,
+                           Position => Place,
+                           Radius   => Flock.Missiles.Blast_Radius,
+                           Towed_By => Boid.Id,
+                           Pod      => Pod,
+                           others   => <>));
+                  end if;
+               end;
+            end if;
+         end loop;
+      end loop;
+   end Destroy_Pods;
 
    -------------
    -- Explode --
@@ -176,6 +228,7 @@ package body Flock.Worlds.Missile_Combat is
       Remove_Near
         (World, Missile.Position, Deadly, World.Missile_Counts.Shot_Down,
          Spare => (if Missile.In_Wave then Missile.Team else 0));
+      Destroy_Pods (World, Missile.Position);
    end Explode;
 
    ---------
@@ -471,8 +524,8 @@ package body Flock.Worlds.Missile_Combat is
          In_Wave   : Boolean;
          Swing     : Vector_3 := Zero);
 
-      procedure Launch_Pods (Boid : in out Flock.Boids.Boid_Type);
-      --  Launch all that is in the pods that it tows, and leave them behind
+      procedure Launch_Pod (Boid : in out Flock.Boids.Boid_Type);
+      --  Launch all that is in the last pod that it tows, and leave it behind
 
       procedure Launch_Salvo (Boid : in out Flock.Boids.Boid_Type);
       --  Launch from everywhere along the face that looks at the target.
@@ -565,11 +618,12 @@ package body Flock.Worlds.Missile_Combat is
                In_Wave   => In_Wave));
       end Launch_Missile;
 
-      -----------------
-      -- Launch_Pods --
-      -----------------
+      ----------------
+      -- Launch_Pod --
+      ----------------
 
-      procedure Launch_Pods (Boid : in out Flock.Boids.Boid_Type) is
+      procedure Launch_Pod (Boid : in out Flock.Boids.Boid_Type) is
+         use Real_Functions;
          Target : constant Flock.Boids.Boid_Type :=
                     World.Boids (World.Find (Boid.Target));
          Way    : constant Vector_3 :=
@@ -579,37 +633,44 @@ package body Flock.Worlds.Missile_Combat is
          Beside : constant := 0.8;
          --  Metres between the missiles in a pod
          Widest : constant := 1.5;
-         --  How far out the missiles swing at most
-         Count  : constant Real := Real (Boid.Pods * Flock.Missiles.Per_Pod);
-         Number : Natural := 0;
+         --  How far out the missiles swing
+         Turn   : constant := 0.38;
+         --  How far the ring of the next pod is turned, as a share of the
+         --  angle between two missiles, so that they do not follow each other
+         Pod    : Flock.Ships.Pod_Index := 1;
       begin
-         for Pod in 1 .. Boid.Pods loop
-            for I in 1 .. Flock.Missiles.Per_Pod loop
-               declare
-                  Column : constant Real := Real ((I - 1) mod 5) - 2.0;
-                  Row    : constant Real := Real ((I - 1) / 5) - 0.5;
-                  From   : constant Vector_3 :=
-                             Boid.Position
-                             + Flock.Ships.From_Ship
-                                 (Boid.Attitude,
-                                  Flock.Ships.Pod_Place (Boid.Ship, Pod)
-                                  + (Column, Row, 0.0) * Beside);
-                  Angle  : constant Real :=
-                             2.0 * Ada.Numerics.Pi * Real (Number) / Count;
-                  --  They go all around the target
-               begin
-                  Launch_Missile
-                    (Boid, From, Normalise (Target.Position - From),
-                     In_Wave => True,
-                     Swing   =>
-                       (Up * Real_Functions.Cos (Angle)
-                        + Right * Real_Functions.Sin (Angle)) * Widest);
-                  Number := @ + 1;
-               end;
-            end loop;
+         for I in Boid.Pods'Range loop
+            if Boid.Pods (I) then
+               Pod := I;
+            end if;
          end loop;
-         Boid.Pods := 0;
-      end Launch_Pods;
+
+         for I in 1 .. Flock.Missiles.Per_Pod loop
+            declare
+               Column : constant Real := Real ((I - 1) mod 5) - 2.0;
+               Row    : constant Real := Real ((I - 1) / 5) - 0.5;
+               From   : constant Vector_3 :=
+                          Boid.Position
+                          + Flock.Ships.From_Ship
+                              (Boid.Attitude,
+                               Flock.Ships.Pod_Place (Boid.Ship, Pod)
+                               + (Column, Row, 0.0) * Beside);
+               Angle  : constant Real :=
+                          2.0 * Ada.Numerics.Pi
+                          * (Real (I) + Turn * Real (Pod))
+                          / Real (Flock.Missiles.Per_Pod);
+               --  They go all around the target
+            begin
+               Launch_Missile
+                 (Boid, From, Normalise (Target.Position - From),
+                  In_Wave => True,
+                  Swing   => (Up * Cos (Angle) + Right * Sin (Angle))
+                             * Widest);
+            end;
+         end loop;
+         Boid.Pods (Pod) := False;
+         Boid.Pod_In := Pod_Interval;
+      end Launch_Pod;
 
       ------------------
       -- Launch_Salvo --
@@ -650,7 +711,9 @@ package body Flock.Worlds.Missile_Combat is
    begin
       for Boid of World.Boids loop
          Boid.Missile_In := Real'Max (0.0, @ - Time_Step);
-         if Boid.Pods > 0
+         Boid.Pod_In := Real'Max (0.0, @ - Time_Step);
+         if (for some Pod of Boid.Pods => Pod)
+           and then Boid.Pod_In < 1.0E-9
            and then World.Is_Fighter (Boid.Team)
            and then not Boid.Retreating
            and then World.Find (Boid.Target) > 0
@@ -658,7 +721,7 @@ package body Flock.Worlds.Missile_Combat is
                       (Boid, World.Boids (World.Find (Boid.Target)),
                        From_Pods => True)
          then
-            Launch_Pods (Boid);
+            Launch_Pod (Boid);
          end if;
          if Boid.Missiles > 0
            and then Boid.Missile_In < 1.0E-9
@@ -744,7 +807,8 @@ package body Flock.Worlds.Missile_Combat is
             Position   => World.Missiles (Index).Position,
             Radius     => Flock.Missiles.Blast_Radius,
             Missile    => World.Missiles (Index).Id,
-            Stopped_By => By));
+            Stopped_By => By,
+            others     => <>));
       World.Missiles.Delete (Index);
    end Remove;
 

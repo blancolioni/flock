@@ -68,6 +68,7 @@ that measure whether the flock does what it should.
 - Milestone 34, missile pods (`--pods`)
 - Milestone 35, a weapon against walls (`--ships=ships/light-cruiser.ship`)
 - Milestone 37, guarding against lances (`--guard-walls`)
+- Milestone 38, pods that can be destroyed (`--pods`)
 
 ## Milestones
 
@@ -836,7 +837,8 @@ Battles of up to five minutes, 40 for each row:
 - They are most useful against a few large ships, because all the missiles then go for the same one.
 - With ten pods each, about one missile in ten gives up, against one or two in a hundred without. We think that
   is because its target is already gone.
-- Pods cost nothing yet. They have no mass, and cannot be hit while they are towed.
+- Pods had no mass then, and could not be hit. [Milestone 38](#38-pods-that-can-be-destroyed-done) changes that,
+  and these numbers are from before it.
 
 ### 35. A weapon against walls (done)
 
@@ -895,3 +897,34 @@ Light cruisers against ships of the wall, for up to five minutes, with 80 battle
 - A ship whose lances are all broken does guard.
 - We also let a ship keep an empty wall to the enemy while another lance was loaded, to save its good one.
   That made no clear difference, so we left it out.
+
+### 38. Pods that can be destroyed (done)
+
+Ships that have not launched their pods yet should be in a hurry. Making pods weak was not enough for that:
+pilots launched all of them as soon as the target was in reach, and in 48 battles only one explosion came
+within 15 m of a pod. So now:
+
+- A ship launches one pod a second, so that ten take ten seconds.
+- An explosion within 25 m of a pod destroys it, also when a band or wall stops the missile.
+- A pod weighs 100 t. Four make a light cruiser about 9% slower, and ten a ship of the wall about 5%.
+
+Battles of up to five minutes, 40 for each row:
+
+| Ships | Pods for each ship | Won | Lost | Undecided |
+|---|---|---|---|---|
+| 3 light cruisers against 1 ship of the wall | none | 7 | 12 | 21 |
+| | 2 for one team | 11 | 10 | 19 |
+| | 4 for one team | 32 | 3 | 5 |
+| | 4 for both | 18 | 15 | 7 |
+| 4 ships of the wall against 4 | none | 13 | 6 | 21 |
+| | 4 for one team | 14 | 6 | 20 |
+| | 10 for one team | 28 | 1 | 11 |
+| | 10 for both | 14 | 12 | 14 |
+| 4 missile ships against 4 | 10 for one team | 3 | 0 | 37 |
+| | 10 for both | 0 | 0 | 40 |
+
+- When both teams have four pods each, about 4% are destroyed before they are launched. With ten each it is 17%
+  for ships of the wall, and 22% for missile ships.
+- Pods win fewer battles than in [milestone 34](#34-missile-pods-done), mostly because they no longer all launch
+  at once. In 16 battles of each kind, making pods weak alone changed almost nothing.
+- Two seconds between pods, or 40 m instead of 25 m, destroys a third to almost half of them.

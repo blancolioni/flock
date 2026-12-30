@@ -27,7 +27,7 @@ const WHITE = new THREE.Color('#ffffff');
 const CORE = new THREE.Color(0.25, 0.25, 0.25); // added to the colour of the team
 const EXPLOSION_TIME = 1.5; // seconds
 const MIN_EXPLOSION_PIXELS = 30;
-const BLAST_SIZES = { explosion: 2, puff: 0.4 }; // compared with a ship that explodes
+const BLAST_SIZES = { explosion: 2, puff: 0.4, pod: 3.5 }; // compared with a ship that explodes
 const PULSE_TIME = 1; // seconds that ECM takes to spread
 
 const boltMaterial = () =>

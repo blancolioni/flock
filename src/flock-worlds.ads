@@ -7,6 +7,7 @@ with Flock.Missiles;
 with Flock.Neighbours;
 with Flock.Obstacles;
 with Flock.Routes;
+with Flock.Ships;
 with Flock.Vectors;
 
 private with Ada.Containers.Indefinite_Holders;
@@ -142,9 +143,10 @@ package Flock.Worlds is
          --  to attack it from two sides. Only with Keeps_Line.
          Rolls_Away          : Roll_Choice := From_Waves;
          --  Only for pilots of ships with bands who show their best side
-         Pods                : Natural := 0;
+         Pods                : Natural range 0 .. Flock.Ships.Max_Pods := 0;
          --  How many missile pods each ship with bands tows at first. It
-         --  launches all that is in them with its first wave.
+         --  launches them one after another as soon as its target is in
+         --  reach. Explosions destroy those that it still tows.
          Guards_Walls        : Boolean := True;
          --  Whether ships with bands roll one of them to an enemy whose lance
          --  can empty a wall, and back away from it. Those with a lance of
@@ -443,9 +445,10 @@ package Flock.Worlds is
 
    function Missile_Counts (World : World_Type) return Missile_Counts_Type;
 
-   type Blast_Kind is (Explosion, Puff, Pulse);
+   type Blast_Kind is (Explosion, Puff, Pulse, Pod_Lost);
    --  A missile that explodes next to a ship or on its bands, one that is
-   --  destroyed without hurting anyone, and ECM
+   --  destroyed without hurting anyone, ECM, and a missile pod that is
+   --  destroyed while a ship tows it
 
    type Blast_Type is
       record
@@ -457,10 +460,17 @@ package Flock.Worlds is
          --  Which one it was, or zero for ECM
          Stopped_By : Boid_Id'Base := 0;
          --  The ship whose band or wall the missile exploded on, if any
+         Towed_By   : Boid_Id'Base := 0;
+         Pod        : Natural := 0;
+         --  For a pod, the ship that towed it and which one it was
       end record;
 
    package Blast_Vectors is
      new Ada.Containers.Vectors (Positive, Blast_Type);
+
+   function Pods_Lost (World : World_Type) return Natural;
+   --  Missile pods that were destroyed before their ship could launch what
+   --  is in them
 
    function Blasts (World : World_Type) return Blast_Vectors.Vector;
    --  All of them so far, in order
@@ -582,6 +592,7 @@ private
          Missiles   : Flock.Missiles.Missile_Vectors.Vector;
          Blasts     : Blast_Vectors.Vector;
          Missile_Counts : Missile_Counts_Type;
+         Pods_Lost      : Natural := 0;
          Aims       : Aim_Maps.Map;
          --  How well the missiles of each team do, once some are gone
          Alarm      : Alarm_Type;
@@ -807,6 +818,9 @@ private
 
    function Missile_Counts (World : World_Type) return Missile_Counts_Type
    is (World.Missile_Counts);
+
+   function Pods_Lost (World : World_Type) return Natural
+   is (World.Pods_Lost);
 
    function Blasts (World : World_Type) return Blast_Vectors.Vector
    is (World.Blasts);

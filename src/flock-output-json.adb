@@ -93,6 +93,9 @@ package body Flock.Output.Json is
                 else Real'Max (Condition, 0.01))'Image));
    --  Only zero if it is exactly that
 
+   function Pods_To_Json (Pods : Flock.Ships.Pod_Set) return String;
+   --  The numbers of those that are left, if any
+
    function Fight_To_Json
      (Boid  : Flock.Boids.Boid_Type;
       Ship  : String;
@@ -104,8 +107,7 @@ package body Flock.Output.Json is
        & (if Boid.Returning then ", ""returning"": true" else "")
        & (if Boid.Inert then ", ""inert"": true" else "")
        & (if Boid.Hiding then ", ""hiding"": true" else "")
-       & (if Boid.Pods > 0 then ", ""pods"": " & Trim (Boid.Pods'Image)
-          else "")
+       & Pods_To_Json (Boid.Pods)
        & (if Boid.Ship.Has_Bands
           then ", ""walls"": ["
                & Condition_To_Json (Boid.Ship.Walls (Flock.Ships.Left_Side))
@@ -199,6 +201,7 @@ package body Flock.Output.Json is
    is ("{""kind"": """
        & (case Blast.Kind is
              when Flock.Worlds.Explosion => "explosion",
+             when Flock.Worlds.Pod_Lost  => "pod",
              when Flock.Worlds.Puff      => "puff",
              when Flock.Worlds.Pulse     => "ecm")
        & """, ""time"": " & To_Json (Blast.Time)
@@ -208,6 +211,10 @@ package body Flock.Output.Json is
           then ", ""missile"": " & Trim (Blast.Missile'Image) else "")
        & (if Blast.Stopped_By > 0
           then ", ""stopped_by"": " & Trim (Blast.Stopped_By'Image) else "")
+       & (if Blast.Pod > 0
+          then ", ""ship"": " & Trim (Blast.Towed_By'Image)
+               & ", ""pod"": " & Trim (Blast.Pod'Image)
+          else "")
        & "}");
 
    function Missiles_To_Json
@@ -420,6 +427,24 @@ package body Flock.Output.Json is
       end loop;
       return "[" & To_String (Result) & "]";
    end Parts_To_Json;
+
+   ------------------
+   -- Pods_To_Json --
+   ------------------
+
+   function Pods_To_Json (Pods : Flock.Ships.Pod_Set) return String is
+      use Ada.Strings.Unbounded;
+      List : Unbounded_String;
+   begin
+      for Pod in Pods'Range loop
+         if Pods (Pod) then
+            Append (List, (if List = Null_Unbounded_String then "" else ", ")
+                          & Trim (Pod'Image));
+         end if;
+      end loop;
+      return (if List = Null_Unbounded_String then ""
+              else ", ""pods"": [" & To_String (List) & "]");
+   end Pods_To_Json;
 
    -------------------
    -- Shots_To_Json --

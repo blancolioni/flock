@@ -567,6 +567,8 @@ package body Flock.Worlds.Combat is
       for I in reverse Damage'Range loop
          if not Survives (I) then
             World.Destroyed.Append (World.Boids (I).Id);
+            World.Pods_Lost :=
+              @ + Flock.Ships.Count (World.Boids (I).Pods);
             Remove_Boid (World, I);
          end if;
       end loop;

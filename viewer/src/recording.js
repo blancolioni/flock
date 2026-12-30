@@ -163,9 +163,11 @@ function buildTracks(frames, key) {
         track.walls ??= new Float32Array(frames.length * 2).fill(NaN); // without bands
         track.walls.set(item.walls, index * 2);
       }
-      if (item.pods) { // how many missile pods it tows
-        track.pods ??= new Uint8Array(frames.length);
-        track.pods[index] = item.pods;
+      if (item.pods) { // the numbers of the missile pods that it tows, from 1
+        track.pods ??= frames.map(() => []);
+        // Older files only say how many
+        track.pods[index] = Array.isArray(item.pods)
+          ? item.pods : Array.from({ length: item.pods }, (_, i) => i + 1);
       }
       if (item.hiding) (track.hiding ??= new Set()).add(index); // behind a band
       if (item.parts) { // the condition of each part, if any is damaged
