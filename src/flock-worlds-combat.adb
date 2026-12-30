@@ -46,6 +46,11 @@ package body Flock.Worlds.Combat is
    Smallest_Wave : constant := 2;
    --  It is not worth it for fewer missiles than this
 
+   Turn_Time : constant := 6.0;
+   --  A pilot turns a side to a wave this many seconds before it arrives. A
+   --  ship of the wall needs about 8 to turn by a right angle, but few waves
+   --  come from far enough away for that.
+
    type Hash is mod 2 ** 64;
 
    function Chance
@@ -103,17 +108,26 @@ package body Flock.Worlds.Combat is
 
    function Is_Close
      (Boid    : Flock.Boids.Boid_Type;
-      Missile : Flock.Missiles.Missile_Type)
+      Missile : Flock.Missiles.Missile_Type;
+      Time    : Positive_Real := Roll_Time)
       return Boolean
    is (Missile.Target = Boid.Id
        and then Norm (Missile.Position - Boid.Position)
-                - Flock.Boids.Girth (Boid) < Roll_Time * Missile.Speed);
-   --  Whether this missile gets to Boid within Roll_Time
+                - Flock.Boids.Girth (Boid) < Time * Missile.Speed);
+   --  Whether this missile gets to Boid within Time
 
    function Wave_Is_Close
      (World : World_Type'Class;
-      Boid  : Flock.Boids.Boid_Type)
+      Boid  : Flock.Boids.Boid_Type;
+      Time  : Positive_Real := Roll_Time)
       return Boolean;
+
+   function Side_To_Wave
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Flock.Vectors.Vector_3;
+   --  Where to point the bow to turn a side to the nearest missile that
+   --  chases Boid
 
    function Roll_To_Hide
      (World : World_Type'Class;
@@ -157,6 +171,8 @@ package body Flock.Worlds.Combat is
         and then World.Fighters (Boid.Team).Keeps_Course
       then
          return Zero;
+      elsif Meets_Wave (World, Boid) then
+         return Side_To_Wave (World, Boid);
       elsif Threat > 0
         and then Is_Armed (World, Boid)
         and then Flock.Ships.Must_Aim (Boid.Ship)
@@ -535,6 +551,19 @@ package body Flock.Worlds.Combat is
       Choose_Targets (World);
       Missile_Combat.Launch (World, Time_Step);
    end Fight;
+
+   ----------------
+   -- Meets_Wave --
+   ----------------
+
+   function Meets_Wave
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (not World.Missiles.Is_Empty
+       and then Fights_In_Bands (World, Boid)
+       and then World.Fighters (Boid.Team).Rolls_Away = From_Waves
+       and then Wave_Is_Close (World, Boid, Turn_Time));
 
    -----------------
    -- Place_Along --
@@ -979,6 +1008,30 @@ package body Flock.Worlds.Combat is
       end if;
    end Shoot;
 
+   ------------------
+   -- Side_To_Wave --
+   ------------------
+
+   function Side_To_Wave
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Flock.Vectors.Vector_3
+   is
+      Nearest : Real := Real'Last;
+      Way     : Vector_3 := Zero;
+   begin
+      for Missile of World.Missiles loop
+         if Missile.Target = Boid.Id
+           and then Norm (Missile.Position - Boid.Position) < Nearest
+         then
+            Way := Missile.Position - Boid.Position;
+            Nearest := Norm (Way);
+         end if;
+      end loop;
+      return Flock.Ships.Broadside_On
+        (Boid.Attitude, Normalise (Way), Near => Boid.Attitude.Forward);
+   end Side_To_Wave;
+
    -----------------
    -- Stop_Drones --
    -----------------
@@ -1003,13 +1056,14 @@ package body Flock.Worlds.Combat is
 
    function Wave_Is_Close
      (World : World_Type'Class;
-      Boid  : Flock.Boids.Boid_Type)
+      Boid  : Flock.Boids.Boid_Type;
+      Time  : Positive_Real := Roll_Time)
       return Boolean
    is
       Count : Natural := 0;
    begin
       for Missile of World.Missiles loop
-         if Is_Close (Boid, Missile) then
+         if Is_Close (Boid, Missile, Time) then
             Count := @ + 1;
          end if;
       end loop;

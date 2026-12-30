@@ -60,18 +60,22 @@ package body Flock.Ships.Newtonian is
       Acceleration : Flock.Vectors.Vector_3;
       Time_Step    : Positive_Real;
       Aim          : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
-      Roll         : Real := 0.0)
+      Roll         : Real := 0.0;
+      Urgent       : Boolean := False)
       return Controls_Type
    is
       Aiming : constant Boolean :=
                  Aim /= Zero
-                   and then Norm (Acceleration
-                                  - Aim * Real'Max
-                                      (0.0, Dot (Acceleration, Aim)))
-                            < (if Is_Large (Ship)
-                               then (if Ship.Has_Bands then Off_Broadside_Share
-                                     else Off_Aim_Share) * Ship.Acceleration
-                               else Off_Aim_Limit);
+                   and then
+                     (Urgent
+                      or else
+                        Norm (Acceleration
+                              - Aim * Real'Max
+                                  (0.0, Dot (Acceleration, Aim)))
+                        < (if Is_Large (Ship)
+                           then (if Ship.Has_Bands then Off_Broadside_Share
+                                 else Off_Aim_Share) * Ship.Acceleration
+                           else Off_Aim_Limit));
 
       Target : constant Vector_3 := (if Aiming then Aim else Acceleration);
 

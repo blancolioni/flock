@@ -62,6 +62,7 @@ that measure whether the flock does what it should.
 - Milestone 26, rolling with the waves (`--roll-away`, `--ships=ships/missile-ship.ship`)
 - Milestone 28, walls that bend beams (no options)
 - Milestone 29, large ships near a planet (`--planet`)
+- Milestone 30, turning a side to the waves (`--roll-away`)
 
 ## Milestones
 
@@ -723,3 +724,28 @@ cruisers. None of the small ships did. A missile ship can accelerate at 0.8 m/s^
 - In 24 battles of ten minutes, 4 of 192 ships still crashed. The engines of all four had been shot away.
 
 The approach takes about three minutes, and most battles are undecided after five.
+
+### 30. Turning a side to the waves (done)
+
+A ship with its stern to the enemy let a whole wave fly in through the open end. Its pilot saw the wave
+coming for six seconds, and then only rolled, which does not help against missiles from straight
+behind. Pilots now turn a side to a wave 6 seconds before it arrives, before anything else except
+staying up near a planet, and then [roll](#26-rolling-with-the-waves-done) as before.
+
+Four against four in a line, for up to five minutes, where both teams roll. Each row is 32 battles, or 16 if
+both teams turn or neither does:
+
+| Who turns | Missile ships | Ships of the wall |
+|---|---|---|
+| One team | wins 26, loses 0, 6 undecided | wins 26, loses 2, 4 undecided |
+| Both | 16 of 16 undecided | 7 of 16 undecided |
+| Neither | 7 of 16 undecided | none undecided |
+
+- This is the strongest tactic so far. Turning 3 or 4 seconds before, or only when the wave comes from
+  nearly ahead or behind, works less well or no better.
+- It is too good between missile ships. When both teams do it, only 3% of the missiles hit a hull. After
+  20 minutes, 8 of 12 battles were still undecided. They stay 200 m apart, where their guns do nothing.
+- Missile ships no longer beat ships of the wall: 1 win, 8 losses and 23 undecided in 32 battles.
+- The numbers of milestones 20, 26, 27 and 28 are from before this. The waves of
+  [milestone 27](#27-waves-that-catch-a-ship-rolling-back-tried-not-built) that come from two sides may
+  be worth another try, because a ship can only turn its side to one of them at a time.

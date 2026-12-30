@@ -13,6 +13,13 @@ private package Flock.Worlds.Combat is
    --  who does not have to aim can turn the tougher end of the ship to the
    --  target instead, which may be the back.
 
+   function Meets_Wave
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether a wave of missiles is on its way to Boid, which has bands, so
+   --  that it should turn a side to it. Then Aim says how.
+
    function Roll
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)

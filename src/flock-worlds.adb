@@ -807,11 +807,13 @@ package body Flock.Worlds is
       Starts : Flock.Vectors.Vector_Array (Forces'Range);
       Aims   : Flock.Vectors.Vector_Array (Forces'Range);
       Rolls  : array (Forces'Range) of Real := [others => 0.0];
+      Urgent : array (Forces'Range) of Boolean := [others => False];
    begin
       if not World.Fighters.Is_Empty then
          for I in Aims'Range loop
             Aims (I) := Combat.Aim (World, World.Boids (I), Time_Step);
             Rolls (I) := Combat.Roll (World, World.Boids (I));
+            Urgent (I) := Combat.Meets_Wave (World, World.Boids (I));
          end loop;
       end if;
       Flock.Neighbours.Clear (World.Index);
@@ -854,7 +856,8 @@ package body Flock.Worlds is
                      Gravity   => World.Gravity_At (Boid.Position),
                      Time_Step => Time_Step,
                      Aim       => Aims (I),
-                     Roll      => Rolls (I));
+                     Roll      => Rolls (I),
+                     Urgent    => Urgent (I));
                   if Boid.Engine > 0.0
                     and then World.Builds.Contains (Boid.Id)
                   then

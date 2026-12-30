@@ -399,17 +399,19 @@ chases, and the other weapons ignore missiles. The missiles of a team that are l
 not destroy each other when they explode.
 
 Pilots turn their side to an enemy in reach, and their other side when that wall is nearly empty.
-When a wave of missiles is about 1.5 seconds away, they roll to meet it with a band, and then roll
-back to fire. `--roll-away` changes that:
+When a wave of missiles is about 6 seconds away, they turn a side to it, whatever else they were
+doing, so that it does not come in through the open bow or stern. When it is about 1.5 seconds away,
+they roll to meet it with a band, and then roll back to fire. `--roll-away` changes that:
 
-- `off`: they never roll away.
+- `off`: they do neither.
 - `walls`: they wait until both walls are below 5%, and then stay behind a band until one is back to
   20%. They cannot fire then. It makes little difference.
 - `on,off` lets only team 1 roll. `--best-side=off` stops turning the side to the enemy too.
 
 `ships/missile-ship.ship` has the same hull, drives, bands and walls, but half as many guns and
-waves of 16 missiles. It stays 200 m from its target, out of reach of most guns. Rolling in time
-matters most here:
+waves of 16 missiles. It stays 200 m from its target, out of reach of most guns. Meeting the waves
+matters most here. If both teams do it, hardly any missiles get through and most battles are
+undecided, so let only one of them:
 
     bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=line --roll-away=on,off --steps=3000
 

@@ -86,7 +86,9 @@ package Flock.Worlds is
    --  When a pilot rolls to put a band between the ship and the enemy, where
    --  it is safe but cannot fire: just before a wave of missiles arrives,
    --  or for as long as both walls are weak. The first costs little fire and
-   --  wins battles. The second only helps a lone ship to survive.
+   --  wins battles. Such a pilot also turns a side to each wave in time,
+   --  because rolling is no help against missiles from ahead or behind. The
+   --  second only helps a lone ship to survive.
 
    type Fighter_Type is
       record

@@ -227,10 +227,12 @@ package Flock.Boids is
       Gravity   : Flock.Vectors.Vector_3;
       Time_Step : Positive_Real;
       Aim       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
-      Roll      : Real := 0.0)
+      Roll      : Real := 0.0;
+      Urgent    : Boolean := False)
    with Pre => Boid.Flight = Newtonian;
    --  The same for Newtonian flight, where gravity matters too. Roll is how
-   --  far to roll, which does not get in the way of anything else.
+   --  far to roll, which does not get in the way of anything else. If Urgent
+   --  is True, only staying up matters more than Aim.
 
    procedure Apply_Drag
      (Boid         : in out Boid_Type;

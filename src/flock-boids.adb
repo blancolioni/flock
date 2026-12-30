@@ -167,7 +167,8 @@ package body Flock.Boids is
       Gravity   : Flock.Vectors.Vector_3;
       Time_Step : Positive_Real;
       Aim       : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
-      Roll      : Real := 0.0)
+      Roll      : Real := 0.0;
+      Urgent    : Boolean := False)
    is
       use Flock.Vectors;
 
@@ -193,7 +194,8 @@ package body Flock.Boids is
               Acceleration => Wanted,
               Time_Step    => Time_Step,
               Aim          => (if Can_Aim then Aim else Zero),
-              Roll         => Roll),
+              Roll         => Roll,
+              Urgent       => Urgent),
          Thrust    => Boid.Engine,
          Time_Step => Time_Step);
       Update

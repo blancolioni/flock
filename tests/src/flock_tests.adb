@@ -2417,6 +2417,41 @@ procedure Flock_Tests is
       end;
 
       declare
+         function Most_Square
+           (Habits : Flock.Worlds.Fighter_Type)
+            return Real;
+         --  Ship 2 flees with its stern to ship 1, and its engine at full
+         --  power. This is how far it turns a side to the first wave, from
+         --  one for not at all to zero for square to it.
+
+         -----------------
+         -- Most_Square --
+         -----------------
+
+         function Most_Square
+           (Habits : Flock.Worlds.Fighter_Type)
+            return Real
+         is
+            World : Flock.Worlds.World_Type := Duel (Ahead, 0, Habits);
+         begin
+            return Least : Real := 1.0 do
+               for Step in 1 .. 60 loop
+                  World.Step
+                    ([Zero, Ahead * World.Boid (2).Max_Thrust], 0.1);
+                  Least :=
+                    Real'Min (@, abs World.Boid (2).Attitude.Forward.X);
+               end loop;
+            end return;
+         end Most_Square;
+
+      begin
+         Check ("bands: a fleeing ship turns a side to a wave",
+                Most_Square (Quick) < 0.9);
+         Check ("bands: but not if its pilot does not care",
+                Most_Square (Slow) > 0.99);
+      end;
+
+      declare
          Parts  : Part_Array := Waller.Parts;
          Counts : Flock.Worlds.Missile_Counts_Type;
       begin

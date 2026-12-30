@@ -883,10 +883,10 @@ procedure Flock.Driver is
         (Config, Roll_Away'Access,
          Long_Switch => "--roll-away=",
          Help        =>
-           "on (default), walls or off: whether ships with bands roll to put"
-           & " one in the way of each wave of missiles, or hide behind one"
-           & " while their walls are weak, for battle and convoy. A,B gives"
-           & " each team its own.",
+           "on (default), walls or off: whether ships with bands turn a side"
+           & " to each wave of missiles and roll to put a band in its way,"
+           & " or hide behind one while their walls are weak, for battle"
+           & " and convoy. A,B gives each team its own.",
          Argument    => "AWAY");
       Define_Switch
         (Config, Shields'Access,
