@@ -50,7 +50,9 @@ package Flock.Worlds is
       Team   : Team_Id;
       Build  : Flock.Builds.Build_Interface'Class;
       Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic);
-   --  Put every boid now in Team in a ship of its own, of this build
+   --  Put every boid now in Team in a ship of its own, of this build. A large
+   --  ship does not start out falling, because it takes too long to turn
+   --  around and stop.
 
    type Hunter_Type is
       record

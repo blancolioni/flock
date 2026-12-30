@@ -12,6 +12,7 @@ with Flock.Behaviours.Evading;
 with Flock.Behaviours.Fleeing;
 with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
+with Flock.Behaviours.Holding_Height;
 with Flock.Behaviours.Hunting;
 with Flock.Behaviours.In_Line;
 with Flock.Behaviours.Landing;
@@ -510,11 +511,17 @@ package body Flock.Scenarios is
          if Planet then
             List.Append
               (Flock.Behaviours.Gravity_Compensation
-                 .Gravity_Compensation_Behaviour'(null record),
+                 .Gravity_Compensation_Behaviour'(Leaves_Weak => True),
                Weight   => 1.0,
                Priority => 5);
             --  At the same priority as attacking, so that a ship can still
             --  dive at a target
+            List.Append
+              (Flock.Behaviours.Holding_Height.Holding_Height_Behaviour'
+                 (Share => 0.5, Clearance => 15.0, Response_Time => 3.0),
+               Weight   => 1.0,
+               Priority => 1);
+            --  Unless its engine is too weak to pull up again
          end if;
       end return;
    end Fighter_Behaviours;
@@ -708,7 +715,7 @@ package body Flock.Scenarios is
       do
          List.Append
            (Flock.Behaviours.Gravity_Compensation
-              .Gravity_Compensation_Behaviour'(null record),
+              .Gravity_Compensation_Behaviour'(others => <>),
             Weight => 1.0);
          if Avoid_Obstacles then
             List.Append

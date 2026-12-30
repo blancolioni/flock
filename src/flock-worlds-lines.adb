@@ -57,6 +57,15 @@ package body Flock.Worlds.Lines is
       end if;
 
       Middle := @ / Real (Count);
+      if (for some Obstacle of World.Obstacles =>
+            Obstacle.Mu > 0.0
+            and then Distance_To_Segment
+                       (Middle - Obstacle.Position,
+                        Enemy / Real (Enemies) - Obstacle.Position)
+                     < Obstacle.Radius)
+      then
+         return (others => <>);
+      end if;
       Way := Normalise (Enemy / Real (Enemies) - Middle);
 
       --  Stretch the line the way that the ships are already furthest apart

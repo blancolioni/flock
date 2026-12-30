@@ -776,6 +776,16 @@ package body Flock.Worlds is
    begin
       for Boid of World.Boids loop
          if Boid.Team = Team then
+            if Flock.Ships.Is_Large (Build.Performance) then
+               declare
+                  use Flock.Vectors;
+                  Down : constant Vector_3 :=
+                           Normalise (World.Gravity_At (Boid.Position));
+               begin
+                  Boid.Velocity :=
+                    @ - Down * Real'Max (0.0, Dot (Boid.Velocity, Down));
+               end;
+            end if;
             Flock.Boids.Board (Boid, Build, Flight);
             World.Builds.Include (Boid.Id, Build);
             Fill_Decks (World, Boid.Id, Build);

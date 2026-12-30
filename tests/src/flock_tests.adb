@@ -15,6 +15,7 @@ with Flock.Behaviours.Evading;
 with Flock.Behaviours.Fleeing;
 with Flock.Behaviours.Goals;
 with Flock.Behaviours.Gravity_Compensation;
+with Flock.Behaviours.Holding_Height;
 with Flock.Behaviours.Hunting;
 with Flock.Behaviours.Passing;
 with Flock.Behaviours.Separation;
@@ -78,6 +79,7 @@ procedure Flock_Tests is
    is (Norm (Left - Right) <= Tolerance);
 
    procedure Test_Vectors;
+   procedure Test_Weak_Ships_And_Planet;
    procedure Test_Bands;
    procedure Test_Line_Of_Battle;
    procedure Test_Designs;
@@ -532,7 +534,7 @@ procedure Flock_Tests is
         := (Look_Ahead => 10.0, Clearance => 1.0);
       Compensation : constant Flock.Behaviours.Gravity_Compensation
                                 .Gravity_Compensation_Behaviour :=
-                                  (null record);
+                                  (others => <>);
 
       function Force
         (Position : Vector_3;
@@ -4980,7 +4982,7 @@ procedure Flock_Tests is
       --  weight. Forwards is (8, 0, 0).
       Gravity  : constant Vector_3 := (0.0, -3.0, 0.0);
       Upwards  : constant Flock.Behaviours.Gravity_Compensation
-                            .Gravity_Compensation_Behaviour := (null record);
+                            .Gravity_Compensation_Behaviour := (others => <>);
       Forwards : constant Flock.Behaviours.Cruising.Cruising_Behaviour :=
                    (Speed => 9.0, Response_Time => 1.0);
       Boid     : constant Flock.Boids.Boid_Type :=
@@ -6113,6 +6115,147 @@ procedure Flock_Tests is
              Close (Distance_To_Segment (V, V), 13.0));
    end Test_Vectors;
 
+   --------------------------------
+   -- Test_Weak_Ships_And_Planet --
+   --------------------------------
+
+   procedure Test_Weak_Ships_And_Planet is
+      use Flock.Behaviours.Holding_Height;
+      use Flock.Builds.Modular;
+
+      Folder : constant String :=
+                 (if Ada.Directories.Exists ("ships") then "ships/"
+                  else "../ships/");
+      Design : constant Modular_Build :=
+                 Flock.Builds.Modular.Files.Read
+                   (Folder & "missile-ship.ship");
+      Up     : constant Vector_3 := (0.0, 0.0, 1.0);
+
+      function Flight
+        (Unused_Team : Team_Id)
+         return Flock.Boids.Flight_Model
+      is (Flock.Boids.Newtonian);
+
+      function Ship
+        (Unused_Team : Team_Id)
+         return Flock.Builds.Build_Interface'Class
+      is (Design);
+
+      function Start (Seed : Integer) return Flock.Worlds.World_Type;
+
+      function Height (Boid : Flock.Boids.Boid_Type) return Real
+      is (Norm (Boid.Position) - Flock.Scenarios.Planet_Radius);
+
+      function Has_Line (World : Flock.Worlds.World_Type) return Boolean
+      is (Flock.Worlds.Lines.Station (World, World.Boid (1), 30.0).Exists);
+
+      -----------
+      -- Start --
+      -----------
+
+      function Start (Seed : Integer) return Flock.Worlds.World_Type is
+      begin
+         return World : Flock.Worlds.World_Type :=
+           Flock.Scenarios.Battle ([4, 4], Seed, Planet => True)
+         do
+            for Team in Team_Id range 1 .. 2 loop
+               World.Set_Fighters
+                 (Team,
+                  (Hidden_By_Obstacles => True, Keeps_Line => True,
+                   Shows_Best_Side => True,
+                   Missiles => Flock.Worlds.Fire_Early, others => <>));
+            end loop;
+            Flock.Scenarios.Set_All_Ships (World, Flight'Access, Ship'Access);
+         end return;
+      end Start;
+
+      Teams    : Flock.Behaviours.Team_Behaviours;
+      Lost     : Natural := 0;
+      Lowest   : Real := Real'Last;
+      Launched : Natural := 0;
+   begin
+      for Team in Team_Id range 1 .. 2 loop
+         Teams.Set_Team
+           (Team,
+            Flock.Scenarios.Fighter_Behaviours
+              (Flock.Scenarios.Ship_Character (Flock.Ships.Kind_Capital_Ship),
+               Planet => True));
+      end loop;
+
+      declare
+         World : constant Flock.Worlds.World_Type := Start (1);
+         Small : Flock.Worlds.World_Type :=
+                   Flock.Scenarios.Battle ([1, 1], 1, Planet => True);
+         Hold  : constant Holding_Height_Behaviour :=
+                   (Share => 0.5, Clearance => 15.0, Response_Time => 3.0);
+
+         function Lift
+           (Height, Climb : Real)
+            return Real;
+         --  What the pilot asks for above gravity, in m/s^2
+
+         ----------
+         -- Lift --
+         ----------
+
+         function Lift
+           (Height, Climb : Real)
+            return Real
+         is
+            Boid : Flock.Boids.Boid_Type := World.Boid (1);
+         begin
+            Boid.Position :=
+              Up * (Flock.Scenarios.Planet_Radius + Height);
+            Boid.Velocity := Up * Climb;
+            return Dot (Hold.Force
+                          (Boid, World.Gravity_At (Boid.Position), World), Up)
+                   / Boid.Mass
+                   - Norm (World.Gravity_At (Boid.Position));
+         end Lift;
+
+      begin
+         Flock.Scenarios.Set_All_Ships (Small, Flock.Boids.Newtonian);
+         Check ("weak ships: a missile ship is weak, a small ship is not",
+                Is_Weak (World.Boid (1), World)
+                and then not Is_Weak (Small.Boid (1), Small));
+         Check ("weak ships: large ones do not start out falling",
+                (for all Boid of World.Boids =>
+                   Dot (Boid.Velocity, Normalise (Boid.Position)) > -0.5));
+         Check ("weak ships: high up they only cancel gravity",
+                Close (Lift (300.0, -2.0), 0.0, 1.0E-9));
+         Check ("weak ships: they pull up when they sink too fast",
+                Lift (150.0, -8.0) > 0.5
+                and then Close (Lift (150.0, -1.0), 0.0, 1.0E-9));
+         Check ("weak ships: and climb when they are too low",
+                Lift (60.0, 0.0) > 0.0);
+         Check ("weak ships: no line with a planet in the way",
+                not Has_Line (World));
+      end;
+
+      for Seed in 1 .. 3 loop
+         declare
+            World : Flock.Worlds.World_Type := Start (Seed);
+         begin
+            for Step in 1 .. 2_200 loop
+               Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+               if Step <= 1_000 then
+                  for Boid of World.Boids loop
+                     Lowest := Real'Min (@, Height (Boid));
+                  end loop;
+               end if;
+            end loop;
+            Lost := @ + World.Lost_Count;
+            Launched := @ + World.Missile_Counts.Launched;
+         end;
+      end loop;
+      Ada.Text_IO.Put_Line
+        ("weak ships and planet:" & Lost'Image & " lost, lowest"
+         & Integer (Lowest)'Image & " m," & Launched'Image & " missiles");
+      Check ("weak ships: nobody hits the planet", Lost = 0);
+      Check ("weak ships: they stay well above it", Lowest > 60.0);
+      Check ("weak ships: the teams meet and fight", Launched > 100);
+   end Test_Weak_Ships_And_Planet;
+
 begin
    if Chosen ("vectors") then
       Test_Vectors;
@@ -6275,6 +6418,9 @@ begin
    end if;
    if Chosen ("battle_around_planet") then
       Test_Battle_Around_Planet;
+   end if;
+   if Chosen ("weak_ships_and_planet") then
+      Test_Weak_Ships_And_Planet;
    end if;
    if Chosen ("hiding") then
       Test_Hiding;

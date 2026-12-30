@@ -170,6 +170,18 @@ package body Flock.Boids is
       Roll      : Real := 0.0)
    is
       use Flock.Vectors;
+
+      Wanted : constant Vector_3 := Clamp (Force, Boid.Max_Thrust) / Boid.Mass;
+
+      Most_Sinking : constant := 0.1;
+      --  A large ship only aims if that costs less than this share of its
+      --  acceleration in lift
+
+      function Can_Aim return Boolean
+      is (not Flock.Ships.Is_Large (Boid.Ship)
+          or else Dot (Wanted - Aim * Real'Max (0.0, Dot (Wanted, Aim)),
+                       -Normalise (Gravity))
+                  <= Most_Sinking * Boid.Ship.Acceleration);
    begin
       Flock.Ships.Newtonian.Fly
         (Ship      => Boid.Ship,
@@ -178,9 +190,9 @@ package body Flock.Boids is
            Flock.Ships.Newtonian.Steer
              (Ship         => Boid.Ship,
               Attitude     => Boid.Attitude,
-              Acceleration => Clamp (Force, Boid.Max_Thrust) / Boid.Mass,
+              Acceleration => Wanted,
               Time_Step    => Time_Step,
-              Aim          => Aim,
+              Aim          => (if Can_Aim then Aim else Zero),
               Roll         => Roll),
          Thrust    => Boid.Engine,
          Time_Step => Time_Step);

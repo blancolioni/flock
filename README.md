@@ -228,6 +228,12 @@ rocks. The teams start on different sides of it and head for a point above one o
 its poles. It blocks sight and lasers. Ships fly with Newtonian flight, because
 classic flight ignores gravity.
 
+The engines of large ships can hardly lift them there. Their pilots put staying up first, and ships
+with bands show their side with the bow up, so that the engine carries them while they fire. If it
+is shot away, they fall. It takes them about three minutes to meet, so give them longer:
+
+    bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=line --steps=6000 --planet
+
 ## Shields
 
 `--shields=on` gives every ship shields, in a battle or convoy, and `--shields=on,off` only

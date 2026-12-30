@@ -61,6 +61,7 @@ that measure whether the flock does what it should.
   `--tactics=line`, `--roll-away`)
 - Milestone 26, rolling with the waves (`--roll-away`, `--ships=ships/missile-ship.ship`)
 - Milestone 28, walls that bend beams (no options)
+- Milestone 29, large ships near a planet (`--planet`)
 
 ## Milestones
 
@@ -701,3 +702,24 @@ without walls, and through an open end or an empty wall. The numbers of
 - A lone ship of the wall is much stronger against cruisers, which have only guns.
 - Making the guns of the ship of the wall weaker instead did not work. With half the damage, it won
   only 8 of 16 battles against one cruiser, and none against two.
+
+### 29. Large ships near a planet (done)
+
+With `--planet`, about two thirds of the ships of the wall and missile ships crashed, and 40% of the
+cruisers. None of the small ships did. A missile ship can accelerate at 0.8 m/s^2, and gravity is
+0.74 where its hull touches the ground.
+
+- Pilots kept a side to the enemy, even if the engine then pointed the wrong way to stay up. Now a large
+  ship only aims if it can stay up meanwhile. With bands, it turns the bow up, which shows a side to
+  everyone around it.
+- Holding height came last, together with attacking. For ships that have less than twice the
+  acceleration they need at the surface, it now comes first. They stay above the height where gravity
+  takes half of their thrust, and never sink faster than they can stop.
+- Then nobody crashed, but nobody fought either. The two lines hung on opposite sides of the planet,
+  because each headed straight for the other. Now there is no line while a planet is in between, and its
+  ships go to the meeting point like all others.
+- Some ships started low, bow down and falling, and could not turn around in time. Large ships no longer
+  start out falling.
+- In 24 battles of ten minutes, 4 of 192 ships still crashed. The engines of all four had been shot away.
+
+The approach takes about three minutes, and most battles are undecided after five.

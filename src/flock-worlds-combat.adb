@@ -179,6 +179,11 @@ package body Flock.Worlds.Combat is
          Offset : constant Vector_3 :=
                     Flock.Boids.Nearest_Point (Target, Boid.Position)
                     - Boid.Position;
+
+         Gravity : constant Vector_3 := World.Gravity_At (Boid.Position);
+         Heavy   : constant := 0.1;
+         --  If gravity is more than this share of what the engine can do,
+         --  the bow points up, so that the ship can stay up while it fires
       begin
          if Fights_In_Bands (World, Boid)
            and then Norm (Offset) - Flock.Boids.Girth (Target)
@@ -186,7 +191,10 @@ package body Flock.Worlds.Combat is
          then
             return Flock.Ships.Broadside_On
               (Boid.Attitude, Normalise (Target.Position - Boid.Position),
-               Near => Lines.Station (World, Boid, Gap => 0.0).Heading);
+               Near =>
+                 (if Norm (Gravity) > Heavy * Boid.Ship.Acceleration
+                  then -Normalise (Gravity)
+                  else Lines.Station (World, Boid, Gap => 0.0).Heading));
          end if;
 
          if Shows_Best_Side (World, Boid)

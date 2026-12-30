@@ -4,13 +4,14 @@ package Flock.Worlds.Lines is
    --  It is square to the direction of the enemy, so that all of its ships
    --  can show a side without hiding behind each other. They approach side
    --  by side, and then all turn the same way. The line knows where every
-   --  enemy is, however far away.
+   --  enemy is, however far away. While a planet is between them there is no
+   --  line, and its ships find their own way around.
 
    type Station_Type is
       record
          Exists  : Boolean := False;
          --  Not for a ship that is not in a line with others, or if there is
-         --  no enemy
+         --  no enemy, or a planet in between
          In_Battle : Boolean := False;
          --  Whether an enemy is near enough to fire at
          Place   : Flock.Vectors.Vector_3;
