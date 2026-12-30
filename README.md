@@ -748,6 +748,7 @@ use the memory below 100000 as it likes, and cannot write to its tables.
 | 140000 | 1000 (octal) bytes that all [computers of the ship](#several-computers) can read and write |
 | 160000 | Orders |
 | 160020 | 7 words to tell the team |
+| 160036 | The channel for messages |
 | 160040 | The velocity to steer for, and how soon |
 | 160060 | Where to point and how to roll |
 | 160112 | ECM and pods |
@@ -852,6 +853,10 @@ then attacks what the first of them does:
             mov @#114002, @#160000
     alone:  rti
 
+Programs that say different things need different channels. What a program writes at 160036 is the number of its
+channel, for what it says and for what it hears: it only gets the messages of ships that use the same one. Without a
+choice it is 0. `line.s` uses 1 and `volley.s` uses 2.
+
 There are no instructions to turn floats into integers. If a message needs more than three floats, send only the
 second word of each, which has the sign, the exponent and the first 7 bits. Put 100000 in the place of the other
 one, and the number is right to within half a percent. `line.s` does that.
@@ -888,8 +893,10 @@ They share the memory at 140000. It is all zero at the start. In each step they 
 of the design, so each finds what those before it wrote in the same step. A program can be stopped halfway through
 writing something, so write the word that says it is complete last.
 
-A ship sends one message to its team: that of the first computer that has one. So only one of its programs can talk to
-other ships. `volley.s` and `line.s` both do, and do not work together.
+On each [channel](#messages) a ship sends one message to its team: that of the first computer that has one. So
+programs that talk to other ships work together if each has a channel of its own, and a spare computer uses that of
+the program it stands in for. With `line.bin`, `volley.bin` and `gunner.bin`, in that order, ships of the wall keep a
+line and attack together, without `--tactics=line` or `--concentrate=on`. Give the first a `speed` of 40.
 
 ### Programs in Ada
 

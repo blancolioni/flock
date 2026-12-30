@@ -620,10 +620,13 @@ private
        (Boid_Id, Flock.Computers.Orders_Type,
         "=" => Flock.Computers."=");
 
+   package Letter_Vectors is
+     new Ada.Containers.Vectors
+       (Positive, Flock.Computers.Letter_Type, Flock.Computers."=");
+
    package Message_Maps is
      new Ada.Containers.Ordered_Maps
-       (Boid_Id, Flock.Computers.Message_Type,
-        "=" => Flock.Computers."=");
+       (Boid_Id, Letter_Vectors.Vector, "=" => Letter_Vectors."=");
 
    package Aim_Maps is
      new Ada.Containers.Ordered_Maps (Team_Id, Aim_Record);
@@ -688,7 +691,7 @@ private
          --  Those of ships with a computer that works
          Messages   : Message_Maps.Map;
          --  What each of these ships said at the end of the last step, if
-         --  anything
+         --  anything, with no more than one letter for each channel
          Decks      : Deck_Maps.Map;
          --  The fighters that are aboard each carrier
          Sorties    : Natural           := 0;

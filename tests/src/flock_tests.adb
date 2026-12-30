@@ -2077,7 +2077,9 @@ procedure Flock_Tests is
                  [(Contact => 3, Target => 300, Is_Retreating => True,
                    Is_Hiding => True, Condition => 0.75, Missiles => 2)],
                Letters   =>
-                 [(Sender => 8, Message => [1 => 77, 7 => 99, others => 0]),
+                 [(Sender => 8, Message => [1 => 77, 7 => 99, others => 0],
+                   others => <>),
+                  (Sender => 7, Channel => 1, others => <>),
                   (Sender => 9, others => <>)]));
          Run (Computer, 1.0);
          return Word (Orders (Computer).Target);
@@ -2958,6 +2960,7 @@ procedure Flock_Tests is
 
          function Volley_At (Arrival : Word_Type) return Letter_Array
          is ([(Sender  => 2,
+               Channel => 2,
                Message => [5, 2, 0, 0, 0, Arrival, 0])]);
          --  Attack ship 5, and arrive then. This is the high word of a
          --  float.
@@ -2970,6 +2973,7 @@ procedure Flock_Tests is
 
          In_Line   : constant Letter_Array :=
                        [(Sender  => 2,
+                         Channel => 1,
                          Message =>
                            [0, 0, 16#4280#, 16#4380#, 0, 16#4200#, 1])];
          --  It is 64 to the right, and sees an enemy 256 ahead of the middle
@@ -3016,10 +3020,10 @@ procedure Flock_Tests is
                 Flown ("volley", Contacts => [Low, Ahead]).Orders.Target = 4);
          Check ("computers: or else what the leader does",
                 Flown ("volley", Last,
-                       [(2, [7, 1, 0, 0, 0, 0, 0])]).Orders.Target = 7);
+                       [(2, 2, [7, 1, 0, 0, 0, 0, 0])]).Orders.Target = 7);
          Check ("computers: unless it cannot see that",
                 Flown ("volley", Last,
-                       [(2, [9, 1, 0, 0, 0, 0, 0])]).Orders.Target = 0);
+                       [(2, 2, [9, 1, 0, 0, 0, 0, 0])]).Orders.Target = 0);
          Check ("computers: it launches so that its missiles arrive in time",
                 Waits.Orders.Launch = No
                 and then Waits.Message (2) = 2
@@ -3645,17 +3649,28 @@ procedure Flock_Tests is
          function Heard
            (First, Second : Program_Type;
             Steps         : Positive;
-            Silent        : Boolean := False)
+            Other         : Program_Type := No_Program)
             return Boid_Id'Base;
          --  What boid 1 attacks. Boid 2 is on its side, but far behind it,
          --  and 3 and 4 are enemies ahead. Boid 2 can have another computer,
-         --  before the one with Second, that is Silent.
+         --  before the one with Second.
 
          Listen : constant Program_Type :=
                     Code ([8#013737#, 8#114002#, Order, 8#000774#]);
          --  Attack what the message says
          Speak  : constant Program_Type :=
                     Code ([8#012737#, 4, 8#160020#, Stay]);
+
+         function Listen_On (Channel : Word) return Program_Type
+         is (Code ([8#012737#, Channel, 8#160036#,
+                    8#013737#, 8#114002#, Order, 8#000774#]));
+         function Speak_On
+           (Channel : Word;
+            Target  : Word := 4)
+            return Program_Type
+         is (Code ([8#012737#, Channel, 8#160036#,
+                    8#012737#, Target, 8#160020#, Stay]));
+         --  The same after choosing a channel
 
          -----------
          -- Heard --
@@ -3664,14 +3679,17 @@ procedure Flock_Tests is
          function Heard
            (First, Second : Program_Type;
             Steps         : Positive;
-            Silent        : Boolean := False)
+            Other         : Program_Type := No_Program)
             return Boid_Id'Base
          is
             World : Flock.Worlds.World_Type := Empty_World;
             Quiet : constant Part_Array :=
                       [for Part of Pilot.Parts
-                         when Part.Kind /= Computer or else Silent => Part];
-            --  The parts without a computer, or with one that says nothing
+                         when Part.Kind /= Computer => Part];
+            Before : constant Part_Array :=
+                       (if Other = No_Program then []
+                        else [for Part of With_Program (Other).Parts
+                                when Part.Kind = Computer => Part]);
             Talks : constant Part_Array :=
                       [for Part of With_Program (Second).Parts
                          when Part.Kind = Computer => Part];
@@ -3706,7 +3724,7 @@ procedure Flock_Tests is
          begin
             Add (1, 1, 0.0, With_Program (First));
             Add (2, 1, -700.0,
-                 Create (Flock.Ships.Kind_Scout, Quiet & Talks));
+                 Create (Flock.Ships.Kind_Scout, Quiet & Before & Talks));
             Add (3, 2, 60.0, With_Program (Speak));
             Add (4, 2, 120.0, Pilot);
             World.Set_Fighters (1);
@@ -3722,7 +3740,20 @@ procedure Flock_Tests is
                 Heard (Listen, Speak, 1) = 3
                 and then Heard (Listen, Speak, 2) = 4);
          Check ("computers: a ship sends the first message that it has",
-                Heard (Listen, Speak, 2, Silent => True) = 4);
+                Heard (Listen, Speak, 2, Other => Code ([Stay])) = 4);
+         Check ("computers: only those on the same channel hear a message",
+                Heard (Listen_On (3), Speak, 5) = 3
+                and then Heard (Listen, Speak_On (3), 5) = 3
+                and then Heard (Listen_On (3),
+                                Speak_On (3), 5) = 4);
+         Check ("computers: a ship can use several channels",
+                Heard (Listen_On (3), Speak_On (3), 5,
+                       Other => Speak_On (0, 3)) = 4
+                and then Heard (Listen, Speak_On (3), 5,
+                                Other => Speak) = 4);
+         Check ("computers: on each, the first to say something is heard",
+                Heard (Listen_On (3), Speak_On (3), 5,
+                       Other => Speak_On (3, 99)) = 3);
          Check ("computers: messages are only for the team",
                 Heard (Listen, Pilot.Computers (1).Program, 5) = 3);
       end;

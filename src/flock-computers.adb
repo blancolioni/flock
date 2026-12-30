@@ -122,6 +122,7 @@ package body Flock.Computers is
    Orders_Retreat   : constant Address_Type := 8#12#;
    Orders_Point     : constant Address_Type := 8#14#;
    Orders_Message   : constant Address_Type := 8#20#;
+   Orders_Channel   : constant Address_Type := 8#36#;
    Orders_Velocity  : constant Address_Type := 8#40#;
    Orders_Steer_In  : constant Address_Type := 8#54#;
    Orders_Bow       : constant Address_Type := 8#60#;
@@ -268,6 +269,17 @@ package body Flock.Computers is
          Connect (Computer.Hardware.all);
       end if;
    end Adjust;
+
+   -------------
+   -- Channel --
+   -------------
+
+   function Channel (Computer : Computer_Type) return Word_Type is
+      Value : Word_16;
+   begin
+      Computer.Hardware.Blocks (Orders).Get_Word_16 (Orders_Channel, Value);
+      return Word_Type (Value);
+   end Channel;
 
    -------------
    -- Combine --
@@ -713,8 +725,7 @@ package body Flock.Computers is
       Missile_Count  : constant Natural :=
                          Natural'Min (Situation.Missiles, Max_Missiles);
       Teammate_Count : Natural := 0;
-      Letter_Count   : constant Natural :=
-                         Natural'Min (Situation.Letters, Max_Letters);
+      Letter_Count   : Natural := 0;
       Weapon_Count   : constant Natural :=
                          Natural'Min (Situation.Weapons, Max_Weapons);
 
@@ -765,7 +776,6 @@ package body Flock.Computers is
       Put (Ship_Table, Ship_Fights_At, Ship.Fights_At);
       Put (Ship_Table, Ship_Incoming, Missile_Count);
       Put (Ship_Table, Ship_Hit_Share, Ship.Hit_Share);
-      Put (Ship_Table, Ship_Letters, Letter_Count);
       Put (Ship_Table, Ship_Position, Ship.Position);
       Put (Ship_Table, Ship_Reach, Ship.Reach);
       Put (Ship_Table, Ship_Turn_Time, Ship.Turn_Time);
@@ -872,20 +882,26 @@ package body Flock.Computers is
       Put (Ship_Table, Ship_Teammates, Teammate_Count);
 
       Letter_Table.Bytes := [others => 0];
-      for I in 1 .. Letter_Count loop
-         declare
-            Letter : Letter_Type renames Situation.Letter_List (I);
-            Base   : constant Address_Type :=
-                       Address_Type ((I - 1) * Letter_Size);
-         begin
-            Put (Letter_Table, Base + Letter_Sender, Natural (Letter.Sender));
-            for J in Letter.Message'Range loop
-               Put (Letter_Table,
-                    Base + Letter_Message + Address_Type (2 * (J - 1)),
-                    Natural (Letter.Message (J)));
-            end loop;
-         end;
+      for Letter of Situation.Letter_List loop
+         if Letter.Channel = Channel (Computer)
+           and then Letter_Count < Max_Letters
+         then
+            declare
+               Base : constant Address_Type :=
+                        Address_Type (Letter_Count * Letter_Size);
+            begin
+               Letter_Count := @ + 1;
+               Put (Letter_Table, Base + Letter_Sender,
+                    Natural (Letter.Sender));
+               for J in Letter.Message'Range loop
+                  Put (Letter_Table,
+                       Base + Letter_Message + Address_Type (2 * (J - 1)),
+                       Natural (Letter.Message (J)));
+               end loop;
+            end;
+         end if;
       end loop;
+      Put (Ship_Table, Ship_Letters, Letter_Count);
 
       Weapon_Table.Bytes := [others => 0];
       for I in 1 .. Weapon_Count loop

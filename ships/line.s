@@ -44,6 +44,7 @@ ours     = 100140               ; our number
 contacts = 102000               ; the first of them, nearest first
 letter   = 114000               ; the first message
 tell     = 160020               ; what we tell the team
+channel  = 160036               ; who listens: other ships with this program
 wanted   = 160040               ; the velocity to fly at
 within   = 160054               ; and how soon
 point    = 160060               ; where to point the bow
@@ -64,6 +65,7 @@ enemy    = 1                    ; a flag
 
         . = 1000
 start:  mov #1000, sp
+        mov #1, @#channel       ; volley.s has another one
         mtps #0                 ; from now on, new tables interrupt us
 rest:   wait
         br rest

@@ -55,6 +55,7 @@ aim      = 160020               ; what we attack
 ready    = 160022               ; 1 if we take part, 2 if we can launch now
 flight   = 160024               ; seconds that our missiles need
 arrive   = 160030               ; when they arrive. Only the leader decides
+channel  = 160036               ; who listens: other ships with this program
 
 ; Where that is in a message, after the number of the ship that sent it
 
@@ -72,6 +73,7 @@ size.l   = 20
 
         . = 1000
 start:  mov #1000, sp
+        mov #2, @#channel       ; line.s has another one
         mtps #0                 ; from now on, new tables interrupt us
 rest:   wait
         br rest

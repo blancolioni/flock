@@ -1312,7 +1312,7 @@ What we found, from battles of four ships of the wall against four, for up to fi
   has returned from its interrupt. Programs that finish within a step are not affected. The rest of the difference may
   be chance, or that orders come later.
 - A computer runs only one program, so a ship cannot use both. In one program they would need 13 words for
-  their messages, and there is room for 7.
+  their messages, and there is room for 7. Milestones 52 and 53 changed that.
 
 ### 48. Evading fire with fixed guns (done)
 
@@ -1432,3 +1432,22 @@ seconds. Those with `volley.s` or `gunner.s` used `--tactics=line`:
 - Only one program on a ship can send messages, so `line.s` and `volley.s` do not work together yet. Computers could
   have a channel each, but then a spare one would not hear what the first did.
 - Runs with one computer or none are the same as before, byte for byte.
+
+### 53. More than one message from a ship (done)
+
+A program can choose a channel for its messages, and only gets those on the same one. On each channel a ship sends the
+message of the first computer that has one, so a spare can still take over. `line.s` uses channel 1, and `volley.s`
+channel 2. See the [README](README.md#messages) and [issue 14](https://github.com/blancolioni/flock/issues/14).
+
+Now three programs can do all that a line of pilots does. Four ships of the wall with these programs fought four
+others with the same ECM, for 300 seconds. The programs got no help from `--tactics` or `--concentrate`:
+
+| Programs | Against | Won | Lost | Neither | Ships left | Theirs |
+|---|---|---|---|---|---|---|
+| `line.s` and `volley.s` | `--tactics=line --concentrate=on` | 17 | 10 | 73 | 221 | 194 |
+| `line.s`, `volley.s` and `gunner.s` | the same | 14 | 8 | 78 | 225 | 183 |
+| `line.s` and `volley.s` | `line.s` | 5 | 2 | 33 | 126 | 106 |
+
+- They fight at least as well as the pilots. They may be a little better, but these numbers do not settle it.
+- Programs that do not choose a channel use 0, and work as before. `line.s` and `volley.s` alone give the same runs as
+  before, byte for byte.

@@ -216,6 +216,8 @@ package Flock.Computers is
    type Letter_Type is
       record
          Sender  : Boid_Id := 1;
+         Channel : Word_Type := 0;
+         --  Only computers that use the same channel get it
          Message : Message_Type := No_Message;
       end record;
 
@@ -336,8 +338,9 @@ package Flock.Computers is
    --  Interrupt the program, and fill in the tables for it. If it is still
    --  busy with the last ones, nothing happens: it can finish its work
    --  without the tables changing. A program that has never taken an interrupt
-   --  gets new tables every time. What does not fit is left out, so put what
-   --  matters most first. A teammate has to be among the contacts that fit.
+   --  gets new tables every time. Letters on other channels than its own are
+   --  left out, and so is what does not fit, so put what matters most first.
+   --  A teammate has to be among the contacts that fit.
 
    procedure Run
      (Computer     : in out Computer_Type;
@@ -364,6 +367,10 @@ package Flock.Computers is
    function Message (Computer : Computer_Type) return Message_Type;
    --  What the program has to say to the other ships of its team. A program
    --  that has failed says nothing.
+
+   function Channel (Computer : Computer_Type) return Word_Type;
+   --  The one on which it talks to other ships, and listens to them. It is
+   --  zero if the program does not choose one.
 
    function Failure (Computer : Computer_Type) return String;
    --  Why the program has stopped, or "" if it still runs

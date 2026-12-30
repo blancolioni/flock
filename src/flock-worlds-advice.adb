@@ -18,10 +18,6 @@ package body Flock.Worlds.Advice is
      new Ada.Containers.Vectors
        (Positive, Flock.Computers.Teammate_Report, Flock.Computers."=");
 
-   package Letter_Vectors is
-     new Ada.Containers.Vectors
-       (Positive, Flock.Computers.Letter_Type, Flock.Computers."=");
-
    function Contacts
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
@@ -353,9 +349,7 @@ package body Flock.Worlds.Advice is
                if Sender /= Boid.Id
                  and then World.Boids (World.Find (Sender)).Team = Boid.Team
                then
-                  Result.Append
-                    (Flock.Computers.Letter_Type'
-                       (Sender, World.Messages (Position)));
+                  Result.Append (World.Messages (Position));
                end if;
             end;
          end loop;
@@ -416,19 +410,32 @@ package body Flock.Worlds.Advice is
       for Position in World.Computers.Iterate loop
          declare
             Id      : constant Boid_Id := Rack_Maps.Key (Position);
-            Message : Flock.Computers.Message_Type :=
-                        Flock.Computers.No_Message;
+            Letters : Letter_Vectors.Vector;
          begin
             for Unit of World.Computers (Position).List loop
-               if Unit.Works and then Message = Flock.Computers.No_Message
-               then
-                  Message := Flock.Computers.Message (Unit.Computer);
-               end if;
+               declare
+                  use type Flock.Computers.Word_Type;
+                  Letter : constant Flock.Computers.Letter_Type :=
+                             (Sender  => Id,
+                              Channel =>
+                                Flock.Computers.Channel (Unit.Computer),
+                              Message =>
+                                Flock.Computers.Message (Unit.Computer));
+               begin
+                  if Unit.Works
+                    and then Letter.Message /= Flock.Computers.No_Message
+                    and then not
+                      (for some Other of Letters =>
+                         Other.Channel = Letter.Channel)
+                  then
+                     Letters.Append (Letter);
+                  end if;
+               end;
             end loop;
-            if Message /= Flock.Computers.No_Message
+            if not Letters.Is_Empty
               and then Id <= Flock.Computers.Highest_Id
             then
-               World.Messages.Insert (Id, Message);
+               World.Messages.Insert (Id, Letters);
             end if;
          end;
       end loop;
