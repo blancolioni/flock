@@ -18,8 +18,13 @@ package body Flock.Behaviours.Avoidance is
    is
       pragma Unreferenced (Gravity);
       Reaction : constant Real := Flock.Boids.Reaction_Time (Boid);
+      Way      : constant Vector_3 := World.Way_From_Rock (Boid);
       Total    : Vector_3 := Zero;
    begin
+      if Way /= Zero then
+         return Way * Boid.Max_Thrust;
+      end if;
+
       for Obstacle of World.Obstacles loop
          Total := @
            + Steer_Clear

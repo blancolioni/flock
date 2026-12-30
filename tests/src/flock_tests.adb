@@ -82,6 +82,7 @@ procedure Flock_Tests is
    procedure Test_Weak_Ships_And_Planet;
    procedure Test_Bands;
    procedure Test_Line_Of_Battle;
+   procedure Test_Large_Ships_And_Rocks;
    procedure Test_Designs;
    procedure Test_Large_Ships;
    procedure Test_Large_Battle;
@@ -2898,6 +2899,148 @@ procedure Flock_Tests is
       Test_Concentration;
       Test_Missiles_At_Bands;
    end Test_Bands;
+
+   --------------------------------
+   -- Test_Large_Ships_And_Rocks --
+   --------------------------------
+
+   procedure Test_Large_Ships_And_Rocks is
+      use Flock.Builds.Modular;
+
+      Folder : constant String :=
+                 (if Ada.Directories.Exists ("ships") then "ships/"
+                  else "../ships/");
+      Waller : constant Modular_Build :=
+                 Flock.Builds.Modular.Files.Read
+                   (Folder & "ship-of-the-wall.ship");
+
+      function Start
+        (Rock  : Vector_3;
+         Speed : Real;
+         Build : Flock.Builds.Build_Interface'Class := Waller;
+         Mu    : Non_Negative_Real                  := 0.0)
+         return Flock.Worlds.World_Type;
+      --  A ship at the origin that moves along X, and a rock
+
+      function Way (World : Flock.Worlds.World_Type) return Vector_3
+      is (World.Way_From_Rock (World.Boid (1)));
+
+      function Survives (World : Flock.Worlds.World_Type) return Boolean;
+      --  Whether the ship does not crash in 100 seconds, while it also wants
+      --  to turn its side to an enemy that is too far away to hurt it
+
+      function Between
+        (Further : Real;
+         Speed   : Real)
+         return Flock.Worlds.World_Type;
+      --  The same with a rock on each side, one of them this much Further
+
+      -------------
+      -- Between --
+      -------------
+
+      function Between
+        (Further : Real;
+         Speed   : Real)
+         return Flock.Worlds.World_Type
+      is
+      begin
+         return World : Flock.Worlds.World_Type :=
+           Start ((170.0, 30.0, 0.0), Speed)
+         do
+            World.Add_Obstacle
+              ((Id       => 2,
+                Position => (170.0 + Further, -28.0, 5.0),
+                Radius   => 12.0,
+                others   => <>));
+         end return;
+      end Between;
+
+      -----------
+      -- Start --
+      -----------
+
+      function Start
+        (Rock  : Vector_3;
+         Speed : Real;
+         Build : Flock.Builds.Build_Interface'Class := Waller;
+         Mu    : Non_Negative_Real                  := 0.0)
+         return Flock.Worlds.World_Type
+      is
+      begin
+         return World : Flock.Worlds.World_Type := Empty_World do
+            World.Add_Boid (New_Boid (1, Zero, (Speed, 0.0, 0.0)));
+            World.Set_Ship (1, Build, Flock.Boids.Newtonian);
+            World.Add_Obstacle
+              ((Id       => 1,
+                Position => Rock,
+                Radius   => 12.0,
+                Mu       => Mu,
+                others   => <>));
+         end return;
+      end Start;
+
+      --------------
+      -- Survives --
+      --------------
+
+      function Survives (World : Flock.Worlds.World_Type) return Boolean is
+         Now    : Flock.Worlds.World_Type := World;
+         Teams  : Flock.Behaviours.Team_Behaviours;
+         Habits : constant Flock.Worlds.Fighter_Type :=
+                    (Shows_Best_Side => True, others => <>);
+      begin
+         Now.Add_Boid (New_Boid (2, (0.0, 0.0, 240.0), Team => 2));
+         Now.Set_Ship (2, Waller, Flock.Boids.Newtonian);
+         Now.Set_Fighters (1, Habits);
+         Now.Set_Fighters (2, Habits);
+         declare
+            List : Flock.Behaviours.Behaviour_List;
+         begin
+            List.Append
+              (Flock.Behaviours.Avoidance.Avoidance_Behaviour'
+                 (Look_Ahead => 10.0, Clearance => 5.0),
+               Weight => 2.0);
+            Teams.Set_Team (1, List);
+         end;
+         for Step in 1 .. 1_000 loop
+            Flock.Simulation.Step (Now, Teams, Time_Step => 0.1);
+         end loop;
+         return Now.Lost_Count = 0 and then Now.Contains (1);
+      end Survives;
+
+      Near : constant Vector_3 := (80.0, 10.0, 0.0);
+
+   begin
+      Check ("rocks: a large ship has to turn away when it gets near",
+             Dot (Way (Start (Near, 4.0)), Near) < 0.0);
+      Check ("rocks: not when it is still far away",
+             Way (Start ((250.0, 10.0, 0.0), 4.0)) = Zero);
+      Check ("rocks: nor when it passes, or moves away",
+             Way (Start ((80.0, 60.0, 0.0), 4.0)) = Zero
+             and then Way (Start (-Near, 4.0)) = Zero);
+      Check ("rocks: it brakes if it is slow, and passes if it is fast",
+             Way (Start (Near, 2.0)).X < -0.9
+             and then abs Way (Start ((150.0, 40.0, 0.0), 12.0)).X < 0.1);
+      Check ("rocks: small ships and planets are left to others",
+             Way (Start (Near, 4.0, Flock.Builds.Elite.Cobra_Mark_III))
+             = Zero
+             and then Way (Start (Near, 4.0, Mu => 100.0)) = Zero);
+      Check ("rocks: a large ship does not crash at any speed or angle",
+             (for all Speed in 1 .. 4 =>
+                (for all Aside in 0 .. 4 =>
+                   Survives
+                     (Start ((170.0, Real (Aside) * 10.0, 3.0),
+                             Real (Speed) * 2.0)))));
+
+      --  Two rocks with too little room in between. A pilot who only looks at
+      --  the most urgent one keeps turning back and forth.
+      Check ("rocks: nor between two of them",
+             (for all Speed in 1 .. 4 =>
+                (for all Aside in 0 .. 3 =>
+                   Survives
+                     (Between (Real (Aside) * 10.0, Real (Speed) * 2.0)))));
+   end Test_Large_Ships_And_Rocks;
 
    -------------------------
    -- Test_Line_Of_Battle --
@@ -6848,6 +6991,9 @@ begin
    end if;
    if Chosen ("large_ships") then
       Test_Large_Ships;
+   end if;
+   if Chosen ("large_ships_and_rocks") then
+      Test_Large_Ships_And_Rocks;
    end if;
    if Chosen ("large_battle") then
       Test_Large_Battle;

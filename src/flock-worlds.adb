@@ -1,5 +1,6 @@
 with Flock.Worlds.Combat;
 with Flock.Worlds.Missile_Combat;
+with Flock.Worlds.Rocks;
 
 package body Flock.Worlds is
 
@@ -854,9 +855,13 @@ package body Flock.Worlds is
    begin
       if not World.Fighters.Is_Empty then
          for I in Aims'Range loop
-            Aims (I) := Combat.Aim (World, World.Boids (I), Time_Step);
             Rolls (I) := Combat.Roll (World, World.Boids (I));
-            Urgent (I) := Combat.Meets_Wave (World, World.Boids (I));
+            if Flock.Vectors."="
+                 (World.Way_From_Rock (World.Boids (I)), Flock.Vectors.Zero)
+            then
+               Aims (I) := Combat.Aim (World, World.Boids (I), Time_Step);
+               Urgent (I) := Combat.Meets_Wave (World, World.Boids (I));
+            end if;
          end loop;
       end if;
       Flock.Neighbours.Clear (World.Index);
@@ -1129,5 +1134,15 @@ package body Flock.Worlds is
          Process (Index);
       end if;
    end With_Index;
+
+   -------------------
+   -- Way_From_Rock --
+   -------------------
+
+   function Way_From_Rock
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Flock.Vectors.Vector_3
+   is (Rocks.Way_Out (World, Boid));
 
 end Flock.Worlds;

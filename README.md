@@ -72,7 +72,7 @@ forces up as equals. To add a behaviour, implement
 - Alignment: match the velocity of nearby teammates
 - Cohesion: move towards the centre of nearby teammates
 
-- Avoidance: steer around obstacles on the present course
+- Avoidance: steer around obstacles on the present course. Large ships brake or push aside in time, even in battle
 - Gravity compensation: thrust against gravity
 - Goals: fly to the next waypoint on the team's route. The team moves on when
   its centre arrives.

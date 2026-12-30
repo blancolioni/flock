@@ -189,6 +189,14 @@ package Flock.Worlds is
    --  How far Boid stays from its target because its design says so. This is
    --  zero if it does not, or if its pilot has decided to close in.
 
+   function Way_From_Rock
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Flock.Vectors.Vector_3;
+   --  Where a large ship has to push, starting about now, or it will hit an
+   --  obstacle. Zero if it does not have to yet, and can still fight. Planets
+   --  are left to the behaviours that keep a ship up.
+
    function Backs_Away
      (World : World_Type;
       Boid  : Flock.Boids.Boid_Type)

@@ -71,6 +71,7 @@ that measure whether the flock does what it should.
 - Milestone 35, a weapon against walls (`--ships=ships/light-cruiser.ship`)
 - Milestone 37, guarding against lances (`--guard-walls`)
 - Milestone 38, pods that can be destroyed (`--pods`)
+- Milestone 39, turning in time to avoid a rock (no options)
 - Milestone 40, damage gauges in the cockpit (no options)
 
 ## Milestones
@@ -957,15 +958,34 @@ Battles of up to five minutes, 40 for each row:
   at once. In 16 battles of each kind, making pods weak alone changed almost nothing.
 - Two seconds between pods, or 40 m instead of 25 m, destroys a third to almost half of them.
 
-### 39. Turning in time to avoid a rock
+### 39. Turning in time to avoid a rock (done)
 
-A ship of the wall drifted into a rock with an engine that still worked. It hid behind a band from missiles
-until 8 seconds before, had lost half of its thrust, and then had to turn for 4 seconds before it could push
-the right way. Pilots look 10 seconds ahead for obstacles, however slowly their ship turns.
+A ship of the wall drifted into a rock with an engine that still worked. It was not the only one: about a quarter of
+the missile ships that were lost had crashed. Pilots already added the time for a quarter turn when they looked
+ahead, so that was not the reason. We found four:
 
-They should add the time that it takes to turn the engine the right way, and count on the thrust that the ship
-has left. This matters most for large ships. Measure how many crash, and what it costs in battles where the
-enemy gets to see an open end.
+- Missile waves and aiming came first, until it was too late.
+- They only thought of the middle of the ship. When the bow turns away from a rock, 33 m of stern swings into it.
+- They only pushed sideways. A slow ship can brake with much less effort.
+- Between two rocks, they turned back and forth, or pushed away from one and into the other.
+
+Pilots of large ships now work out how long they can wait before they have to brake, and before they have to push
+sideways, with the thrust that they have left. They fight on until 4 seconds before the last moment of the two.
+Then the rock comes first, even with a wave on its way. They still roll to meet that with a band. If another
+rock is in the way, they brake.
+
+| Battles of up to five minutes | Battles | Crashes before | Crashes now |
+|---|---|---|---|
+| 4 ships of the wall against 4, in a line | 144 | 28 | 0 |
+| 4 missile ships against 4, in a line | 144 | 46 | 2 |
+| 8 ships of the wall against 8, up to 200 seconds | 16 | 5 | 0 |
+| 4 ships of the wall against 4, not in a line | 16 | 7 | 0 |
+| 3 light cruisers against a ship of the wall | 48 | 1 | 0 |
+
+- Missile ships survive a little more often: 7.1 of 8, and 6.8 before. Ships of the wall do not: 3.8 of 8, and 4.0
+  before. Those that do not crash are shot instead.
+- Cruisers, carriers and small ships did not crash in the battles that we measured, before or now.
+- Planets are left out, because [milestone 29](#29-large-ships-near-a-planet-done) takes care of those.
 
 ### 40. Damage gauges in the cockpit (done)
 
