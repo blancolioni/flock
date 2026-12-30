@@ -65,6 +65,7 @@ that measure whether the flock does what it should.
 - Milestone 29, large ships near a planet (`--planet`)
 - Milestone 30, turning a side to the waves (`--roll-away`)
 - Milestone 31, closing to gun range (`--close-in`)
+- Milestone 32, concentrated fire (`--concentrate`)
 - Milestone 33, waves from two sides (`--tactics=pincer`)
 - Milestone 34, missile pods (`--pods`)
 - Milestone 35, a weapon against walls (`--ships=ships/light-cruiser.ship`)
@@ -781,11 +782,32 @@ waves. It does not go back. In battles of four missile ships against four, for u
   second together, and it can take 1500.
 - Against ships of the wall, which have twice the guns, it made no clear difference.
 
-### 32. Concentrated fire
+### 32. Concentrated fire (done)
 
-The whole line picks one target, and its waves arrive together. In
+With `--concentrate=on`, the whole line attacks one target, and its waves arrive together: the nearest ship
+launches last. The ships wait until all of them are ready, but for 5 seconds at most. In
 [milestone 27](#27-waves-that-catch-a-ship-rolling-back-tried-not-built) this did not help, or made things
-worse, but that was before ships turned a side to the waves. Measure it again.
+worse, but that was before ships turned a side to the waves, and those ships launched at the same time
+instead of arriving at the same time.
+
+Battles of four against four in a line, for up to five minutes:
+
+| Ships | Who concentrates | Battles | Won | Lost | Undecided |
+|---|---|---|---|---|---|
+| Ships of the wall | nobody | 96 | 21 | 22 | 53 |
+| | one team | 192 | 65 | 31 | 96 |
+| | both | 96 | 26 | 33 | 37 |
+| | one team, but without timing its waves | 128 | 26 | 25 | 77 |
+| Missile ships | nobody | 32 | 1 | 0 | 31 |
+| | one team | 32 | 0 | 0 | 32 |
+| | both | 32 | 0 | 1 | 31 |
+
+- The timing is what matters. Only picking the same target makes no difference, so there is no option for that.
+- It does not end the stalemate between missile ships. They still meet nearly every wave with a band or a wall.
+- With eight ships of the wall on each side, 23 of 24 battles were undecided when one team did it.
+- It may also help a pincer. Against a plain line it won 4 and lost 3 of 32 battles, and without
+  concentrating 3 and 10. That is too few battles to be sure.
+- Pods do not wait for the others. Ships launch them as soon as the target is in reach, as before.
 
 ### 33. Waves from two sides (done)
 

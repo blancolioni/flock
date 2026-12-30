@@ -428,6 +428,12 @@ missiles arrive from two sides. It is good to watch, but it usually loses agains
 
     bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=pincer,line --steps=4000
 
+With `--concentrate=on`, or `on,off` for only team 1, the ships of a line all attack one target and time their
+waves so that they arrive together. The nearest ship launches last, and nobody waits longer than 5 seconds for
+the others. For ships of the wall it wins about twice as many battles as it loses:
+
+    bin/flock-driver --scenario=battle --ships=ships/ship-of-the-wall.ship --boids=4,4 --tactics=line --concentrate=on,off --steps=3000
+
 Ships with bands can tow missile pods, two by two behind the stern. With `--pods=4` each has four, with ten
 missiles in each, and with `--pods=4,0` only those of team 1 do. As soon as its target is in reach, a ship
 launches what is in them, one pod a second, and leaves the empty ones behind. These missiles do not fly

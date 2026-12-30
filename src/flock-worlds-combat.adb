@@ -22,6 +22,9 @@ package body Flock.Worlds.Combat is
    --  A pilot only changes to a target that is nearer than this share of the
    --  distance to the present one
 
+   Keep_Focus : constant := 0.5;
+   --  The same for a target that a line of battle has chosen together
+
    Carrier_Range : constant := 200.0;
    --  Fighters of a carrier only attack enemies within this distance of it,
    --  so that its turrets can help and they can get back
@@ -305,6 +308,25 @@ package body Flock.Worlds.Combat is
          Habits : Fighter_Type)
          return Boid_Id'Base;
 
+      procedure Choose_Focus (Team : Team_Id);
+      --  Choose what the line of Team attacks together, if it does that
+
+      function Is_In_Sight
+        (Boid, Other : Flock.Boids.Boid_Type)
+         return Boolean
+      is (Is_Enemy (World, Boid, Other)
+          and then Norm (Other.Position - Boid.Position)
+                   <= Real'Min (World.Fighters (Boid.Team).Sight,
+                                Boid.Ship.Sight)
+          and then Flock.Boids.Can_See (Boid, Other.Position - Boid.Position)
+          and then not Missile_Combat.Is_Hidden (World, Boid, Other.Position));
+
+      function Shared_Target
+        (Boid : Flock.Boids.Boid_Type)
+         return Boid_Id'Base;
+      --  The target of the line that Boid is part of, or zero if it has to
+      --  choose for itself
+
       -----------------
       -- Best_Target --
       -----------------
@@ -428,16 +450,80 @@ package body Flock.Worlds.Combat is
          return Best;
       end Best_Target;
 
+      ------------------
+      -- Choose_Focus --
+      ------------------
+
+      procedure Choose_Focus (Team : Team_Id) is
+         Now   : Aim_Record :=
+                   (if World.Aims.Contains (Team) then World.Aims (Team)
+                    else (others => <>));
+         Best  : Boid_Id'Base := 0;
+         Least : Real := Real'Last;
+      begin
+         for Enemy of World.Boids loop
+            declare
+               Cost : Real := 0.0;
+               Seen : Boolean := False;
+            begin
+               if World.Is_Fighter (Enemy.Team)
+                 and then not World.Are_Friends (Enemy.Team, Team)
+               then
+                  for Boid of World.Boids loop
+                     if Boid.Team = Team and then World.Keeps_Line (Boid) then
+                        Cost := @ + Norm (Flock.Boids.Offset (Boid, Enemy));
+                        Seen := @ or else Is_In_Sight (Boid, Enemy);
+                     end if;
+                  end loop;
+                  if Enemy.Id = Now.Focus then
+                     Cost := @ * Keep_Focus;
+                  end if;
+                  if Seen and then Cost < Least then
+                     Least := Cost;
+                     Best := Enemy.Id;
+                  end if;
+               end if;
+            end;
+         end loop;
+         Now.Focus := Best;
+         World.Aims.Include (Team, Now);
+      end Choose_Focus;
+
+      -------------------
+      -- Shared_Target --
+      -------------------
+
+      function Shared_Target
+        (Boid : Flock.Boids.Boid_Type)
+         return Boid_Id'Base
+      is
+         Index : constant Natural :=
+                   (if World.Fighters (Boid.Team).Concentrates
+                      and then World.Keeps_Line (Boid)
+                    then World.Find (World.Aims (Boid.Team).Focus) else 0);
+      begin
+         return (if Index > 0 and then Is_In_Sight (Boid, World.Boids (Index))
+                 then World.Boids (Index).Id else 0);
+      end Shared_Target;
+
       Targets : array (1 .. World.Boids.Last_Index) of Boid_Id'Base :=
                   [others => 0];
       --  All pilots choose before any of them changes
    begin
       Refresh_Index (World);
+      for Team in World.Fighters.Iterate loop
+         if World.Fighters (Team).Concentrates then
+            Choose_Focus (Fighter_Maps.Key (Team));
+         end if;
+      end loop;
       for I in Targets'Range loop
          if Is_Armed (World, World.Boids (I)) then
-            Targets (I) :=
-              Best_Target
-                (World.Boids (I), World.Fighters (World.Boids (I).Team));
+            Targets (I) := Shared_Target (World.Boids (I));
+            if Targets (I) = 0 then
+               Targets (I) :=
+                 Best_Target
+                   (World.Boids (I), World.Fighters (World.Boids (I).Team));
+            end if;
          end if;
       end loop;
       for I in Targets'Range loop

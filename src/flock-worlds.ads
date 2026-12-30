@@ -152,6 +152,9 @@ package Flock.Worlds is
          --  can empty a wall, and back away from it. Those with a lance of
          --  their own have to come close to use it, and never do this. Only
          --  for pilots who show their best side.
+         Concentrates        : Boolean := False;
+         --  Whether the ships of a line of battle all attack one target, and
+         --  time their waves so that they arrive together
          Closes_In           : Boolean := False;
          --  Whether ships whose design fights from far away with missiles
          --  come within reach of their guns when hardly any missiles of the
@@ -547,6 +550,12 @@ private
          --  Of the last missiles of a team, roughly how many hit. Teams
          --  start out with high hopes.
          Closing_In : Boolean := False;
+         Focus      : Boid_Id'Base := 0;
+         --  What the ships of a line that concentrates its fire attack
+         Ready_At   : Real    := Real'Last;
+         --  Since when one of them has a wave ready for the next time
+         Arrives_At : Real    := 0.0;
+         --  When their waves meet the target
       end record;
 
    package Aim_Maps is

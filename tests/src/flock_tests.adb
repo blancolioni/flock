@@ -2336,6 +2336,103 @@ procedure Flock_Tests is
                      .Boid (1).Pods) = 0);
       end Test_Pods;
 
+      ------------------------
+      -- Test_Concentration --
+      ------------------------
+
+      procedure Test_Concentration is
+
+         type Launch_Times is array (Boid_Id range 1 .. 2) of Natural;
+
+         procedure Fight
+           (Concentrates : Boolean;
+            Same_Target  : out Boolean;
+            Launches     : out Launch_Times;
+            Heading      : Vector_3 := To_Right);
+         --  Two ships in a line against two others. Ship 1 is nearest to
+         --  ship 3, and ship 2, with this Heading, to ship 4. Launches says
+         --  in which step each of the first two sends its first wave, or zero
+         --  if it does not in six seconds.
+
+         -----------
+         -- Fight --
+         -----------
+
+         procedure Fight
+           (Concentrates : Boolean;
+            Same_Target  : out Boolean;
+            Launches     : out Launch_Times;
+            Heading      : Vector_3 := To_Right)
+         is
+            Slow   : constant := 1.0E-6;
+            Calm   : constant Flock.Worlds.Fighter_Type :=
+                       (Keeps_Course => True,
+                        Rolls_Away   => Flock.Worlds.Never,
+                        others       => <>);
+            Places : constant array (Boid_Id range 1 .. 4) of Vector_3 :=
+                       [Zero, (-60.0, 0.0, 40.0),
+                        (130.0, 0.0, 0.0), (60.0, 0.0, 220.0)];
+            World  : Flock.Worlds.World_Type := Empty_World;
+         begin
+            for Id in Places'Range loop
+               World.Add_Boid
+                 (New_Boid (Id, Places (Id),
+                            (if Id = 2 then Heading else To_Right) * Slow,
+                            Team => (if Id <= 2 then 1 else 2)));
+            end loop;
+            World.Set_Ship (1, Waller, Flock.Boids.Newtonian);
+            World.Set_Ship (2, Waller, Flock.Boids.Newtonian);
+            World.Set_Fighters
+              (1, (Calm with delta
+                     Keeps_Line   => True,
+                     Missiles     => Flock.Worlds.Fire_Early,
+                     Concentrates => Concentrates));
+            World.Set_Fighters (2, Calm);
+
+            Launches := [others => 0];
+            Same_Target := True;
+            for Step in 1 .. 60 loop
+               World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+               exit when World.Boid_Count < 4;
+               for Id in Launches'Range loop
+                  if Launches (Id) = 0
+                    and then World.Boid (World.Find (Id)).Missile_In > 0.0
+                  then
+                     Launches (Id) := Step;
+                  end if;
+               end loop;
+               if Step = 1 then
+                  Same_Target := World.Boid (1).Target = 3
+                                 and then World.Boid (2).Target = 3;
+               end if;
+            end loop;
+         end Fight;
+
+         Further : constant Real :=
+                     (Norm (Vector_3'(190.0, 0.0, -40.0)) - 130.0)
+                     / Flock.Missiles.Max_Speed;
+         --  How many seconds longer the missiles of ship 2 fly to ship 3
+
+         Same    : Boolean;
+         Times   : Launch_Times;
+      begin
+         Fight (True, Same, Times);
+         Check ("concentrated fire: a line attacks one target", Same);
+         Check ("concentrated fire: the nearest ship launches last, so that"
+                & " the waves arrive together",
+                Times (2) = 1
+                and then abs (Real (Times (1) - Times (2)) * 0.1 - Further)
+                         <= 0.1);
+         Fight (False, Same, Times);
+         Check ("concentrated fire: without it, each ship has its own target"
+                & " and launches at once",
+                not Same and then Times = [1, 1]);
+         Fight (True, Same, Times, Heading => Up);
+         Check ("concentrated fire: a ship waits five seconds at most for one"
+                & " that shows its target a band",
+                Times (1) in 50 .. 52 and then Times (2) = 0);
+      end Test_Concentration;
+
       ----------------------------
       -- Test_Missiles_At_Bands --
       ----------------------------
@@ -2798,6 +2895,7 @@ procedure Flock_Tests is
       Test_Sheets;
       Test_Lance;
       Test_Pods;
+      Test_Concentration;
       Test_Missiles_At_Bands;
    end Test_Bands;
 

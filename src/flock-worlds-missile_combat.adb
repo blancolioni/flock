@@ -28,6 +28,10 @@ package body Flock.Worlds.Missile_Combat is
    --  A pilot does not launch at a target nearer than this, because the
    --  blast would hurt its own ship
 
+   Wave_Patience : constant := 5.0;
+   --  A line that concentrates its fire waits this many seconds at most,
+   --  after the first of its ships is ready to launch
+
    Pod_Interval : constant := 1.0;
    --  Seconds between pods from one ship. Launching all of them at once would
    --  leave no time to destroy any.
@@ -531,6 +535,26 @@ package body Flock.Worlds.Missile_Combat is
       --  Launch from everywhere along the face that looks at the target.
       --  Bands do not let missiles through.
 
+      function Joins_Wave (Boid : Flock.Boids.Boid_Type) return Boolean
+      is (World.Is_Fighter (Boid.Team)
+          and then World.Fighters (Boid.Team).Concentrates
+          and then World.Keeps_Line (Boid)
+          and then Flock.Ships.Launches_Salvos (Boid.Ship)
+          and then Boid.Missiles > 0
+          and then not Boid.Retreating
+          and then Boid.Target > 0
+          and then Boid.Target = World.Aims (Boid.Team).Focus);
+      --  Whether Boid launches so that its wave arrives with those of others
+
+      function Flight_Time (Boid : Flock.Boids.Boid_Type) return Real
+      is (Norm (World.Boids (World.Find (Boid.Target)).Position
+                - Boid.Position) / Flock.Missiles.Max_Speed);
+      --  About how long its missiles take to reach its target
+
+      procedure Plan_Wave (Team : Team_Id);
+      --  Decide when the next waves of a line arrive, once all of its ships
+      --  are ready or it has waited long enough
+
       -----------------
       -- Is_Worth_It --
       -----------------
@@ -708,7 +732,55 @@ package body Flock.Worlds.Missile_Combat is
          Boid.Missile_In := Salvo_Interval;
       end Launch_Salvo;
 
+      ---------------
+      -- Plan_Wave --
+      ---------------
+
+      procedure Plan_Wave (Team : Team_Id) is
+         Now     : Aim_Record := World.Aims (Team);
+         Longest : Real := 0.0;
+         Ready   : Natural := 0;
+         Late    : Natural := 0;
+      begin
+         if World.Time < Now.Arrives_At then
+            return;
+         end if;
+
+         for Boid of World.Boids loop
+            if Boid.Team /= Team or else not Joins_Wave (Boid) then
+               null;
+            elsif Boid.Missile_In < Time_Step + 1.0E-9
+              and then Is_Worth_It
+                         (Boid, World.Boids (World.Find (Boid.Target)),
+                          From_Pods => False)
+            then
+               Ready := @ + 1;
+               Longest := Real'Max (@, Flight_Time (Boid));
+            else
+               Late := @ + 1;
+            end if;
+         end loop;
+
+         if Ready = 0 then
+            Now.Ready_At := Real'Last;
+         else
+            Now.Ready_At := Real'Min (@, World.Time);
+            if Late = 0 or else World.Time - Now.Ready_At >= Wave_Patience
+            then
+               Now.Arrives_At := World.Time + Longest;
+               Now.Ready_At := Real'Last;
+            end if;
+         end if;
+         World.Aims (Team) := Now;
+      end Plan_Wave;
+
    begin
+      for Team in World.Fighters.Iterate loop
+         if World.Fighters (Team).Concentrates then
+            Plan_Wave (Fighter_Maps.Key (Team));
+         end if;
+      end loop;
+
       for Boid of World.Boids loop
          Boid.Missile_In := Real'Max (0.0, @ - Time_Step);
          Boid.Pod_In := Real'Max (0.0, @ - Time_Step);
@@ -732,6 +804,11 @@ package body Flock.Worlds.Missile_Combat is
            and then Is_Worth_It
                       (Boid, World.Boids (World.Find (Boid.Target)),
                        From_Pods => False)
+           and then (not Joins_Wave (Boid)
+                     or else (World.Time < World.Aims (Boid.Team).Arrives_At
+                              and then World.Time + Flight_Time (Boid)
+                                       + 1.0E-9
+                                       >= World.Aims (Boid.Team).Arrives_At))
          then
             if Flock.Ships.Launches_Salvos (Boid.Ship) then
                Launch_Salvo (Boid);

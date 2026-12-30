@@ -52,6 +52,7 @@ procedure Flock.Driver is
    Describe    : aliased Boolean := False;
    Best_Side   : aliased GNAT.Strings.String_Access;
    Close_In    : aliased GNAT.Strings.String_Access;
+   Concentrate : aliased GNAT.Strings.String_Access;
    Guard_Walls : aliased GNAT.Strings.String_Access;
    Pods        : aliased GNAT.Strings.String_Access;
    Roll_Away   : aliased GNAT.Strings.String_Access;
@@ -245,6 +246,8 @@ procedure Flock.Driver is
          (Chosen_Character (Team), Chosen_Tactics (Team) /= Alone)
        else Battle_Behaviours (Team));
 
+   function Concentrates (Team : Team_Id) return Boolean;
+
    function Chosen_Habits (Team : Team_Id) return Flock.Worlds.Fighter_Type;
 
    function Thargon_Behaviours
@@ -341,6 +344,7 @@ procedure Flock.Driver is
        Pods => Chosen_Pods (Team),
        Guards_Walls =>
          Is_On ("--guard-walls", Guard_Walls.all, Team, True),
+       Concentrates => Concentrates (Team),
        Closes_In => Is_On ("--close-in", Close_In.all, Team, False),
        Mothership_Cost =>
          (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
@@ -592,6 +596,22 @@ procedure Flock.Driver is
            & " motherships";
       end if;
    end Chosen_Tactics;
+
+   ------------------
+   -- Concentrates --
+   ------------------
+
+   function Concentrates (Team : Team_Id) return Boolean is
+   begin
+      return Result : constant Boolean :=
+        Is_On ("--concentrate", Concentrate.all, Team, False)
+      do
+         if Result and then Chosen_Tactics (Team) not in Line | Pincer then
+            raise Usage_Error
+              with "--concentrate is only for --tactics=line and pincer";
+         end if;
+      end return;
+   end Concentrates;
 
    --------------------
    -- Describe_Ships --
@@ -919,6 +939,14 @@ procedure Flock.Driver is
            & " battle and convoy. A,B gives each team its own.",
          Argument    => "CLOSE");
       Define_Switch
+        (Config, Concentrate'Access,
+         Long_Switch => "--concentrate=",
+         Help        =>
+           "on or off (default): whether the ships of a line all attack one"
+           & " target and time their waves to arrive together, for"
+           & " --tactics=line and pincer. A,B gives each team its own.",
+         Argument    => "FOCUS");
+      Define_Switch
         (Config, Guard_Walls'Access,
          Long_Switch => "--guard-walls=",
          Help        =>
@@ -1185,6 +1213,9 @@ begin
          raise Usage_Error with "--best-side is only for battle and convoy";
       elsif Close_In.all /= "" then
          raise Usage_Error with "--close-in is only for battle and convoy";
+      elsif Concentrate.all /= "" then
+         raise Usage_Error
+           with "--concentrate is only for battle and convoy";
       elsif Guard_Walls.all /= "" then
          raise Usage_Error
            with "--guard-walls is only for battle and convoy";
