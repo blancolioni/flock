@@ -17,6 +17,7 @@ const COLOURS = {
   hangar: '#46505a',
   band_drive: '#4f7f9f',
   launcher: '#7a3b32',
+  computer: '#4a6b4f',
 };
 
 // The shape of a part in the ship's own directions, where x is left, y is up and

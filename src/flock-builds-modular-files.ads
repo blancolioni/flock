@@ -24,6 +24,7 @@ package Flock.Builds.Modular.Files is
      (Text   : String;
       Source : String)
       return Modular_Build;
-   --  The design in Text. Source is what messages call it.
+   --  The design in Text. Source is what messages call it. If that has a
+   --  directory, the program of a computer is read from there.
 
 end Flock.Builds.Modular.Files;

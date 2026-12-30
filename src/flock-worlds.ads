@@ -1,7 +1,9 @@
 with Ada.Containers.Vectors;
+with Ada.Strings.Unbounded;
 
 with Flock.Boids;
 with Flock.Builds;
+with Flock.Computers;
 with Flock.Gravity;
 with Flock.Missiles;
 with Flock.Neighbours;
@@ -451,6 +453,23 @@ package Flock.Worlds is
    with Pre'Class => Index <= World.Missile_Count;
    --  Whether Boid can point its laser at a missile in time
 
+   type Computer_Failure is
+      record
+         Boid    : Boid_Id;
+         Time    : Non_Negative_Real;
+         Message : Ada.Strings.Unbounded.Unbounded_String;
+      end record;
+   --  A program that stopped because of a mistake in it. From then on the
+   --  pilot of the ship decides everything.
+
+   package Computer_Failure_Vectors is
+     new Ada.Containers.Vectors (Positive, Computer_Failure);
+
+   function Computer_Failures
+     (World : World_Type)
+      return Computer_Failure_Vectors.Vector;
+   --  All of them so far, in order
+
    type Missile_Counts_Type is
       record
          Launched, Hit, Stopped, Shot_Down, Jammed, Blocked, Gave_Up :
@@ -574,6 +593,11 @@ private
        (Boid_Id, Flock.Builds.Build_Interface'Class,
         "=" => Flock.Builds."=");
 
+   package Computer_Maps is
+     new Ada.Containers.Ordered_Maps
+       (Boid_Id, Flock.Computers.Computer_Type,
+        "=" => Flock.Computers."=");
+
    type Berth_Type is
       record
          Id       : Boid_Id'Base := 0;
@@ -599,6 +623,10 @@ private
          --  Of where they are. Clear it when that changes.
          Builds     : Build_Maps.Map;
          --  Of the ships of these boids. Behaviours cannot see them.
+         Computers  : Computer_Maps.Map;
+         --  Of the ships that have one. They are not in the builds, which
+         --  are copied all the time.
+         Computer_Failures : Computer_Failure_Vectors.Vector;
          Decks      : Deck_Maps.Map;
          --  The fighters that are aboard each carrier
          Sorties    : Natural           := 0;
@@ -645,6 +673,22 @@ private
       Id    : Boid_Id;
       Build : Flock.Builds.Build_Interface'Class);
    --  Put fighters in the hangars of this ship, if it has any
+
+   procedure Fit_Computer
+     (World : in out World_Type'Class;
+      Id    : Boid_Id;
+      Build : Flock.Builds.Build_Interface'Class);
+   --  Start the computer of this ship, if it has one
+
+   procedure Note_Failure
+     (World : in out World_Type'Class;
+      Id    : Boid_Id);
+   --  Remember it if the computer of this ship has failed
+
+   function Computer_Failures
+     (World : World_Type)
+      return Computer_Failure_Vectors.Vector
+   is (World.Computer_Failures);
 
    function Has_Build
      (World : World_Type;

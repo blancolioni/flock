@@ -1,4 +1,5 @@
 with Flock.Builds;
+with Flock.Computers;
 with Flock.Ships;
 
 package Fragile_Builds is
@@ -98,5 +99,20 @@ package Fragile_Builds is
       Id    : Boid_Id)
       return Boolean
    is (False);
+
+   overriding function Program
+     (Build : Fragile_Build)
+      return Flock.Computers.Program_Type
+   is (Flock.Computers.No_Program);
+
+   overriding function Computer_Speed
+     (Build : Fragile_Build)
+      return Non_Negative_Real
+   is (0.0);
+
+   overriding function Part_Reports
+     (Build : Fragile_Build)
+      return Flock.Computers.Part_Report_Array
+   is ([]);
 
 end Fragile_Builds;

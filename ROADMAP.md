@@ -73,6 +73,7 @@ that measure whether the flock does what it should.
 - Milestone 38, pods that can be destroyed (`--pods`)
 - Milestone 39, turning in time to avoid a rock (no options)
 - Milestone 40, damage gauges in the cockpit (no options)
+- Milestone 41, ship computers (`--ships=ships/computer-scout.ship`)
 
 ## Milestones
 
@@ -994,7 +995,7 @@ Now the `damage` component has one bar for each part, in a row for each kind. A 
 down to 50%, orange down to 25%, and red below that. A broken part is an empty red box. Ships that are not made
 from parts have no gauges. The panel next to the view still lists what is broken.
 
-### 41. Ship computers (design)
+### 41. Ship computers (done)
 
 Tactics are written in Ada, so a new one needs a new build of the simulator. A ship can instead have a computer
 that runs a program: a PDP-11 with floating point, emulated by the
@@ -1036,7 +1037,8 @@ computer
 
 - The ship: the time, how many parts and contacts there are, its velocity, attitude, top speed, fuel,
   missiles, target and the distance at which it fights.
-- A part: its kind, its health in percent, what is left in it, and tenths of a second until it is loaded.
+- A part: its kind, its health in percent, how full it is in percent, and tenths of a second until it is loaded.
+  Only fuel tanks, shield generators and band drives can be full. Missiles are counted for the whole ship.
 - A contact: its number (one word), flags (one word), the gap between the hulls (one float), and its position
   and velocity relative to the ship (three floats each). These are along the axes of the ship, as in a design:
   forward, up and right. They suit `ldv` as they are.
@@ -1057,7 +1059,11 @@ clock of the emulator is no use here: it counts the time of the computer, which 
   knows about the emulator.
 - The world has the computers, by the number of the boid, next to the builds. They cannot be in a build,
   because builds are copied and a machine is not.
-- Computers run in `Choose_Targets`, before any pilot changes its target.
+- `Flock.Worlds.Advice` tells the computers what their pilots know, and ignores orders that make no sense. It runs
+  them in `Choose_Targets`, before any pilot changes its target.
+- A copy of a world has copies of its computers, which go on by themselves.
+- A program that fails gives no more orders, and its pilot decides. The driver says why it failed. Starting it
+  again is for [milestone 43](#43-computers-that-break-design).
 - Everything stays repeatable: a program has no clock but the time in its tables, and no random numbers.
 
 **First, outside flock:**
@@ -1068,14 +1074,27 @@ clock of the emulator is no use here: it counts the time of the computer, which 
 - pdp11 is not in the Alire index, so flock pins it to `./pdp11`. Clone it there before building flock:
   `git clone https://github.com/blancolioni/pdp11.git`. Git ignores that directory.
 
-**How we will know that it works:**
+**What we found:**
 
-- `closest.s` makes the same choice as `Choose_Targets`, for a battle without a convoy or carriers. With a fast
-  computer, whole runs should be the same. Rounding to single precision could change a choice between two enemies
-  that are almost equally far. If so, count how often.
-- 24 battles at speeds of 20, 5 and 1, to see what it costs to think slowly.
-- Measure the time of a step. We expect about 0.03 ms for each ship, against 6 ms for a step with 8 ships of
-  the wall.
+- Ships without a computer do the same as before. The output of twelve runs is the same byte for byte: seven
+  battles, a convoy, and one each of flock, tour, rock and hunt.
+- `closest.s` with a fast computer makes the same choices as `Choose_Targets`. Three battles of scouts and three of
+  gunboats are the same from start to end, so rounding to single precision never changed a choice.
+- Battles of large ships are not always the same. A pilot measures from keel to keel, and the table has the gap
+  between the hulls, so "30% closer" is not the same distance. With the girth of both ships added to the gap, two
+  battles of ships of the wall and two of cruisers are the same again.
+- Thinking slowly costs nothing here. Scouts with `closest.s` fought scouts whose pilots decide, 10 against 10, in
+  24 battles for each speed:
+
+  | Speed | Computers win | Pilots win |
+  |---|---|---|
+  | 20 | 12 | 12 |
+  | 5 | 11 | 13 |
+  | 1 | 13 | 11 |
+
+  The last order stands until there is a new one, and the pilot takes over when it makes no sense any more. A
+  program that has to react to something quick may be different.
+- A computer adds about 0.04 ms to a step, of which more than half is for filling in the tables. We expected 0.03.
 
 ### 42. More orders (design)
 

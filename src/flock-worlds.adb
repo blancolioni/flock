@@ -102,6 +102,7 @@ package body Flock.Worlds is
       World.Add_Boid (Crewed);
       World.Builds.Insert (Boid.Id, Build);
       Fill_Decks (World, Boid.Id, Build);
+      Fit_Computer (World, Boid.Id, Build);
    end Add_Boid;
 
    ------------------
@@ -354,6 +355,24 @@ package body Flock.Worlds is
       end if;
       return 0;
    end Find;
+
+   ------------------
+   -- Fit_Computer --
+   ------------------
+
+   procedure Fit_Computer
+     (World : in out World_Type'Class;
+      Id    : Boid_Id;
+      Build : Flock.Builds.Build_Interface'Class)
+   is
+      use type Flock.Computers.Program_Type;
+   begin
+      World.Computers.Exclude (Id);
+      if Build.Program /= Flock.Computers.No_Program then
+         World.Computers.Insert (Id, Flock.Computers.Create (Build.Program));
+         Note_Failure (World, Id);
+      end if;
+   end Fit_Computer;
 
    ------------------------
    -- For_Each_Neighbour --
@@ -646,6 +665,27 @@ package body Flock.Worlds is
       end loop;
    end Move_Obstacles;
 
+   ------------------
+   -- Note_Failure --
+   ------------------
+
+   procedure Note_Failure
+     (World : in out World_Type'Class;
+      Id    : Boid_Id)
+   is
+      Message : constant String :=
+                  Flock.Computers.Failure (World.Computers (Id));
+   begin
+      if Message /= "" then
+         World.Computer_Failures.Append
+           (Computer_Failure'
+              (Boid    => Id,
+               Time    => World.Time,
+               Message =>
+                 Ada.Strings.Unbounded.To_Unbounded_String (Message)));
+      end if;
+   end Note_Failure;
+
    -------------------
    -- Refresh_Index --
    -------------------
@@ -721,6 +761,7 @@ package body Flock.Worlds is
          World.Decks.Delete (Id);
       end if;
       World.Builds.Exclude (Id);
+      World.Computers.Exclude (Id);
       World.Boids.Delete (Index);
       Flock.Neighbours.Clear (World.Index);
    end Remove_Boid;
@@ -832,6 +873,7 @@ package body Flock.Worlds is
             Flock.Boids.Board (Boid, Build, Flight);
             World.Builds.Include (Boid.Id, Build);
             Fill_Decks (World, Boid.Id, Build);
+            Fit_Computer (World, Boid.Id, Build);
             World.Largest := Real'Max (@, Boid.Radius);
          end if;
       end loop;

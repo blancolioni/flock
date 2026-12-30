@@ -156,6 +156,23 @@ package body Flock.Builds.Modular is
       return Left / Strength;
    end Condition;
 
+   --------------------
+   -- Computer_Speed --
+   --------------------
+
+   overriding function Computer_Speed
+     (Build : Modular_Build)
+      return Non_Negative_Real
+   is
+   begin
+      for Part of Build.Parts loop
+         if Part.Kind = Computer and then Works (Part) then
+            return Part.Speed * Build.Power;
+         end if;
+      end loop;
+      return 0.0;
+   end Computer_Speed;
+
    -----------
    -- Count --
    -----------
@@ -427,6 +444,75 @@ package body Flock.Builds.Modular is
    is ([for I in 1 .. Build.Parts.Last_Index => Health (Build.Parts (I))]);
 
    ------------------
+   -- Part_Reports --
+   ------------------
+
+   overriding function Part_Reports
+     (Build : Modular_Build)
+      return Flock.Computers.Part_Report_Array
+   is
+      Power   : constant Share_Type := Build.Power;
+      Weapons : Natural := 0;
+
+      function Full (Part : Part_Type) return Share_Type;
+      --  How full Part is, or zero if there is nothing in it
+
+      ----------
+      -- Full --
+      ----------
+
+      function Full (Part : Part_Type) return Share_Type is
+         Left, Room : Non_Negative_Real := 0.0;
+      begin
+         case Part.Kind is
+            when Fuel_Tank        =>
+               Left := Part.Fuel;
+               Room := Part.Capacity;
+            when Shield_Generator =>
+               for Charge of Part.Shield.Charge loop
+                  Left := @ + Charge;
+                  Room := @ + Part.Shield.Strength;
+               end loop;
+            when Band_Drive       =>
+               for Charge of Part.Bands.Charge loop
+                  Left := @ + Charge;
+                  Room := @ + Part.Bands.Strength;
+               end loop;
+            when others           =>
+               null;
+         end case;
+         return (if Room > 0.0 and then Works (Part)
+                 then Real'Min (1.0, Left / Room) else 0.0);
+      end Full;
+
+   begin
+      return Reports : Flock.Computers.Part_Report_Array
+        (1 .. Build.Parts.Last_Index)
+      do
+         for I in Reports'Range loop
+            declare
+               Part : Part_Type renames Build.Parts (I);
+            begin
+               Reports (I) :=
+                 (Kind     => Part_Kind'Pos (Part.Kind) + 1,
+                  Health   => Health (Part),
+                  Full     => Full (Part),
+                  Launches =>
+                    Part.Kind in Missile_Rack | Launcher
+                      and then Works (Part),
+                  others   => <>);
+               if Part.Kind = Weapon and then Works (Part)
+                 and then Power > 0.0
+               then
+                  Weapons := @ + 1;
+                  Reports (I).Weapon := Weapons;
+               end if;
+            end;
+         end loop;
+      end return;
+   end Part_Reports;
+
+   ------------------
    -- Pass_Through --
    ------------------
 
@@ -653,6 +739,23 @@ package body Flock.Builds.Modular is
       end loop;
       return (if Output >= Needs then 1.0 else Output / Needs);
    end Power;
+
+   -------------
+   -- Program --
+   -------------
+
+   overriding function Program
+     (Build : Modular_Build)
+      return Flock.Computers.Program_Type
+   is
+   begin
+      for Part of Build.Parts loop
+         if Part.Kind = Computer then
+            return Part.Program;
+         end if;
+      end loop;
+      return Flock.Computers.No_Program;
+   end Program;
 
    -------------
    -- Recover --

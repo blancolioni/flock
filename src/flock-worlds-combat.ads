@@ -2,6 +2,25 @@ private package Flock.Worlds.Combat is
 
    --  Fights between the teams that World's fighters belong to
 
+   function Is_Enemy
+     (World       : World_Type'Class;
+      Boid, Other : Flock.Boids.Boid_Type)
+      return Boolean
+   is (not World.Are_Friends (Boid.Team, Other.Team)
+       and then World.Is_Fighter (Other.Team)
+       and then not Other.Inert
+       and then Other.Flight in Flock.Boids.Ship_Flight);
+   --  Whether Other is a ship that Boid can attack
+
+   function Knows_Of
+     (World       : World_Type'Class;
+      Boid, Other : Flock.Boids.Boid_Type;
+      Offset      : Flock.Vectors.Vector_3)
+      return Boolean;
+   --  Whether the pilot of Boid knows where Other is, at Offset, if it is
+   --  not too far away: it sees it, or was hit by it not long ago, and no
+   --  obstacle hides it
+
    function Aim
      (World     : World_Type'Class;
       Boid      : Flock.Boids.Boid_Type;

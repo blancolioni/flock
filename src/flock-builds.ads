@@ -1,3 +1,4 @@
+with Flock.Computers;
 with Flock.Ships;
 with Flock.Vectors;
 
@@ -138,5 +139,23 @@ package Flock.Builds is
       return Boolean
       is abstract;
    --  Whether the ship has ECM if this boid flies it. ECM destroys missiles.
+
+   function Program
+     (Build : Build_Interface)
+      return Flock.Computers.Program_Type
+      is abstract;
+   --  What its computer runs, or No_Program if it has none
+
+   function Computer_Speed (Build : Build_Interface) return Non_Negative_Real
+      is abstract;
+   --  Milliseconds of its own time that the computer gets for this program
+   --  in each second. Zero if it does not work.
+
+   function Part_Reports
+     (Build : Build_Interface)
+      return Flock.Computers.Part_Report_Array
+      is abstract;
+   --  What the computer can know about each part of the ship, or nothing if
+   --  it has no parts
 
 end Flock.Builds;

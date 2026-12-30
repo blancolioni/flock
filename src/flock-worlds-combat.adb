@@ -1,6 +1,7 @@
 with Ada.Numerics.Generic_Elementary_Functions;
 
 with Flock.Ships;
+with Flock.Worlds.Advice;
 with Flock.Worlds.Launching;
 with Flock.Worlds.Lines;
 with Flock.Worlds.Missile_Combat;
@@ -65,15 +66,6 @@ package body Flock.Worlds.Combat is
       return Real;
    --  A number from 0 to 1 that seems random, but is always the same for the
    --  same Seed. Runs are repeatable, and shots do not disturb each other.
-
-   function Is_Enemy
-     (World       : World_Type'Class;
-      Boid, Other : Flock.Boids.Boid_Type)
-      return Boolean
-   is (not World.Are_Friends (Boid.Team, Other.Team)
-       and then World.Is_Fighter (Other.Team)
-       and then not Other.Inert
-       and then Other.Flight in Flock.Boids.Ship_Flight);
 
    function Is_Armed
      (World : World_Type'Class;
@@ -179,7 +171,9 @@ package body Flock.Worlds.Combat is
    --  Let one weapon of a ship fire if it can, and add what it does to
    --  Damage
 
-   procedure Choose_Targets (World : in out World_Type'Class);
+   procedure Choose_Targets
+     (World     : in out World_Type'Class;
+      Time_Step : Positive_Real);
 
    procedure Stop_Drones (World : in out World_Type'Class);
    --  Thargons go dead if their team has no mothership left
@@ -301,7 +295,10 @@ package body Flock.Worlds.Combat is
    -- Choose_Targets --
    --------------------
 
-   procedure Choose_Targets (World : in out World_Type'Class) is
+   procedure Choose_Targets
+     (World     : in out World_Type'Class;
+      Time_Step : Positive_Real)
+   is
 
       function Best_Target
         (Boid   : Flock.Boids.Boid_Type;
@@ -409,12 +406,7 @@ package body Flock.Worlds.Combat is
                       else Distance);
          begin
             if Is_Enemy (World, Boid, Neighbour)
-              and then (Flock.Boids.Can_See (Boid, Offset)
-                        or else (Neighbour.Id = Boid.Hit_By
-                                 and then World.Time - Boid.Last_Hit
-                                          < Memory))
-              and then not Missile_Combat.Is_Hidden
-                             (World, Boid, Neighbour.Position)
+              and then Knows_Of (World, Boid, Neighbour, Offset)
               and then (not Guards
                         or else Danger (Neighbour) <= Habits.Guard_Range)
               and then (Home = 0
@@ -518,7 +510,10 @@ package body Flock.Worlds.Combat is
       end loop;
       for I in Targets'Range loop
          if Is_Armed (World, World.Boids (I)) then
-            Targets (I) := Shared_Target (World.Boids (I));
+            Targets (I) := Advice.Target (World, I, Time_Step);
+            if Targets (I) = 0 then
+               Targets (I) := Shared_Target (World.Boids (I));
+            end if;
             if Targets (I) = 0 then
                Targets (I) :=
                  Best_Target
@@ -683,7 +678,7 @@ package body Flock.Worlds.Combat is
          Launching.Land (World);
          Launching.Launch_Fighters (World);
       end if;
-      Choose_Targets (World);
+      Choose_Targets (World, Time_Step);
       Missile_Combat.Launch (World, Time_Step);
    end Fight;
 
@@ -718,6 +713,20 @@ package body Flock.Worlds.Combat is
               and then Other.Reloads (I) <= Loaded_In);
       end;
    end Has_Lance_Near;
+
+   --------------
+   -- Knows_Of --
+   --------------
+
+   function Knows_Of
+     (World       : World_Type'Class;
+      Boid, Other : Flock.Boids.Boid_Type;
+      Offset      : Flock.Vectors.Vector_3)
+      return Boolean
+   is ((Flock.Boids.Can_See (Boid, Offset)
+        or else (Other.Id = Boid.Hit_By
+                 and then World.Time - Boid.Last_Hit < Memory))
+       and then not Missile_Combat.Is_Hidden (World, Boid, Other.Position));
 
    ----------------
    -- Meets_Wave --

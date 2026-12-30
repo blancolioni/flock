@@ -3,6 +3,7 @@ with Ada.Command_Line;
 with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Numerics.Generic_Elementary_Functions;
+with Ada.Strings.Fixed;
 with Ada.Text_IO;
 
 with Flock.Behaviours.Alignment;
@@ -25,6 +26,7 @@ with Flock.Builds.Elite;
 with Flock.Builds.Modular;
 with Flock.Builds.Modular.Files;
 with Flock.Cockpits;
+with Flock.Computers;
 with Flock.Gravity;
 with Flock.Metrics;
 with Flock.Missiles;
@@ -128,6 +130,7 @@ procedure Flock_Tests is
    procedure Test_Best_Side;
    procedure Test_Turrets;
    procedure Test_Run_Length;
+   procedure Test_Computers;
    procedure Test_Convoy;
    procedure Test_Convoy_Rules;
    procedure Test_Battle;
@@ -1694,6 +1697,458 @@ procedure Flock_Tests is
                ((Hit with delta Hit_By => 2, Hit_From => (50.0, 0.0, 0.0)),
                 Zero, Empty_World) = Zero);
    end Test_Fighter_Behaviours;
+
+   --------------------
+   -- Test_Computers --
+   --------------------
+
+   procedure Test_Computers is
+      use Flock.Builds.Modular;
+      use Flock.Computers;
+
+      type Word is mod 2 ** 16;
+      type Word_Array is array (Positive range <>) of Word;
+
+      Folder : constant String :=
+                 (if Ada.Directories.Exists ("ships") then "ships/"
+                  else "../ships/");
+      Scout  : constant Modular_Build :=
+                 Flock.Builds.Modular.Files.Read
+                   (Folder & "computer-scout.ship");
+      LF     : constant Character := Ada.Characters.Latin_1.LF;
+
+      Order  : constant Word := 8#160000#;
+      Stay   : constant Word := 8#000777#;
+      --  Where the target goes, and an instruction that does nothing for
+      --  ever
+
+      Ship   : constant Ship_Report :=
+                 (Time      => 12.5,
+                  Velocity  => (1.0, 2.0, -3.0),
+                  Forward   => (0.0, 1.0, 0.0),
+                  Up        => (0.0, 0.0, 1.0),
+                  Top_Speed => 30.0,
+                  Fuel      => 0.5,
+                  Fights_At => 100.0,
+                  Missiles  => 7,
+                  Target    => 9);
+      Parts  : constant Part_Report_Array :=
+                 [(Kind => 1, Health => 0.001, others => <>),
+                  (Kind => 7, Health => 1.0, Full => 0.25,
+                   Loaded_In => 0.31, others => <>)];
+      Near   : constant Contact_Report :=
+                 (Id => 5, Gap => 9.0, Position => (10.0, 0.0, 0.0),
+                  Velocity => (0.0, 1.5, 0.0), Is_Enemy => True,
+                  others => <>);
+      Far    : constant Contact_Report :=
+                 (Near with delta
+                    Id => 300, Gap => 13.0, Position => (0.0, 14.0, 0.0));
+
+      function Code (Words : Word_Array) return Program_Type;
+      --  A program that starts at address zero
+
+      function Seen (Address : Word) return Word;
+      --  What a program finds there when it can see the ship and parts above,
+      --  and the contacts Near and Far
+
+      function Choice
+        (Contacts : Contact_Report_Array)
+         return Boid_Id'Base;
+      --  What closest.s orders
+
+      function Failure_Of (Words : Word_Array) return String;
+      --  Why this program stops, if it does
+
+      function With_Program
+        (Program : Program_Type;
+         Speed   : Non_Negative_Real := 20.0)
+         return Modular_Build;
+      --  The scout with this in its computer
+
+      function Message (Computer_Lines : String) return String;
+      --  What is wrong with a design that has these lines
+
+      function Fight
+        (First, Second : Modular_Build)
+         return Flock.Worlds.World_Type;
+      --  A world with a battle, before it starts
+
+      procedure Go_On
+        (World : in out Flock.Worlds.World_Type;
+         Steps : Positive);
+
+      ------------
+      -- Choice --
+      ------------
+
+      function Choice
+        (Contacts : Contact_Report_Array)
+         return Boid_Id'Base
+      is
+         Computer : Computer_Type := Create (Scout.Program);
+      begin
+         Show (Computer, Ship, Parts, Contacts);
+         Run (Computer, 2.0);
+         return Orders (Computer).Target;
+      end Choice;
+
+      ----------
+      -- Code --
+      ----------
+
+      function Code (Words : Word_Array) return Program_Type is
+         Image : String (1 .. 2 * Words'Length);
+      begin
+         for I in Words'Range loop
+            Image (2 * I - 1) := Character'Val (Words (I) mod 256);
+            Image (2 * I) := Character'Val (Words (I) / 256);
+         end loop;
+         return To_Program (Image);
+      end Code;
+
+      ----------------
+      -- Failure_Of --
+      ----------------
+
+      function Failure_Of (Words : Word_Array) return String is
+         Computer : Computer_Type := Create (Code (Words));
+      begin
+         Run (Computer, 2.0);
+         return Failure (Computer);
+      end Failure_Of;
+
+      -----------
+      -- Fight --
+      -----------
+
+      function Fight
+        (First, Second : Modular_Build)
+         return Flock.Worlds.World_Type
+      is
+         function Flight
+           (Unused_Team : Team_Id)
+            return Flock.Boids.Flight_Model
+         is (Flock.Boids.Newtonian);
+
+         function Chosen_Ship
+           (Team : Team_Id)
+            return Flock.Builds.Build_Interface'Class
+         is (if Team = 1 then First else Second);
+
+      begin
+         return World : Flock.Worlds.World_Type :=
+           Flock.Scenarios.Battle ([6, 6], 2)
+         do
+            for Team in Team_Id range 1 .. 2 loop
+               World.Set_Fighters
+                 (Team, (Missiles => Flock.Worlds.Fire_Early, others => <>));
+            end loop;
+            Flock.Scenarios.Set_All_Ships
+              (World, Flight'Access, Chosen_Ship'Access);
+         end return;
+      end Fight;
+
+      -----------
+      -- Go_On --
+      -----------
+
+      procedure Go_On
+        (World : in out Flock.Worlds.World_Type;
+         Steps : Positive)
+      is
+         Teams : Flock.Behaviours.Team_Behaviours;
+      begin
+         for Team in Team_Id range 1 .. 2 loop
+            Teams.Set_Team
+              (Team,
+               Flock.Scenarios.Fighter_Behaviours
+                 (Flock.Scenarios.Ship_Character (Flock.Ships.Kind_Scout)));
+         end loop;
+         for Step in 1 .. Steps loop
+            Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+         end loop;
+      end Go_On;
+
+      -------------
+      -- Message --
+      -------------
+
+      function Message (Computer_Lines : String) return String is
+      begin
+         return "no mistake in "
+           & Flock.Builds.Modular.Files.Parse
+               ("ship Test boat" & LF & "hull" & LF & "mass 1" & LF
+                & "size 1 1 1" & LF & "strength 1" & LF
+                & "computer" & LF & "mass 1" & LF
+                & "size 1 1 1" & LF & "strength 1" & LF
+                & Computer_Lines, Folder & "boat").Name;
+      exception
+         when E : Flock.Builds.Modular.Files.Design_Error =>
+            return Ada.Exceptions.Exception_Message (E);
+      end Message;
+
+      ----------
+      -- Seen --
+      ----------
+
+      function Seen (Address : Word) return Word is
+         Computer : Computer_Type :=
+                      Create (Code ([8#013737#, Address, Order, 8#000774#]));
+         --  mov @#address, @#160000, again and again
+      begin
+         Show (Computer, Ship, Parts, [Near, Far]);
+         Run (Computer, 1.0);
+         return Word (Orders (Computer).Target);
+      end Seen;
+
+      ------------------
+      -- With_Program --
+      ------------------
+
+      function With_Program
+        (Program : Program_Type;
+         Speed   : Non_Negative_Real := 20.0)
+         return Modular_Build
+      is
+         Parts : Part_Array := Scout.Parts;
+      begin
+         for Part of Parts loop
+            if Part.Kind = Computer then
+               Part.Program := Program;
+               Part.Speed := Speed;
+            end if;
+         end loop;
+         return Create (Flock.Ships.Kind_Scout, Parts, "computer scout");
+      end With_Program;
+
+      Pilot : constant Modular_Build := With_Program (Code ([Stay]));
+      --  Its program never orders anything
+   begin
+      --  The high word of a float comes second
+      Check ("computers: the table of the ship",
+             Seen (8#100002#) = 16#4148#
+             and then Seen (8#100004#) = 2
+             and then Seen (8#100006#) = 2
+             and then Seen (8#100010#) = 9
+             and then Seen (8#100012#) = 7
+             and then Seen (8#100016#) = 16#3F80#
+             and then Seen (8#100022#) = 16#4000#
+             and then Seen (8#100026#) = 16#C040#
+             and then Seen (8#100036#) = 16#3F80#
+             and then Seen (8#100056#) = 16#3F80#
+             and then Seen (8#100062#) = 16#41F0#
+             and then Seen (8#100066#) = 16#3F00#
+             and then Seen (8#100072#) = 16#42C8#);
+      Check ("computers: the table of parts",
+             Seen (8#101000#) = 1
+             and then Seen (8#101002#) = 1
+             and then Seen (8#101010#) = 7
+             and then Seen (8#101012#) = 100
+             and then Seen (8#101014#) = 25
+             and then Seen (8#101016#) = 4
+             and then Seen (8#101020#) = 0);
+      Check ("computers: the table of contacts",
+             Seen (8#102000#) = 5
+             and then Seen (8#102002#) = 1
+             and then Seen (8#102006#) = 16#4110#
+             and then Seen (8#102012#) = 16#4120#
+             and then Seen (8#102032#) = 16#3FC0#
+             and then Seen (8#102040#) = 300
+             and then Seen (8#102056#) = 16#4160#
+             and then Seen (8#102100#) = 0);
+
+      Check ("computers: closest.s chooses the closest enemy",
+             Choice ([Near, Far]) = 5
+             and then Choice ([(Near with delta Is_Enemy => False), Far])
+                      = 300
+             and then Choice ([(Near with delta Is_Enemy => False)]) = 0
+             and then Choice ([]) = 0);
+      Check ("computers: closest.s does not change targets all the time",
+             Choice ([Near, (Far with delta Is_Target => True)]) = 300
+             and then Choice
+               ([Near, (Far with delta Position => (0.0, 14.5, 0.0),
+                        Is_Target => True)]) = 5);
+      Check ("computers: more contacts than fit in the table",
+             Choice ([1 .. 90 => (Near with delta Is_Enemy => False)]) = 0);
+
+      declare
+         Computer : Computer_Type := Create (Scout.Program);
+         Copy     : Computer_Type;
+         Steps    : Natural := 0;
+      begin
+         Show (Computer, Ship, Parts, [Near, Far]);
+         while Orders (Computer).Target = 0 and then Steps < 100 loop
+            Run (Computer, 0.02);
+            Steps := @ + 1;
+            if Steps = 2 then
+               Copy := Computer;
+            end if;
+         end loop;
+         Check ("computers: a slow one needs several steps",
+                Orders (Computer).Target = 5 and then Steps in 3 .. 20);
+         Check ("computers: a copy goes on by itself",
+                Orders (Copy).Target = 0);
+         Run (Copy, 2.0);
+         Check ("computers: from where the first was",
+                Orders (Copy).Target = 5);
+      end;
+
+      Check ("computers: a program cannot change its tables",
+             Failure_Of ([8#005037#, 8#100000#, Stay]) /= "");
+      Check ("computers: a program can halt",
+             Failure_Of ([1 => 0]) /= "");
+      Check ("computers: an interrupt needs a stack",
+             Ada.Strings.Fixed.Index
+               (Failure_Of ([8#106427#, 0, Stay]), "no stack") = 1);
+      Check ("computers: a program can do nothing",
+             Failure_Of ([1 => Stay]) = "");
+
+      Check ("computers: a design with one",
+             Scout.Program /= No_Program
+             and then Scout.Computer_Speed = 20.0
+             and then Scout.Power = 1.0);
+      Check ("computers: other ships have none",
+             Design (Flock.Ships.Kind_Scout).Program = No_Program
+             and then Elite.Viper.Program = No_Program);
+      declare
+         Broken  : Part_Array := Scout.Parts;
+         Hungry  : Part_Array := Scout.Parts;
+         Reports : constant Part_Report_Array := Scout.Part_Reports;
+      begin
+         for Part of Broken loop
+            if Part.Kind in Computer | Power_Plant then
+               Part.Worn := (if Part.Kind = Computer then Part.Strength
+                             else 0.0);
+            end if;
+         end loop;
+         for Part of Hungry loop
+            if Part.Kind = Power_Plant then
+               Part.Output := @ / 2.0;
+            end if;
+         end loop;
+         Check ("computers: a broken one does nothing",
+                Create (Flock.Ships.Kind_Scout, Broken).Computer_Speed
+                = 0.0);
+         Check ("computers: with half the power they are half as fast",
+                Close (Create (Flock.Ships.Kind_Scout, Hungry).Computer_Speed,
+                       10.0));
+         Check ("computers: they know which part is which weapon",
+                Reports'Length = Broken'Length
+                and then
+                  (for all I in Reports'Range =>
+                     Reports (I).Kind = Part_Kind'Pos (Broken (I).Kind) + 1
+                     and then (if Broken (I).Kind = Weapon
+                               then Reports (I).Weapon > 0
+                               else Reports (I).Weapon = 0))
+                and then (for all Number in 1 .. 2 =>
+                            (for some Report of Reports =>
+                               Report.Weapon = Number)));
+      end;
+
+      Check ("computers: a design without a program",
+             Message ("speed 20") = Folder
+               & "boat:6: computer has no program");
+      Check ("computers: a program that is not there",
+             Message ("speed 20" & LF & "program none.bin") = Folder
+               & "boat:11: cannot read the program " & Folder & "none.bin");
+      Check ("computers: a program next to the design",
+             Message ("speed 20" & LF & "program closest.bin")
+             = "no mistake in test_boat");
+      Check ("computers: a design without a speed",
+             Message ("program closest.bin") = Folder
+               & "boat:6: computer has no speed");
+      Check ("computers: a ship has only one",
+             Message
+               ("speed 20" & LF & "program closest.bin" & LF
+                & "computer" & LF & "mass 1" & LF & "size 1 1 1" & LF
+                & "strength 1" & LF & "speed 20" & LF
+                & "program closest.bin")
+             = Folder & "boat: a ship can have only one computer");
+
+      declare
+         Ordered : Flock.Worlds.World_Type := Fight (Scout, Scout);
+         Free    : Flock.Worlds.World_Type := Fight (Pilot, Pilot);
+         Copy    : Flock.Worlds.World_Type;
+      begin
+         Go_On (Ordered, 150);
+         Copy := Ordered;
+         Go_On (Ordered, 250);
+         Go_On (Free, 400);
+         Check ("computers: closest.s fights as a pilot does",
+                Ordered.Boids = Free.Boids
+                and then Ordered.Destroyed.Last_Index > 2);
+         Go_On (Copy, 250);
+         Check ("computers: a copy of a world has its own",
+                Copy.Boids = Ordered.Boids);
+      end;
+
+      declare
+         function Attacked (Ordered : Word) return Boid_Id'Base;
+         --  What boid 1 attacks when its computer orders this. Boid 2 is on
+         --  its side, 3 is an enemy ahead, 4 is one further ahead, and 5 is
+         --  one out of sight.
+
+         --------------
+         -- Attacked --
+         --------------
+
+         function Attacked (Ordered : Word) return Boid_Id'Base is
+            World : Flock.Worlds.World_Type :=
+                      Empty_World;
+            Fleet : constant Modular_Build :=
+                      With_Program
+                        (Code ([8#012737#, Ordered, Order, Stay]));
+            --  mov #ordered, @#160000
+         begin
+            for I in Boid_Id range 1 .. 5 loop
+               World.Add_Boid
+                 (Flock.Boids.Boid_Type'
+                    (Id       => I,
+                     Team     => (if I <= 2 then 1 else 2),
+                     Position =>
+                       (case I is
+                           when 1      => Zero,
+                           when 2      => (40.0, 30.0, 0.0),
+                           when 3      => (60.0, 0.0, 0.0),
+                           when 4      => (120.0, 30.0, 0.0),
+                           when others => (900.0, 0.0, 0.0)),
+                     Velocity => (1.0, 0.0, 0.0),
+                     others   => <>));
+            end loop;
+            World.Set_Ship (1, Fleet, Flock.Boids.Newtonian);
+            World.Set_Ship (2, Pilot, Flock.Boids.Newtonian);
+            World.Set_Fighters (1);
+            World.Set_Fighters (2);
+            World.Step ([1 .. 5 => Zero], 0.1);
+            return World.Boid (1).Target;
+         end Attacked;
+
+      begin
+         Check ("computers: a pilot attacks what they order",
+                Attacked (0) = 3
+                and then Attacked (4) = 4
+                and then Attacked (3) = 3);
+         Check ("computers: but not a friend, a stranger, or one too far away",
+                Attacked (2) = 3
+                and then Attacked (77) = 3
+                and then Attacked (5) = 3);
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type :=
+                   Fight (With_Program (Code ([1 => 0])), Pilot);
+         Free  : Flock.Worlds.World_Type := Fight (Pilot, Pilot);
+      begin
+         Go_On (World, 200);
+         Go_On (Free, 200);
+         Check ("computers: each failure is noted once",
+                World.Computer_Failures.Last_Index = 6
+                and then World.Computer_Failures.First_Element.Time = 0.0
+                and then Free.Computer_Failures.Is_Empty);
+         Check ("computers: without one, pilots decide",
+                World.Boids = Free.Boids);
+      end;
+   end Test_Computers;
 
    -----------------
    -- Test_Convoy --
@@ -7009,6 +7464,9 @@ begin
    end if;
    if Chosen ("shields") then
       Test_Shields;
+   end if;
+   if Chosen ("computers") then
+      Test_Computers;
    end if;
    if Chosen ("convoy") then
       Test_Convoy;

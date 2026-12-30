@@ -5,6 +5,7 @@ with Ada.Exceptions;
 with Ada.Numerics;
 with Ada.Strings.Fixed;
 with Ada.Strings.Maps;
+with Ada.Strings.Unbounded;
 with Ada.Text_IO;
 
 with GNAT.Command_Line;
@@ -14,6 +15,7 @@ with Flock.Behaviours;
 with Flock.Boids;
 with Flock.Builds.Elite;
 with Flock.Builds.Modular.Files;
+with Flock.Computers;
 with Flock.Metrics;
 with Flock.Output.Json;
 with Flock.Scenarios;
@@ -669,6 +671,10 @@ procedure Flock.Driver is
                          (Part.Face'Image,
                           Ada.Strings.Maps.To_Mapping ("_", " ")))
                     & ", " & Image (Real (Part.Tubes)) & " at once");
+            elsif Part.Kind in Flock.Builds.Modular.Computer then
+               Put ("Computer", Image (Part.Speed)
+                    & " ms per second for a program of"
+                    & Flock.Computers.Size (Part.Program)'Image & " bytes");
             elsif Part.Kind in Flock.Builds.Modular.Shield_Generator then
                Put ("Shields", Image (Part.Shield.Strength)
                     & " at each end, and "
@@ -1091,6 +1097,20 @@ procedure Flock.Driver is
               ("Pods:" & World.Pods_Lost'Image
                & " destroyed before they were launched");
          end if;
+      end if;
+      if not World.Computer_Failures.Is_Empty then
+         declare
+            First : constant Flock.Worlds.Computer_Failure :=
+                      World.Computer_Failures.First_Element;
+         begin
+            Ada.Text_IO.Put
+              ("Computers:" & World.Computer_Failures.Last_Index'Image
+               & " failed, first that of boid" & First.Boid'Image
+               & " after ");
+            Real_IO.Put (First.Time, 1, 1, 0);
+            Ada.Text_IO.Put_Line
+              (" s: " & Ada.Strings.Unbounded.To_String (First.Message));
+         end;
       end if;
    end Report;
 

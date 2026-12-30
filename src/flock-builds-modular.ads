@@ -1,6 +1,7 @@
 with Flock.Builds.Bands;
 with Flock.Builds.Shields;
 with Flock.Cockpits;
+with Flock.Computers;
 with Flock.Ships;
 with Flock.Vectors;
 
@@ -16,7 +17,7 @@ package Flock.Builds.Modular is
    type Part_Kind is
      (Hull, Armour, Drive, Thrusters, Power_Plant, Fuel_Tank, Weapon,
       Missile_Rack, Sensors, Cargo, Shield_Generator, Hangar,
-      Band_Drive, Launcher);
+      Band_Drive, Launcher, Computer);
 
    subtype Share_Type is Real range 0.0 .. 1.0;
 
@@ -85,6 +86,11 @@ package Flock.Builds.Modular is
                Carries    : Modular_Kind;
                --  How many fighters it has room for, and of which design. It
                --  starts full, and Mass includes them.
+            when Computer     =>
+               Speed      : Non_Negative_Real;
+               Program    : Flock.Computers.Program_Type;
+               --  Milliseconds of its own time that the program gets in each
+               --  second
          end case;
       end record;
 
@@ -268,6 +274,22 @@ package Flock.Builds.Modular is
       Id    : Boid_Id)
       return Boolean
    is (False);
+
+   overriding function Program
+     (Build : Modular_Build)
+      return Flock.Computers.Program_Type;
+   --  Also if the computer is broken
+
+   overriding function Computer_Speed
+     (Build : Modular_Build)
+      return Non_Negative_Real;
+   --  With less power than its parts need, a ship also thinks more slowly
+
+   overriding function Part_Reports
+     (Build : Modular_Build)
+      return Flock.Computers.Part_Report_Array;
+   --  In the order of the design. The number of a weapon is the one that it
+   --  has in the performance of the ship.
 
 private
 

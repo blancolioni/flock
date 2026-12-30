@@ -1,0 +1,102 @@
+# A scout with a computer in the place of its cargo. closest.s is the source of
+# its program, and a little more power for it. See "Ship computers" in the README.
+
+ship Computer scout
+flown-like scout
+
+hull
+  mass       45
+  position   0 0 0
+  size       3.2 0.6 1.4
+  strength   260
+
+armour
+  mass       15
+  position   0.52 0 0
+  size       2.2 0.66 1.44
+  strength   150
+  protection 25%
+
+drive
+  mass       5
+  position   -1.6 0 0.4
+  size       0.6 0.44 0.44
+  strength   40
+  needs      15
+  thrust     225
+
+drive
+  mass       5
+  position   -1.6 0 -0.4
+  size       0.6 0.44 0.44
+  strength   40
+  needs      15
+  thrust     225
+
+thrusters
+  mass       3
+  position   -0.6 0 0
+  size       0.2 0.72 1.6
+  strength   60
+  needs      5
+  torque     160
+
+power-plant
+  mass       8
+  position   -0.9 0 0
+  size       0.6 0.5 0.6
+  strength   60
+  output     46
+
+fuel-tank
+  mass       2
+  position   0 -0.25 0
+  size       1.2 0.24 1
+  strength   30
+  capacity   6
+
+weapon
+  mass       2
+  position   0.1 0.47 0
+  size       0.5 0.36 0.5
+  strength   20
+  needs      4
+  damage     10
+  reach      150
+  interval   0.5
+  turret     up
+
+weapon
+  mass       2
+  position   -0.3 -0.5 0
+  size       0.5 0.36 0.5
+  strength   20
+  needs      4
+  damage     10
+  reach      150
+  interval   0.5
+  turret     down
+
+missile-rack
+  mass       4
+  position   0.7 -0.35 0
+  size       0.6 0.2 0.4
+  strength   20
+  missiles   3
+
+sensors
+  mass       2
+  position   1.2 0.3 0
+  size       0.4 0.16 0.4
+  strength   20
+  needs      2
+  sight      250
+
+computer
+  mass       1
+  position   0.5 0 0
+  size       0.6 0.4 0.6
+  strength   10
+  needs      1
+  speed      20
+  program    closest.bin

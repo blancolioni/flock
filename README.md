@@ -32,6 +32,7 @@ Then build flock and run it:
     bin/flock-driver --scenario=battle --ships=scout --boids=10,10 --shields=on,off
     bin/flock-driver --scenario=battle --ships=scout --boids=10,10 --best-side=on,off
     bin/flock-driver --scenario=battle --ships=ships/gunboat.ship,scout --boids=10,10
+    bin/flock-driver --scenario=battle --ships=ships/computer-scout.ship,scout --boids=10,10
     bin/flock-driver --scenario=convoy
     bin/flock-driver --scenario=convoy --boids=6,12 --tactics=alone,flock
     bin/flock-driver --scenario=planet
@@ -485,7 +486,8 @@ of a ship:
 `--describe` says what each ship can do, and does not run anything. The folder `ships` has
 our three designs, to copy and change, a gunboat with thick front armour, two turrets and
 shields, a [cruiser](#capital-ships), a [carrier](#carriers), a
-[ship of the wall, a missile ship and a light cruiser](#ships-of-the-wall).
+[ship of the wall, a missile ship and a light cruiser](#ships-of-the-wall), and a scout with a
+[computer](#ship-computers).
 
 A file starts with the name of the ship, followed by its parts. Each property of a part has
 a line of its own, and `#` starts a comment. Order and indentation do not matter within a
@@ -545,8 +547,9 @@ Some have more, which cannot be left out unless the table says so:
 | `sensors` | `sight` | How far the pilot sees, in metres |
 | `shield-generator` | `shield`, `recharge` | Damage that the shield at each end can take, and what it gains per second |
 | `hangar` | `fighters`, `carries` | How many fighters it holds, and which: `light-fighter` or `scout`. All hangars of a ship carry the same. Its mass includes them |
+| `computer` | `speed`, `program` | Milliseconds of its own time that the [computer](#ship-computers) gets in each second, and the file with its program, from the directory of the design |
 
-A ship can have any number of most parts, but at most 32 weapons and one shield generator.
+A ship can have any number of most parts, but at most 32 weapons, one shield generator and one computer.
 On a ship with bands, a turret only fires out of the face that it is mounted on, so those with `up`
 and `down` are useless while the drive works.
 A ship with a generator always has shields, also with `--shields=off`. `--shields=on` does not
@@ -598,6 +601,97 @@ what you list. Otherwise you get the default, which has all of these:
 | `warnings` | Missiles that come in, a hull that is nearly gone, little fuel, no missiles left, and lost bands or sensors |
 
 `ships/ship-of-the-wall.ship` and `ships/missile-ship.ship` have a cockpit of their own.
+
+## Ship computers
+
+A ship can have a computer that chooses its targets, with a program that you write. It is a PDP-11 with
+floating point, emulated by [pdp11](https://github.com/blancolioni/pdp11). Only simple computers survive the
+rigours of space. Or starships are so complicated that the most powerful computers of the future are PDP-11s
+in comparison.
+
+`ships/computer-scout.ship` has one, and `ships/closest.s` is its program:
+
+    bin/flock-driver --scenario=battle --ships=ships/computer-scout.ship,scout --boids=10,10
+
+To change the program, assemble it with [macro-11](https://github.com/blancolioni/macro-11):
+
+    macro11-driver ships/closest.s --output=ships/closest.bin
+
+The computer is a part of the design:
+
+    computer
+      mass      1
+      size      0.6 0.4 0.6
+      strength  10
+      needs     1
+      speed     20
+      program   closest.bin
+
+With a `speed` of 20, a program gets 2 ms of its own time in each step of 0.1 s. That is about 400
+instructions. With less power than the ship needs, it gets less.
+
+The program is loaded at address 0, and starts there. In each step the ship fills in the tables below and
+causes an interrupt at vector 100. The program does its work, and waits for the next one with `wait`. It keeps
+its memory, so it can take several steps to think, but the tables change under it. This is all it takes:
+
+            . = 0
+            jmp @#start
+            . = 100
+            .word tables, 340
+            . = 1000
+    start:  mov #1000, sp
+            mtps #0             ; without this, there are no interrupts
+    rest:   wait
+            br rest
+    tables: ...                 ; look at the tables, and give orders
+            rti
+
+Addresses are octal, integers are words, and floats are IEEE singles with the low word first. The program can
+use the memory below 100000 as it likes, and cannot write to its tables.
+
+| Address | What |
+|---|---|
+| 100000 | Time in seconds (float) |
+| 100004 | How many contacts there are |
+| 100006 | How many parts |
+| 100010 | The present target, or zero |
+| 100012 | Missiles left |
+| 100014 | Velocity (vector) |
+| 100030 | Which way the bow points, in the directions of the world (vector) |
+| 100044 | The same for the top of the ship |
+| 100060 | Top speed (float) |
+| 100064 | How full the fuel tanks are, from 0 to 1 (float) |
+| 100070 | How far the ship stays from its target, or zero for the usual distance (float) |
+| 101000 | Up to 64 parts of 8 bytes, in the order of the design |
+| 102000 | Up to 64 contacts of 32 bytes, nearest first |
+| 160000 | Orders: the number of the target, or zero to leave that to the pilot |
+
+A vector is three floats: forward, up and right, as in a design. `ldv` loads it at once.
+
+| In a part | What |
+|---|---|
+| 0 | Its kind: 1 hull, 2 armour, 3 drive, 4 thrusters, 5 power plant, 6 fuel tank, 7 weapon, 8 missile rack, 9 sensors, 10 cargo, 11 shield generator, 12 hangar, 13 band drive, 14 launcher, 15 computer (these are decimal) |
+| 2 | How well it is, in percent. Zero is broken |
+| 4 | How full a fuel tank, shield generator or band drive is, in percent |
+| 6 | Tenths of a second until a weapon, missile rack or launcher can fire |
+
+| In a contact | What |
+|---|---|
+| 0 | Its number |
+| 2 | Flags, added up, in octal: 1 enemy, 2 large ship, 4 present target, 10 attacked by a teammate, 20 carries thargons, 40 shows a band |
+| 4 | The gap between the hulls, in metres (float) |
+| 10 | Where it is, from the centre of the ship to its centre (vector) |
+| 24 | Its velocity compared with that of the ship (vector) |
+
+The contacts are the ships that the pilot knows of, friends included. An order for anything but an enemy among
+them is ignored, and the pilot chooses as usual. That also happens when the computer is broken, or when its
+program makes a mistake, such as writing to a table. A program that has failed does not start again. The end of
+the run says so:
+
+    Computers: 6 failed, first that of boid 1 after 0.0 s: ...
+
+`closest.s` does the same as a pilot without orders, except that it measures the distance to large ships
+between the hulls, and not between their keels.
 
 ## Senses
 

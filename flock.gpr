@@ -1,4 +1,6 @@
 with "config/flock_config.gpr";
+with "pdp11.gpr";
+
 project Flock is
 
    for Source_Dirs use ("src", "src/driver");

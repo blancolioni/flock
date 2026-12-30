@@ -9,6 +9,7 @@ with Ada.Strings.Unbounded;
 
 with Flock.Builds.Elite;
 with Flock.Cockpits;
+with Flock.Computers;
 
 package body Flock.Builds.Modular.Files is
 
@@ -65,7 +66,8 @@ package body Flock.Builds.Modular.Files is
           when Shield_Generator => "shield recharge",
           when Hangar           => "fighters carries",
           when Band_Drive       => "thrust wall recharge",
-          when Launcher         => "missiles tubes face");
+          when Launcher         => "missiles tubes face",
+          when Computer         => "speed program");
    --  The properties that only this kind of part has
 
    Cockpit_Properties : constant String :=
@@ -77,6 +79,26 @@ package body Flock.Builds.Modular.Files is
    is (Ada.Strings.Fixed.Index (" " & List & " ", " " & Word & " ") > 0);
 
    function First_Word (Text : String) return String;
+
+   function Contents (Path : String) return String;
+   --  All bytes of this file. Raises Name_Error or Use_Error if it cannot be
+   --  read.
+
+   --------------
+   -- Contents --
+   --------------
+
+   function Contents (Path : String) return String is
+      use Ada.Streams.Stream_IO;
+
+      File : File_Type;
+   begin
+      Open (File, In_File, Path);
+      return Text : String (1 .. Natural (Size (File))) do
+         String'Read (Stream (File), Text);
+         Close (File);
+      end return;
+   end Contents;
 
    ----------------
    -- First_Word --
@@ -142,6 +164,9 @@ package body Flock.Builds.Modular.Files is
 
       function New_Part return Part_Type;
       --  From Properties
+
+      function New_Program return Flock.Computers.Program_Type;
+      --  From the file that a computer names
 
       function New_Tubes return Positive;
       --  How many a launcher has
@@ -453,9 +478,50 @@ package body Flock.Builds.Modular.Files is
                   Part.Missiles := Whole_Number ("missiles");
                   Part.Tubes := New_Tubes;
                   Part.Face := Face;
+               when Computer         =>
+                  Part.Speed := Positive_Property ("speed");
+                  Part.Program := New_Program;
             end case;
          end return;
       end New_Part;
+
+      -----------------
+      -- New_Program --
+      -----------------
+
+      function New_Program return Flock.Computers.Program_Type is
+         Slash : constant Natural :=
+                   Ada.Strings.Fixed.Index
+                     (Source, Ada.Strings.Maps.To_Set ("/\"),
+                      Going => Ada.Strings.Backward);
+         Line  : constant Positive :=
+                   (if Properties.Contains ("program")
+                    then Properties ("program").Line else Part_Line);
+      begin
+         if not Properties.Contains ("program") then
+            Fail ("computer has no program", Line);
+         end if;
+
+         declare
+            Path : constant String :=
+                     Source (Source'First .. Slash)
+                     & To_String (Properties ("program").Value);
+         begin
+            declare
+               Image : constant String := Contents (Path);
+            begin
+               if Image'Length not in 1 .. Flock.Computers.Program_Size then
+                  Fail ("a program must have from 1 to 32768 bytes, and "
+                        & Path & " has" & Image'Length'Image, Line);
+               end if;
+               return Flock.Computers.To_Program (Image);
+            end;
+         exception
+            when Ada.IO_Exceptions.Name_Error
+               | Ada.IO_Exceptions.Use_Error =>
+               Fail ("cannot read the program " & Path, Line);
+         end;
+      end New_Program;
 
       ---------------
       -- New_Tubes --
@@ -795,6 +861,8 @@ package body Flock.Builds.Modular.Files is
                   & ", so choose another name", 0);
          elsif Fitted (Weapon) > Flock.Ships.Max_Weapons then
             Fail ("a ship can have at most 32 weapons", 0);
+         elsif Fitted (Computer) > 1 then
+            Fail ("a ship can have only one computer", 0);
          elsif Fitted (Shield_Generator) > 1 then
             Fail ("a ship can have only one shield generator", 0);
          elsif (for some Part of Parts =>
@@ -814,18 +882,8 @@ package body Flock.Builds.Modular.Files is
    ----------
 
    function Read (Path : String) return Modular_Build is
-      use Ada.Streams.Stream_IO;
-
-      File : File_Type;
    begin
-      Open (File, In_File, Path);
-      declare
-         Text : String (1 .. Natural (Size (File)));
-      begin
-         String'Read (Stream (File), Text);
-         Close (File);
-         return Parse (Text, Source => Path);
-      end;
+      return Parse (Contents (Path), Source => Path);
    exception
       when Ada.IO_Exceptions.Name_Error | Ada.IO_Exceptions.Use_Error =>
          raise Design_Error with "cannot read the design " & Path;
