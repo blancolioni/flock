@@ -1,0 +1,41 @@
+name: build and test
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+
+#  A new push to the same branch makes the run of the one before it pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      #  alire.toml pins pdp11 to this directory until it is in the Alire index
+      - name: Get pdp11
+        uses: actions/checkout@v4
+        with:
+          repository: blancolioni/pdp11
+          path: pdp11
+
+      #  Older versions have an index without the wl_lib that pdp11 needs
+      - uses: alire-project/setup-alire@v6.0.0
+
+      #  The tests pin flock to the directory above, so this builds flock too
+      - name: Build
+        working-directory: tests
+        run: alr --non-interactive build
+
+      - name: Test
+        working-directory: tests
+        run: ./bin/flock_tests
