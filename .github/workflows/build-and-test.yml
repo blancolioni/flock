@@ -28,17 +28,44 @@ jobs:
           repository: blancolioni/pdp11
           path: pdp11
 
-      #  Older versions have an index without the wl_lib that pdp11 needs
+      #  Older versions have an index without the wl_lib that pdp11 needs.
+      #  GNAT 16.1 does not finish compiling flock_tests.adb: it was stopped
+      #  after 9 minutes, where 15.2 takes less than one.
       - uses: alire-project/setup-alire@v6.0.0
+        with:
+          toolchain: gnat_native=15.2.1 gprbuild=25.0.1
 
       #  The tests pin flock to the directory above, so this builds flock too
       - name: Build
         working-directory: tests
+        timeout-minutes: 8
         run: alr --non-interactive build
 
       - name: Test
         working-directory: tests
         run: ./bin/flock_tests
+
+  #  Flock without its tests, by the newest compiler that Alire has
+  newest-compiler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get pdp11
+        uses: actions/checkout@v4
+        with:
+          repository: blancolioni/pdp11
+          path: pdp11
+
+      - uses: alire-project/setup-alire@v6.0.0
+
+      - name: Build
+        run: alr --non-interactive build
+
+      - name: Run
+        run: ./bin/flock-driver --boids=20 --seed=42 --output=flock.json
 
   viewer:
     runs-on: ubuntu-latest
