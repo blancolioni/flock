@@ -1845,16 +1845,17 @@ procedure Flock_Tests is
          Teammates : Teammate_Report_Array := [];
          Letters   : Letter_Array := [];
          Now       : Ship_Report := Ship;
-         Guns      : Weapon_Report_Array := Weapons)
+         Guns      : Weapon_Report_Array := Weapons;
+         Rack      : Part_Report_Array := Parts)
          return Situation_Type
-      is (Parts         => Parts'Length,
+      is (Parts         => Rack'Length,
           Weapons       => Guns'Length,
           Contacts      => Contacts'Length,
           Missiles      => Missiles'Length,
           Teammates     => Teammates'Length,
           Letters       => Letters'Length,
           Ship          => Now,
-          Part_List     => Parts,
+          Part_List     => Rack,
           Weapon_List   => Guns,
           Contact_List  => Contacts,
           Missile_List  => Missiles,
@@ -2692,6 +2693,141 @@ procedure Flock_Tests is
                                    Toughness => [105.0, 100.0])).Bow = Zero);
          Check ("computers: and rolls so that both turrets can fire",
                 abs Dot (Scout.Roof, (0.0, 80.0, 60.0)) < 1.0E-3);
+      end;
+
+      declare
+         --  What volley.s and line.s do in one step, for ship 1 or 3 of a
+         --  team that also has ship 2
+
+         Calm   : constant Ship_Report :=
+                    (Ship with delta
+                       Time      => 10.0,
+                       Id        => 1,
+                       Retreats  => False,
+                       Velocity  => Zero,
+                       Position  => Zero,
+                       Forward   => (1.0, 0.0, 0.0),
+                       Up        => (0.0, 1.0, 0.0),
+                       Top_Speed => 6.0,
+                       Fights_At => 0.0);
+         Last   : constant Ship_Report := (Calm with delta Id => 3);
+         Mate   : constant Contact_Report :=
+                    (Id => 2, Gap => 0.0, Position => (0.0, 0.0, 64.0),
+                     Is_Large => True, others => <>);
+         Ahead  : constant Contact_Report :=
+                    (Id => 5, Gap => 100.0, Position => (240.0, 0.0, 0.0),
+                     Is_Enemy => True, Is_Large => True, others => <>);
+         Beside : constant Contact_Report :=
+                    (Ahead with delta
+                       Id => 7, Position => (240.0, 0.0, 64.0));
+         Tubes  : constant Part_Report_Array :=
+                    [(Kind => 1, Health => 1.0, others => <>),
+                     (Kind => 14, Health => 1.0, others => <>)];
+         Low    : constant Contact_Report :=
+                    (Ahead with delta Id => 4, Position => (0.0, 0.0, -230.0));
+
+         type Result_Type is
+            record
+               Orders  : Orders_Type;
+               Message : Message_Type;
+            end record;
+
+         function Flown
+           (Program  : String;
+            Ship     : Ship_Report := Calm;
+            Letters  : Letter_Array := [];
+            Contacts : Contact_Report_Array := [Mate, Low, Ahead, Beside])
+            return Result_Type;
+
+         function Volley_At (Arrival : Word_Type) return Letter_Array
+         is ([(Sender  => 2,
+               Message => [5, 2, 0, 0, 0, Arrival, 0])]);
+         --  Attack ship 5, and arrive then. This is the high word of a
+         --  float.
+
+         Fifteen   : constant := 16#4170#;
+         Eighteen  : constant := 16#4190#;
+         Eight     : constant := 16#4100#;
+         Twenty    : constant := 16#41A0#;
+         --  Our missiles need 8 seconds, and it is 10 seconds now
+
+         In_Line   : constant Letter_Array :=
+                       [(Sender  => 2,
+                         Message =>
+                           [0, 0, 16#4280#, 16#4380#, 0, 16#4200#, 1])];
+         --  It is 64 to the right, and sees an enemy 256 ahead of the middle
+
+         -----------
+         -- Flown --
+         -----------
+
+         function Flown
+           (Program  : String;
+            Ship     : Ship_Report := Calm;
+            Letters  : Letter_Array := [];
+            Contacts : Contact_Report_Array := [Mate, Low, Ahead, Beside])
+            return Result_Type
+         is
+            Computer : Computer_Type :=
+                         Create (Program_File (Program & ".bin"));
+         begin
+            Show (Computer,
+                  Situation
+                    (Contacts, Now => Ship, Letters => Letters, Rack => Tubes,
+                     Teammates =>
+                       (if (for some Contact of Contacts => Contact.Id = 2)
+                        then [(Contact => 1, others => <>)] else [])));
+            Run (Computer, 20.0);
+            pragma Assert (Failure (Computer) = "");
+            return (Orders (Computer), Message (Computer));
+         end Flown;
+
+         Leads  : constant Result_Type := Flown ("volley");
+         Waits  : constant Result_Type :=
+                    Flown ("volley", Last, Volley_At (Twenty));
+         Placed : constant Result_Type :=
+                    Flown
+                      ("line", Letters => In_Line,
+                       Contacts =>
+                         [(Ahead with delta Position => (240.0, 0.0, 32.0))]);
+      begin
+         Check ("computers: volley.s leads if its number is the lowest",
+                Leads.Orders.Target = 5
+                and then Leads.Message (1) = 5
+                and then Flown ("volley", Last).Orders.Target = 5);
+         Check ("computers: and attacks what is nearest to the whole line",
+                Flown ("volley", Contacts => [Low, Ahead]).Orders.Target = 4);
+         Check ("computers: or else what the leader does",
+                Flown ("volley", Last,
+                       [(2, [7, 1, 0, 0, 0, 0, 0])]).Orders.Target = 7);
+         Check ("computers: unless it cannot see that",
+                Flown ("volley", Last,
+                       [(2, [9, 1, 0, 0, 0, 0, 0])]).Orders.Target = 0);
+         Check ("computers: it launches so that its missiles arrive in time",
+                Waits.Orders.Launch = No
+                and then Waits.Message (2) = 2
+                and then Flown ("volley", Last,
+                                Volley_At (Eighteen)).Orders.Launch = Yes);
+         Check ("computers: and not when it is too late for that",
+                Flown ("volley", Last,
+                       Volley_At (Eight)).Orders.Launch = No
+                and then Flown ("volley", Last,
+                                Volley_At (Fifteen)).Orders.Launch = Yes);
+
+         Check ("computers: line.s goes to its place, and to the enemy",
+                Placed.Orders.Steer_In > 0.0
+                and then Norm (Placed.Orders.Velocity - (6.0, 0.0, -0.48))
+                         < 0.01);
+         Check ("computers: and points along the line",
+                Norm (Placed.Orders.Bow - (0.0, 0.0, -1.0)) < 0.01);
+         Check ("computers: it knows the enemy from the others",
+                Flown ("line", Letters => In_Line,
+                       Contacts => []).Orders.Velocity.X > 5.9);
+         Check ("computers: and tells them where it sees one",
+                Placed.Message = [0, 0, 0, 16#4370#, 0, 16#4200#, 1]);
+         Check ("computers: a lone ship leaves this to the pilot",
+                Flown ("line").Orders.Steer_In = 0.0
+                and then Flown ("line").Orders.Bow = Zero);
       end;
 
       declare

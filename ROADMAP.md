@@ -1272,10 +1272,41 @@ What we found:
   is close, so in a large battle it can be a step late. It only looks at the nearest eight missiles of a wave.
 - Runs without computers are the same as before, byte for byte.
 
-### 47. Lines of battle by message
+### 47. Lines of battle by message (done)
 
-Attack one target together, time waves of missiles, and perhaps keep a line, with nothing but the messages between
-computers. See [issue 8](https://github.com/blancolioni/flock/issues/8).
+Two programs for ships of the wall do what a line does in Ada, with nothing but what each ship sees and the messages
+between computers. The [README](README.md#ship-computers) says how to use them.
+
+- `ships/volley.s` attacks one target together, and times the waves of missiles so that they arrive together. The
+  ship with the lowest number leads: it chooses the target, and says when the waves arrive. The others tell it when
+  they can launch, and how long their missiles need. If it is destroyed or flees, the next one leads.
+- `ships/line.s` keeps a line. Nobody leads. Each ship tells the others where it is, and where the middle of the
+  enemies is that it sees. From that they all work out the same line, and each its own place in it.
+
+What we found, from battles of four ships of the wall against four, for up to five minutes, half from each side:
+
+| Team 1 | Team 2 | Battles | Won | Lost | Undecided | Ships left |
+|---|---|---|---|---|---|---|
+| line, with `volley.s` | line | 96 | 30 | 14 | 52 | 229 to 156 |
+| line, with `--concentrate=on` | line | 96 | 38 | 11 | 47 | 226 to 117 |
+| line | line | 96 | 24 | 24 | 48 | 173 to 173 |
+| `line.s` | no line | 160 | 22 | 18 | 120 | 370 to 283 |
+| `--tactics=line` | no line | 160 | 37 | 21 | 102 | 360 to 270 |
+
+- Timing waves by message works. In the first battle the ships choose the same targets as in Ada for a minute, and
+  launch within a second of it. It wins about twice as many battles as it loses.
+- `line.s` saves about as many ships as a line in Ada, but settles fewer battles. It does not clearly win more than
+  it loses.
+- What it lacks is sight. A line in Ada knows where every enemy is, and starts to form at once. A ship sees 250 m, so
+  for the first half minute nobody sees any. In a copy of the simulator where all ships see 2 km, both lines have the
+  same shape.
+- The first version of `line.s` left the steering to the pilot until someone saw an enemy. That was too late, and it
+  won 11 battles and lost 15. Now the ships guess that the enemy is ahead, and form the line on the way.
+- `volley.s` takes about 300 instructions for the leader of four ships and 190 for the others, so it fits in the 400
+  of a step. With eight ships against eight the leader needs about 410. `line.s` takes about 660, and 1000 with
+  eight, so it needs a faster computer. A speed of 40 is enough for four ships.
+- A computer runs only one program, so a ship cannot use both. In one program they would need 13 words for
+  their messages, and there is room for 7.
 
 ### 48. Evading fire with fixed guns (done)
 

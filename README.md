@@ -614,12 +614,21 @@ floating point, emulated by [pdp11](https://github.com/blancolioni/pdp11). Only 
 rigours of space. Or starships are so complicated that the most powerful computers of the future are PDP-11s
 in comparison.
 
-`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are six more to try in its
+`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are eight more to try in its
 place: `close-in.s` does the same as `--close-in=on`, and `keep-away.s` stays 140 m from the target, which is a
 good way to fight light fighters with `--flight=newtonian`. `attack.s` steers the ship itself, and
-`pilot.s` does that too, but also flees, dodges missiles and evades fire when the pilot would. Both are for small ships with that same
-flight. `best-side.s` rolls and turns a small ship like this one, and `wall.s` a [ship of the
-wall](#ships-of-the-wall), while the pilot steers. Change the `program` line of the ship to use them.
+`pilot.s` does that too, but also flees, dodges missiles and evades fire when the pilot would. Both are for
+small ships with that same flight. `best-side.s` rolls and turns a small ship like this one, and `wall.s` a
+[ship of the wall](#ships-of-the-wall), while the pilot steers. Change the `program` line of the ship to use them.
+
+Two more are for a team of ships of the wall, whose computers work together with [messages](#messages):
+
+- `volley.s` does what `--concentrate=on` does: they attack one target, and their waves arrive together. Use it
+  with `--tactics=line`.
+- `line.s` keeps a line of battle, without `--tactics=line`. It needs a `speed` of 40 for four ships, and 50 for
+  eight.
+
+Their design has no computer, so add one, like the one below, to a copy of `ships/ship-of-the-wall.ship`.
 
     bin/flock-driver --scenario=battle --ships=ships/computer-scout.ship,scout --boids=10,10
 
@@ -775,6 +784,11 @@ the run says so:
 
     Computers: 6 failed, first that of boid 1 after 0.0 s: ...
 
+`closest.s` does the same as a pilot without orders, except that it measures the distance to large ships
+between the hulls, and not between their keels.
+
+### Messages
+
 The computers of a team can talk to each other. What a program writes at 160020 reaches the others of its team
 in the next step, wherever they are, and stands until the program changes it. They find it in the table of
 messages: the number of the ship that it came from, and then the 7 words. What these mean is up to you: there is
@@ -788,8 +802,9 @@ then attacks what the first of them does:
             mov @#114002, @#160000
     alone:  rti
 
-`closest.s` does the same as a pilot without orders, except that it measures the distance to large ships
-between the hulls, and not between their keels.
+There are no instructions to turn floats into integers. If a message needs more than three floats, send only the
+second word of each, which has the sign, the exponent and the first 7 bits. Put 100000 in the place of the other
+one, and the number is right to within half a percent. `line.s` does that.
 
 ### Programs in Ada
 
