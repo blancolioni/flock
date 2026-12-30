@@ -64,6 +64,7 @@ that measure whether the flock does what it should.
 - Milestone 29, large ships near a planet (`--planet`)
 - Milestone 30, turning a side to the waves (`--roll-away`)
 - Milestone 31, closing to gun range (`--close-in`)
+- Milestone 33, waves from two sides (`--tactics=pincer`)
 
 ## Milestones
 
@@ -777,11 +778,28 @@ The whole line picks one target, and its waves arrive together. In
 [milestone 27](#27-waves-that-catch-a-ship-rolling-back-tried-not-built) this did not help, or made things
 worse, but that was before ships turned a side to the waves. Measure it again.
 
-### 33. Waves from two sides
+### 33. Waves from two sides (done)
 
-Part of a team flies around the enemy, or missiles swing wide, so that waves arrive from two directions
-at once. A ship can turn its side to one of them, and to both only from some angles. This would be the
-first tactic that needs manoeuvre.
+With `--tactics=pincer`, a team splits into two lines. They fly around the enemy in opposite directions, and
+close in when they are at least 75 degrees apart, which takes less than a minute. Their ships keep a side to
+the enemy on the way. It is good to watch, but it loses, and it is not the answer to
+[turning a side to the waves](#30-turning-a-side-to-the-waves-done). Four against four for up to 400 seconds,
+32 battles for each row:
+
+| Pincer against a line | Won | Lost | Undecided |
+|---|---|---|---|
+| Missile ships | 0 | 1 | 31 |
+| Ships of the wall | 5 | 16 | 11 |
+
+- Of the missiles at missile ships that split up, 5.6% got through to the hull once they were in place. Of
+  those at the line, 3.6% did. With ships of the wall it was 14% and 8%.
+- A ship between two waves is not as helpless as we thought. It has two bands and two walls, so when it
+  meets one wave with a band, another band or a wall usually faces the other.
+- The angle does not last. In the battle that we followed it fell from 106 to about 45 degrees, because
+  the ships were busy with the waves and the enemy moved too.
+- Swinging around within reach of missiles is worse: 3 won and 17 lost. So they first stay 330 m away.
+- With an earlier version we also let both halves attack one target and launch together, and let pilots
+  put their bow square to both waves. Neither made a clear difference, so we left them out.
 
 ### 34. Missile pods
 

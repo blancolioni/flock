@@ -211,7 +211,7 @@ procedure Flock.Driver is
        else Flock.Scenarios.Prey_Behaviours (Chosen_Character (Team)));
 
    type Tactics_Type is
-     (Alone, Fight, Flock_Together, Focus, Line, Motherships,
+     (Alone, Fight, Flock_Together, Focus, Line, Motherships, Pincer,
       Spread);
 
    function Chosen_Roll (Team : Team_Id) return Flock.Worlds.Roll_Choice;
@@ -332,7 +332,8 @@ procedure Flock.Driver is
        Missiles => Chosen_Missiles (Team),
        ECM => ECM,
        Shows_Best_Side => Is_On ("--best-side", Best_Side.all, Team, True),
-       Keeps_Line => Chosen_Tactics (Team) = Line,
+       Keeps_Line => Chosen_Tactics (Team) in Line | Pincer,
+       Splits => Chosen_Tactics (Team) = Pincer,
        Rolls_Away => Chosen_Roll (Team),
        Closes_In => Is_On ("--close-in", Close_In.all, Team, False),
        Mothership_Cost =>
@@ -549,6 +550,11 @@ procedure Flock.Driver is
             raise Usage_Error with "--tactics=line is only for battle";
          end if;
          return Line;
+      elsif Choice = "pincer" then
+         if Is_Convoy then
+            raise Usage_Error with "--tactics=pincer is only for battle";
+         end if;
+         return Pincer;
       elsif Choice = "spread" then
          return Spread;
       elsif Choice = "alone" then
@@ -561,7 +567,7 @@ procedure Flock.Driver is
          return Fight;
       else
          raise Usage_Error with
-           "--tactics must be flock, spread, focus, line, alone or"
+           "--tactics must be flock, spread, focus, line, pincer, alone or"
            & " motherships";
       end if;
    end Chosen_Tactics;
@@ -851,8 +857,8 @@ procedure Flock.Driver is
          Long_Switch => "--tactics=",
          Help        =>
            "flock (default), spread, focus, alone or motherships, for battle"
-           & " and convoy, line (of ships with bands) for battle, and fight"
-           & " for the traders of a convoy."
+           & " and convoy, line or pincer (of ships with bands) for battle,"
+           & " and fight for the traders of a convoy."
            & " For this and --flight, A,B gives each team its own.",
          Argument    => "TACTICS");
       Define_Switch

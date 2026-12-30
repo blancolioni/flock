@@ -137,6 +137,9 @@ package Flock.Worlds is
          Keeps_Line          : Boolean := False;
          --  Whether ships with bands form a line of battle, and all turn the
          --  same way when they show the enemy a side
+         Splits              : Boolean := False;
+         --  Whether they form two lines instead, which fly around the enemy
+         --  to attack it from two sides. Only with Keeps_Line.
          Rolls_Away          : Roll_Choice := From_Waves;
          --  Only for pilots of ships with bands who show their best side
          Closes_In           : Boolean := False;

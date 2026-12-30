@@ -5,6 +5,10 @@ package body Flock.Behaviours.In_Line is
    Slowing_Distance : constant := 80.0;
    --  The line slows down over this distance before it gets to Stand_Off
 
+   Swing_Distance : constant := 330.0;
+   --  A line that still has to swing around the enemy stays this far away.
+   --  Closer by, far more missiles get through.
+
    -----------
    -- Force --
    -----------
@@ -31,15 +35,19 @@ package body Flock.Behaviours.In_Line is
          Catch : constant Vector_3 :=
                    (Station.Place - Boid.Position)
                    * (1.0 / Behaviour.Closing_Time);
+         Keep_Off : constant Real :=
+                      (if Station.Stays_Out
+                       then Swing_Distance
+                       else Real'Max (Behaviour.Stand_Off,
+                                      World.Fights_At (Boid)));
          Share : constant Real :=
                    Real'Max
                      (0.0, Real'Min
-                        (1.0, (Station.Range_To_Enemy
-                               - Real'Max (Behaviour.Stand_Off,
-                                           World.Fights_At (Boid)))
+                        (1.0, (Station.Range_To_Enemy - Keep_Off)
                               / Slowing_Distance));
          Change : constant Vector_3 :=
                     Station.Way * (Station.Closing + Speed * Share)
+                    + Station.Swing * Speed
                     + (if Norm (Catch) > Speed then Normalise (Catch) * Speed
                        else Catch)
                     - Boid.Velocity;

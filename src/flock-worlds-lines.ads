@@ -6,6 +6,10 @@ package Flock.Worlds.Lines is
    --  by side, and then all turn the same way. The line knows where every
    --  enemy is, however far away. While a planet is between them there is no
    --  line, and its ships find their own way around.
+   --
+   --  A team can also split into two lines, of the ships with odd and with
+   --  even numbers. Each of them swings around the enemy, away from the
+   --  other, until it is between them.
 
    type Station_Type is
       record
@@ -21,7 +25,13 @@ package Flock.Worlds.Lines is
          --  The direction and distance from the middle of the line to that of
          --  the enemy, and how fast the enemy goes that way
          Heading : Flock.Vectors.Vector_3;
-         --  Where the ship belongs, and a unit vector along the line
+         --  Where the ship belongs, and a unit vector along the line, or the
+         --  way that it swings
+         Swing   : Flock.Vectors.Vector_3 := Flock.Vectors.Zero;
+         --  Which way the line goes around the enemy, square to Way, and at
+         --  which share of the speed of its ships
+         Stays_Out : Boolean := False;
+         --  Whether it still has too far to swing to close in
       end record;
 
    function Station

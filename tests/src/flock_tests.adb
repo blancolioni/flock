@@ -2610,6 +2610,63 @@ procedure Flock_Tests is
                        2.0 * World.Boid (1).Radius + 30.0, 1.0E-9));
       end;
 
+      declare
+         function Angle (World : Flock.Worlds.World_Type) return Real;
+         --  The cosine of the angle between the two lines of team 1, as
+         --  seen from the enemy
+
+         Pincer : Flock.Worlds.World_Type := Empty_World;
+
+         -----------
+         -- Angle --
+         -----------
+
+         function Angle (World : Flock.Worlds.World_Type) return Real is
+            Enemy : constant Vector_3 := World.Boid (5).Position;
+            Odd   : constant Vector_3 :=
+                      World.Boid (1).Position + World.Boid (3).Position;
+            Even  : constant Vector_3 :=
+                      World.Boid (2).Position + World.Boid (4).Position;
+         begin
+            return Dot (Normalise (Odd / 2.0 - Enemy),
+                        Normalise (Even / 2.0 - Enemy));
+         end Angle;
+
+      begin
+         for I in 1 .. 4 loop
+            Pincer.Add_Boid
+              (New_Boid (Boid_Id (I), (0.0, Real (I) * 90.0, 0.0),
+                         (1.0, 0.0, 0.0)));
+         end loop;
+         Pincer.Add_Boid (New_Boid (5, (400.0, 225.0, 0.0), Team => 2));
+         for Team in Team_Id range 1 .. 2 loop
+            Pincer.Set_Ship (Team, Waller, Flock.Boids.Newtonian);
+         end loop;
+         Pincer.Set_Fighters
+           (1, (Keeps_Line => True, Splits => True, Shows_Best_Side => True,
+                others => <>));
+         Pincer.Set_Fighters (2, (Keeps_Course => True, others => <>));
+         declare
+            use Flock.Worlds.Lines;
+            Odd  : constant Station_Type := Station (Pincer,
+                                                     Pincer.Boid (1), 30.0);
+            Even : constant Station_Type := Station (Pincer,
+                                                     Pincer.Boid (2), 30.0);
+         begin
+            Check ("pincer: the two lines swing in opposite directions",
+                   Dot (Odd.Swing, Even.Swing) < -0.8);
+            Check ("pincer: square to the enemy",
+                   Close (Dot (Odd.Swing, Odd.Way), 0.0, 1.0E-9));
+         end;
+         Check ("pincer: they start side by side", Angle (Pincer) > 0.9);
+         for Step in 1 .. 1_100 loop
+            Flock.Simulation.Step (Pincer, Teams, Time_Step => 0.1);
+            exit when Pincer.Boid_Count < 5;
+         end loop;
+         Check ("pincer: and end up on two sides of the enemy",
+                Pincer.Boid_Count = 5 and then Angle (Pincer) < -0.2);
+      end;
+
       Check ("line: the ships start 90 m in front of each other",
              Depth = 90.0);
       for Step in 1 .. 300 loop

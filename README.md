@@ -422,7 +422,11 @@ battles are settled then, but a team that does it alone usually loses:
     bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=line --close-in=on --steps=6000
 
 These ships do not form a line of battle by themselves. With `--tactics=line` they do: they
-approach side by side, square to the enemy, and then all turn the same way.
+approach side by side, square to the enemy, and then all turn the same way. With `--tactics=pincer` they
+split into two lines, which fly around the enemy in opposite directions and then close in, so that
+missiles arrive from two sides. It is good to watch, but it usually loses against a line:
+
+    bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=pincer,line --steps=4000
 
 ## Your own designs
 
