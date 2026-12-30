@@ -9,6 +9,18 @@ package body Flock.Worlds.Advice is
      new Ada.Containers.Vectors
        (Positive, Flock.Computers.Contact_Report, Flock.Computers."=");
 
+   package Missile_Vectors is
+     new Ada.Containers.Vectors
+       (Positive, Flock.Computers.Missile_Report, Flock.Computers."=");
+
+   package Teammate_Vectors is
+     new Ada.Containers.Vectors
+       (Positive, Flock.Computers.Teammate_Report, Flock.Computers."=");
+
+   package Letter_Vectors is
+     new Ada.Containers.Vectors
+       (Positive, Flock.Computers.Letter_Type, Flock.Computers."=");
+
    function Contacts
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
@@ -20,19 +32,109 @@ package body Flock.Worlds.Advice is
       Boid  : Flock.Boids.Boid_Type)
       return Flock.Computers.Part_Report_Array;
 
+   function Letters
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Letter_Vectors.Vector;
+   --  What the others of its team have to say, wherever they are
+
+   function Missiles
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Missile_Vectors.Vector;
+   --  All that chase Boid, nearest first. Pilots know of them too: they turn
+   --  a side to waves in time.
+
+   function Teammates
+     (World    : World_Type'Class;
+      Boid     : Flock.Boids.Boid_Type;
+      Contacts : Contact_Vectors.Vector)
+      return Teammate_Vectors.Vector;
+   --  Those among Contacts
+
    function Ship
      (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
       return Flock.Computers.Ship_Report
    is (Time      => World.Time,
+       Position  => Boid.Position,
        Velocity  => Flock.Ships.To_Ship (Boid.Attitude, Boid.Velocity),
        Forward   => Boid.Attitude.Forward,
        Up        => Boid.Attitude.Up,
        Top_Speed => Flock.Boids.Top_Speed (Boid),
        Fuel      => World.Fuel_Share (Boid.Id),
-       Fights_At => World.Fights_At (Boid),
+       Fights_At => Pilot_Fights_At (World, Boid),
+       Hit_Share =>
+         (if World.Aims.Contains (Boid.Team)
+          then World.Aims (Boid.Team).Hit_Share else 1.0),
        Missiles  => Boid.Missiles,
        Target    => Boid.Target);
+
+   ---------
+   -- Ask --
+   ---------
+
+   procedure Ask
+     (World     : in out World_Type'Class;
+      Index     : Positive;
+      Time_Step : Positive_Real)
+   is
+      Boid : Flock.Boids.Boid_Type renames
+               World.Boids.Constant_Reference (Index);
+   begin
+      if not World.Computers.Contains (Boid.Id) then
+         return;
+      elsif Flock.Computers.Failure (World.Computers (Boid.Id)) /= ""
+        or else World.Builds (Boid.Id).Computer_Speed = 0.0
+      then
+         World.Order_Book.Exclude (Boid.Id);
+         return;
+      end if;
+
+      declare
+         Speed     : constant Non_Negative_Real :=
+                       World.Builds (Boid.Id).Computer_Speed;
+         Reports   : constant Flock.Computers.Part_Report_Array :=
+                       Parts (World, Boid);
+         Known     : constant Contact_Vectors.Vector :=
+                       Contacts (World, Boid);
+         Incoming  : constant Missile_Vectors.Vector :=
+                       Missiles (World, Boid);
+         Team      : constant Teammate_Vectors.Vector :=
+                       Teammates (World, Boid, Known);
+         Mail      : constant Letter_Vectors.Vector := Letters (World, Boid);
+         Situation : constant Flock.Computers.Situation_Type :=
+           (Parts         => Reports'Length,
+            Contacts      => Known.Last_Index,
+            Missiles      => Incoming.Last_Index,
+            Teammates     => Team.Last_Index,
+            Letters       => Mail.Last_Index,
+            Ship          => Ship (World, Boid),
+            Part_List     => Reports,
+            Contact_List  => [for I in 1 .. Known.Last_Index => Known (I)],
+            Missile_List  =>
+              [for I in 1 .. Incoming.Last_Index => Incoming (I)],
+            Teammate_List => [for I in 1 .. Team.Last_Index => Team (I)],
+            Letter_List   => [for I in 1 .. Mail.Last_Index => Mail (I)]);
+         Orders    : Flock.Computers.Orders_Type;
+      begin
+         declare
+            Computer : Flock.Computers.Computer_Type renames
+                         World.Computers (Boid.Id);
+         begin
+            Flock.Computers.Show (Computer, Situation);
+            Flock.Computers.Run (Computer, Speed * Time_Step);
+            Orders := Flock.Computers.Orders (Computer);
+         end;
+         Note_Failure (World, Boid.Id);
+         if not (for some Contact of Known =>
+                   Contact.Is_Enemy and then Contact.Id = Orders.Target)
+         then
+            Orders.Target := 0;
+         end if;
+         World.Order_Book.Include (Boid.Id, Orders);
+      end;
+   end Ask;
 
    --------------
    -- Contacts --
@@ -131,6 +233,101 @@ package body Flock.Worlds.Advice is
       return Result;
    end Contacts;
 
+   -------------
+   -- Letters --
+   -------------
+
+   function Letters
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Letter_Vectors.Vector
+   is
+   begin
+      return Result : Letter_Vectors.Vector do
+         for Position in World.Messages.Iterate loop
+            declare
+               Sender : constant Boid_Id := Message_Maps.Key (Position);
+            begin
+               if Sender /= Boid.Id
+                 and then World.Boids (World.Find (Sender)).Team = Boid.Team
+               then
+                  Result.Append
+                    (Flock.Computers.Letter_Type'
+                       (Sender, World.Messages (Position)));
+               end if;
+            end;
+         end loop;
+      end return;
+   end Letters;
+
+   --------------
+   -- Missiles --
+   --------------
+
+   function Missiles
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Missile_Vectors.Vector
+   is
+      function Is_Nearer
+        (Left, Right : Flock.Computers.Missile_Report)
+         return Boolean
+      is (Left.Gap < Right.Gap
+          or else (Left.Gap = Right.Gap and then Left.Id < Right.Id));
+
+      package Sorting is
+        new Missile_Vectors.Generic_Sorting ("<" => Is_Nearer);
+   begin
+      return Result : Missile_Vectors.Vector do
+         for Missile of World.Missiles loop
+            if Missile.Target = Boid.Id then
+               Result.Append
+                 (Flock.Computers.Missile_Report'
+                    (Id       => Missile.Id,
+                     Gap      =>
+                       Real'Max
+                         (0.0,
+                          Norm (Missile.Position - Boid.Position)
+                          - Flock.Boids.Girth (Boid)),
+                     Position =>
+                       Flock.Ships.To_Ship
+                         (Boid.Attitude, Missile.Position - Boid.Position),
+                     Velocity =>
+                       Flock.Ships.To_Ship
+                         (Boid.Attitude,
+                          Flock.Missiles.Velocity (Missile)
+                          - Boid.Velocity)));
+            end if;
+         end loop;
+         Sorting.Sort (Result);
+      end return;
+   end Missiles;
+
+   ----------------------
+   -- Pass_On_Messages --
+   ----------------------
+
+   procedure Pass_On_Messages (World : in out World_Type'Class) is
+      use type Flock.Computers.Message_Type;
+   begin
+      World.Messages.Clear;
+      for Position in World.Computers.Iterate loop
+         declare
+            Id      : constant Boid_Id := Computer_Maps.Key (Position);
+            Message : constant Flock.Computers.Message_Type :=
+                        Flock.Computers.Message (World.Computers (Position));
+         begin
+            --  A computer without orders is broken, or has not been asked
+            if Message /= Flock.Computers.No_Message
+              and then Id <= Flock.Computers.Highest_Id
+              and then World.Order_Book.Contains (Id)
+            then
+               World.Messages.Insert (Id, Message);
+            end if;
+         end;
+      end loop;
+   end Pass_On_Messages;
+
    -----------
    -- Parts --
    -----------
@@ -155,50 +352,37 @@ package body Flock.Worlds.Advice is
       end return;
    end Parts;
 
-   ------------
-   -- Target --
-   ------------
+   ---------------
+   -- Teammates --
+   ---------------
 
-   function Target
-     (World     : in out World_Type'Class;
-      Index     : Positive;
-      Time_Step : Positive_Real)
-      return Boid_Id'Base
+   function Teammates
+     (World    : World_Type'Class;
+      Boid     : Flock.Boids.Boid_Type;
+      Contacts : Contact_Vectors.Vector)
+      return Teammate_Vectors.Vector
    is
-      Boid : Flock.Boids.Boid_Type renames
-               World.Boids.Constant_Reference (Index);
    begin
-      if not World.Computers.Contains (Boid.Id)
-        or else Flock.Computers.Failure (World.Computers (Boid.Id)) /= ""
-        or else World.Builds (Boid.Id).Computer_Speed = 0.0
-      then
-         return 0;
-      end if;
-
-      declare
-         Known    : constant Contact_Vectors.Vector :=
-                      Contacts (World, Boid);
-         Speed    : constant Non_Negative_Real :=
-                      World.Builds (Boid.Id).Computer_Speed;
-         Reports  : constant Flock.Computers.Part_Report_Array :=
-                      Parts (World, Boid);
-         Ordered  : Boid_Id'Base;
-      begin
-         declare
-            Computer : Flock.Computers.Computer_Type renames
-                         World.Computers (Boid.Id);
-         begin
-            Flock.Computers.Show
-              (Computer, Ship (World, Boid), Reports,
-               [for I in 1 .. Known.Last_Index => Known (I)]);
-            Flock.Computers.Run (Computer, Speed * Time_Step);
-            Ordered := Flock.Computers.Orders (Computer).Target;
-         end;
-         Note_Failure (World, Boid.Id);
-         return (if (for some Contact of Known =>
-                       Contact.Is_Enemy and then Contact.Id = Ordered)
-                 then Ordered else 0);
-      end;
-   end Target;
+      return Result : Teammate_Vectors.Vector do
+         for I in 1 .. Contacts.Last_Index loop
+            declare
+               Other : Flock.Boids.Boid_Type renames
+                         World.Boids.Constant_Reference
+                           (World.Find (Contacts (I).Id));
+            begin
+               if World.Are_Friends (Boid.Team, Other.Team) then
+                  Result.Append
+                    (Flock.Computers.Teammate_Report'
+                       (Contact       => I,
+                        Target        => Other.Target,
+                        Is_Retreating => Other.Retreating,
+                        Is_Hiding     => Other.Hiding,
+                        Condition     => Other.Condition,
+                        Missiles      => Other.Missiles));
+               end if;
+            end;
+         end loop;
+      end return;
+   end Teammates;
 
 end Flock.Worlds.Advice;

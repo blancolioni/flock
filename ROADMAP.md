@@ -74,6 +74,7 @@ that measure whether the flock does what it should.
 - Milestone 39, turning in time to avoid a rock (no options)
 - Milestone 40, damage gauges in the cockpit (no options)
 - Milestone 41, ship computers (`--ships=ships/computer-scout.ship`)
+- Milestone 42, more orders for ship computers (no options, see `ships/keep-away.s`)
 
 ## Milestones
 
@@ -1096,23 +1097,45 @@ clock of the emulator is no use here: it counts the time of the computer, which 
   program that has to react to something quick may be different.
 - A computer adds about 0.04 ms to a step, of which more than half is for filling in the tables. We expected 0.03.
 
-### 42. More orders (design)
+### 42. More orders (done)
 
-Once targets work, let a program order the rest of what `--tactics` and its options choose for a whole team:
+A program can now order the rest of what `--tactics` and its options choose for a whole team:
 
 | Order | Instead of |
 |---|---|
 | Distance to keep | `fights-at`, `--close-in` |
-| Launch missiles now, or not | `--missiles` |
+| Launch missiles now, or not | `--missiles=early` or `save` |
 | Roll away from waves, or not | `--roll-away` |
-| Retreat | losing most of the hull |
+| Retreat, or not | losing most of the hull |
 | Point at the target, or show it a side | `--best-side` |
 
-Zero always means that the pilot decides, so a program only has to give the orders that it cares about.
-Two tables come with this: missiles on their way to the ship, and what the teammates in sight are doing. A
-program can then break off, which is [milestone 36](#36-breaking-off).
+Zero always means that the pilot decides, so a program only has to give the orders that it cares about. With
+`--missiles=none` nobody launches, whatever a computer says.
 
-Rewrite `--close-in` as a program, and compare the two. Then try something that we do not have in Ada.
+There are new tables of the missiles that chase the ship, and of what the teammates in sight are doing. The
+computers of a team can also send each other messages of 7 words, which arrive a step later, so that it does not
+matter which computer runs first. The [README](README.md#ship-computers) describes all of this.
+
+What we found:
+
+- `ships/close-in.s` does the same as `--close-in=on`. Eight battles of four missile ships against four are the
+  same in each frame. Without the program and the option, all eight go differently.
+- `ships/keep-away.s` is something that we do not have in Ada. Scouts that stay 140 m from light fighters still
+  reach them with their turrets, and lose fewer ships. In 48 battles for each row:
+
+  | 10 scouts against | Who decides | Won | Lost | Not decided |
+  |---|---|---|---|---|
+  | 18 light fighters | the pilot | 34 | 13 | 1 |
+  | 18 light fighters | keep-away.s | 45 | 3 | 0 |
+  | 20 light fighters | the pilot | 15 | 33 | 0 |
+  | 20 light fighters | keep-away.s | 25 | 15 | 8 |
+
+- It is a bad idea against other scouts, which have the same turrets: it won 5 of 24 battles, and lost 19. A
+  program that sees what it fights, and then decides, would need to know the kind of a contact.
+- Other ideas for scouts did not help against scouts: to launch missiles later or not at all, to retreat from
+  missiles, to stay away with a weak hull or when outnumbered, or to attack what is closest to the middle of the
+  team. Nor did it help ships with bands to pull back until their walls are full again.
+- A computer now adds about 0.05 ms to a step for each ship.
 
 ### 43. Computers that break (design)
 

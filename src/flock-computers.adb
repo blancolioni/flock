@@ -18,10 +18,16 @@ package body Flock.Computers is
    Ship_Base     : constant Address_Type := 8#100000#;
    Parts_Base    : constant Address_Type := 8#101000#;
    Contacts_Base : constant Address_Type := 8#102000#;
+   Missiles_Base : constant Address_Type := 8#106000#;
+   Team_Base     : constant Address_Type := 8#112000#;
+   Letters_Base  : constant Address_Type := 8#114000#;
    Orders_Base   : constant Address_Type := 8#160000#;
 
    Part_Size     : constant := 8;
    Contact_Size  : constant := 32;
+   --  Also of a missile
+   Teammate_Size : constant := 16;
+   Letter_Size   : constant := 16;
 
    Tables_Vector : constant Address_Type := 8#100#;
    --  Where the program says what to do when there are new tables
@@ -44,6 +50,11 @@ package body Flock.Computers is
    Ship_Top_Speed : constant Address_Type := 8#60#;
    Ship_Fuel      : constant Address_Type := 8#64#;
    Ship_Fights_At : constant Address_Type := 8#70#;
+   Ship_Incoming  : constant Address_Type := 8#74#;
+   Ship_Teammates : constant Address_Type := 8#76#;
+   Ship_Hit_Share : constant Address_Type := 8#100#;
+   Ship_Letters   : constant Address_Type := 8#104#;
+   Ship_Position  : constant Address_Type := 8#110#;
 
    Part_Kind      : constant Address_Type := 8#0#;
    Part_Health    : constant Address_Type := 8#2#;
@@ -55,8 +66,25 @@ package body Flock.Computers is
    Contact_Gap      : constant Address_Type := 8#04#;
    Contact_Position : constant Address_Type := 8#10#;
    Contact_Velocity : constant Address_Type := 8#24#;
+   --  A missile has the same, but no flags
 
-   Orders_Target : constant Address_Type := 8#0#;
+   Teammate_Id        : constant Address_Type := 8#00#;
+   Teammate_Target    : constant Address_Type := 8#02#;
+   Teammate_Flags     : constant Address_Type := 8#04#;
+   Teammate_Condition : constant Address_Type := 8#06#;
+   Teammate_Missiles  : constant Address_Type := 8#10#;
+   Teammate_Contact   : constant Address_Type := 8#12#;
+
+   Letter_Sender  : constant Address_Type := 8#00#;
+   Letter_Message : constant Address_Type := 8#02#;
+
+   Orders_Target    : constant Address_Type := 8#00#;
+   Orders_Launch    : constant Address_Type := 8#02#;
+   Orders_Distance  : constant Address_Type := 8#04#;
+   Orders_Roll_Away : constant Address_Type := 8#10#;
+   Orders_Retreat   : constant Address_Type := 8#12#;
+   Orders_Point     : constant Address_Type := 8#14#;
+   Orders_Message   : constant Address_Type := 8#20#;
 
    type Byte_Array is array (Address_Type range <>) of Word_8;
 
@@ -100,7 +128,8 @@ package body Flock.Computers is
       Address : Address_Type;
       Value   : Word_16);
 
-   type Block_Name is (Program, Ship, Parts, Contacts, Orders);
+   type Block_Name is
+     (Program, Ship, Parts, Contacts, Missiles, Teammates, Letters, Orders);
 
    type Block_Set is array (Block_Name) of Block_Reference;
 
@@ -195,6 +224,12 @@ package body Flock.Computers is
            New_Block (Parts_Base, Max_Parts * Part_Size, False),
          Contacts          =>
            New_Block (Contacts_Base, Max_Contacts * Contact_Size, False),
+         Missiles          =>
+           New_Block (Missiles_Base, Max_Missiles * Contact_Size, False),
+         Teammates         =>
+           New_Block (Team_Base, Max_Teammates * Teammate_Size, False),
+         Letters           =>
+           New_Block (Letters_Base, Max_Letters * Letter_Size, False),
          Orders            => New_Block (Orders_Base, 8#100#, True)];
       Connect (Hardware.all);
       for I in Program.Image'Range loop
@@ -280,6 +315,24 @@ package body Flock.Computers is
       Value := From.Bytes (Address);
    end Get_Word_8;
 
+   -------------
+   -- Message --
+   -------------
+
+   function Message (Computer : Computer_Type) return Message_Type is
+      Value : Word_16;
+   begin
+      return Result : Message_Type := No_Message do
+         if Failure (Computer) = "" then
+            for I in Result'Range loop
+               Computer.Hardware.Blocks (Orders).Get_Word_16
+                 (Orders_Message + Address_Type (2 * (I - 1)), Value);
+               Result (I) := Word_Type (Value);
+            end loop;
+         end if;
+      end return;
+   end Message;
+
    ---------------
    -- New_Block --
    ---------------
@@ -302,13 +355,56 @@ package body Flock.Computers is
    ------------
 
    function Orders (Computer : Computer_Type) return Orders_Type is
-      Target : Word_16;
+
+      function Word (Address : Address_Type) return Word_16;
+
+      function Order (Address : Address_Type) return Order_Type
+      is (case Word (Address) is
+             when 1      => Yes,
+             when 2      => No,
+             when others => Pilot_Decides);
+
+      function Distance return Non_Negative_Real;
+
+      --------------
+      -- Distance --
+      --------------
+
+      function Distance return Non_Negative_Real is
+         High : constant Word_16 := Word (Orders_Distance + 2);
+      begin
+         --  This leaves out infinity, what is not a number, and all that is
+         --  negative
+         if High >= 16#7F80# then
+            return 0.0;
+         end if;
+         return Real (Pdp11.Conversions.As_Float_32
+                        (Word (Orders_Distance), High));
+      end Distance;
+
+      ----------
+      -- Word --
+      ----------
+
+      function Word (Address : Address_Type) return Word_16 is
+      begin
+         return Value : Word_16 do
+            Computer.Hardware.Blocks (Computers.Orders).Get_Word_16
+              (Address, Value);
+         end return;
+      end Word;
+
    begin
       if Failure (Computer) /= "" then
          return (others => <>);
       end if;
-      Computer.Hardware.Blocks (Orders).Get_Word_16 (Orders_Target, Target);
-      return (Target => Boid_Id'Base (Target));
+      return
+        (Target    => Boid_Id'Base (Word (Orders_Target)),
+         Launch    => Order (Orders_Launch),
+         Distance  => Distance,
+         Roll_Away => Order (Orders_Roll_Away),
+         Retreat   => Order (Orders_Retreat),
+         Point     => Order (Orders_Point));
    end Orders;
 
    ---------
@@ -427,21 +523,31 @@ package body Flock.Computers is
    ----------
 
    procedure Show
-     (Computer : in out Computer_Type;
-      Ship     : Ship_Report;
-      Parts    : Part_Report_Array;
-      Contacts : Contact_Report_Array)
+     (Computer  : in out Computer_Type;
+      Situation : Situation_Type)
    is
+      Ship     : Ship_Report renames Situation.Ship;
+      Parts    : Part_Report_Array renames Situation.Part_List;
+      Contacts : Contact_Report_Array renames Situation.Contact_List;
+
       Blocks : Block_Set renames Computer.Hardware.Blocks;
 
       Ship_Table     : Block_Type renames Blocks (Computers.Ship).all;
       Part_Table     : Block_Type renames Blocks (Computers.Parts).all;
       Contact_Table  : Block_Type renames Blocks (Computers.Contacts).all;
+      Missile_Table  : Block_Type renames Blocks (Missiles).all;
+      Teammate_Table : Block_Type renames Blocks (Teammates).all;
+      Letter_Table   : Block_Type renames Blocks (Letters).all;
 
       Part_Count     : constant Natural :=
                          Natural'Min (Parts'Length, Max_Parts);
       Contact_Count  : constant Natural :=
                          Natural'Min (Contacts'Length, Max_Contacts);
+      Missile_Count  : constant Natural :=
+                         Natural'Min (Situation.Missiles, Max_Missiles);
+      Teammate_Count : Natural := 0;
+      Letter_Count   : constant Natural :=
+                         Natural'Min (Situation.Letters, Max_Letters);
 
       function Percent (Share : Non_Negative_Real) return Natural
       is (if Share > 0.0 then Natural (Real'Ceiling (100.0 * Share)) else 0);
@@ -470,6 +576,10 @@ package body Flock.Computers is
       Put (Ship_Table, Ship_Top_Speed, Ship.Top_Speed);
       Put (Ship_Table, Ship_Fuel, Ship.Fuel);
       Put (Ship_Table, Ship_Fights_At, Ship.Fights_At);
+      Put (Ship_Table, Ship_Incoming, Missile_Count);
+      Put (Ship_Table, Ship_Hit_Share, Ship.Hit_Share);
+      Put (Ship_Table, Ship_Letters, Letter_Count);
+      Put (Ship_Table, Ship_Position, Ship.Position);
 
       Part_Table.Bytes := [others => 0];
       for I in 1 .. Part_Count loop
@@ -500,6 +610,65 @@ package body Flock.Computers is
             Put (Contact_Table, Base + Contact_Gap, Contact.Gap);
             Put (Contact_Table, Base + Contact_Position, Contact.Position);
             Put (Contact_Table, Base + Contact_Velocity, Contact.Velocity);
+         end;
+      end loop;
+
+      Missile_Table.Bytes := [others => 0];
+      for I in 1 .. Missile_Count loop
+         declare
+            Missile : Missile_Report renames Situation.Missile_List (I);
+            Base    : constant Address_Type :=
+                        Address_Type ((I - 1) * Contact_Size);
+         begin
+            Put (Missile_Table, Base + Contact_Id, Missile.Id);
+            Put (Missile_Table, Base + Contact_Gap, Missile.Gap);
+            Put (Missile_Table, Base + Contact_Position, Missile.Position);
+            Put (Missile_Table, Base + Contact_Velocity, Missile.Velocity);
+         end;
+      end loop;
+
+      Teammate_Table.Bytes := [others => 0];
+      for Teammate of Situation.Teammate_List loop
+         if Teammate.Contact <= Contact_Count
+           and then Teammate_Count < Max_Teammates
+         then
+            declare
+               Base : constant Address_Type :=
+                        Address_Type (Teammate_Count * Teammate_Size);
+            begin
+               Teammate_Count := @ + 1;
+               Put (Teammate_Table, Base + Teammate_Id,
+                    Natural (Contacts (Teammate.Contact).Id));
+               Put (Teammate_Table, Base + Teammate_Target,
+                    Natural (Teammate.Target));
+               Put (Teammate_Table, Base + Teammate_Flags,
+                    (if Teammate.Is_Retreating then 1 else 0)
+                    + (if Teammate.Is_Hiding then 2 else 0));
+               Put (Teammate_Table, Base + Teammate_Condition,
+                    Percent (Teammate.Condition));
+               Put (Teammate_Table, Base + Teammate_Missiles,
+                    Teammate.Missiles);
+               Put (Teammate_Table, Base + Teammate_Contact,
+                    Natural (Contacts_Base)
+                    + (Teammate.Contact - 1) * Contact_Size);
+            end;
+         end if;
+      end loop;
+      Put (Ship_Table, Ship_Teammates, Teammate_Count);
+
+      Letter_Table.Bytes := [others => 0];
+      for I in 1 .. Letter_Count loop
+         declare
+            Letter : Letter_Type renames Situation.Letter_List (I);
+            Base   : constant Address_Type :=
+                       Address_Type ((I - 1) * Letter_Size);
+         begin
+            Put (Letter_Table, Base + Letter_Sender, Natural (Letter.Sender));
+            for J in Letter.Message'Range loop
+               Put (Letter_Table,
+                    Base + Letter_Message + Address_Type (2 * (J - 1)),
+                    Natural (Letter.Message (J)));
+            end loop;
          end;
       end loop;
    end Show;

@@ -4,6 +4,7 @@ with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Numerics.Generic_Elementary_Functions;
 with Ada.Strings.Fixed;
+with Ada.Strings.Unbounded;
 with Ada.Text_IO;
 
 with Flock.Behaviours.Alignment;
@@ -1724,12 +1725,14 @@ procedure Flock_Tests is
 
       Ship   : constant Ship_Report :=
                  (Time      => 12.5,
+                  Position  => (4.0, 0.0, 8.0),
                   Velocity  => (1.0, 2.0, -3.0),
                   Forward   => (0.0, 1.0, 0.0),
                   Up        => (0.0, 0.0, 1.0),
                   Top_Speed => 30.0,
                   Fuel      => 0.5,
                   Fights_At => 100.0,
+                  Hit_Share => 0.25,
                   Missiles  => 7,
                   Target    => 9);
       Parts  : constant Part_Report_Array :=
@@ -1744,12 +1747,33 @@ procedure Flock_Tests is
                  (Near with delta
                     Id => 300, Gap => 13.0, Position => (0.0, 14.0, 0.0));
 
+      Friend : constant Contact_Report :=
+                 (Near with delta Id => 6, Is_Enemy => False);
+
+      function Situation
+        (Contacts  : Contact_Report_Array;
+         Missiles  : Missile_Report_Array := [];
+         Teammates : Teammate_Report_Array := [];
+         Letters   : Letter_Array := [])
+         return Situation_Type
+      is (Parts         => Parts'Length,
+          Contacts      => Contacts'Length,
+          Missiles      => Missiles'Length,
+          Teammates     => Teammates'Length,
+          Letters       => Letters'Length,
+          Ship          => Ship,
+          Part_List     => Parts,
+          Contact_List  => Contacts,
+          Missile_List  => Missiles,
+          Teammate_List => Teammates,
+          Letter_List   => Letters);
+
       function Code (Words : Word_Array) return Program_Type;
       --  A program that starts at address zero
 
       function Seen (Address : Word) return Word;
       --  What a program finds there when it can see the ship and parts above,
-      --  and the contacts Near and Far
+      --  and the contacts Near, Far and Friend, a missile and a letter
 
       function Choice
         (Contacts : Contact_Report_Array)
@@ -1764,6 +1788,15 @@ procedure Flock_Tests is
          Speed   : Non_Negative_Real := 20.0)
          return Modular_Build;
       --  The scout with this in its computer
+
+      function With_Order
+        (Address, Value : Word)
+         return Modular_Build
+      is (With_Program (Code ([8#012737#, Value, Address, Stay])));
+      --  mov #value, @#address
+
+      function Orders_Of (Address, Value : Word) return Orders_Type
+      is (Orders (Create (With_Order (Address, Value).Program)));
 
       function Message (Computer_Lines : String) return String;
       --  What is wrong with a design that has these lines
@@ -1787,7 +1820,7 @@ procedure Flock_Tests is
       is
          Computer : Computer_Type := Create (Scout.Program);
       begin
-         Show (Computer, Ship, Parts, Contacts);
+         Show (Computer, Situation (Contacts));
          Run (Computer, 2.0);
          return Orders (Computer).Target;
       end Choice;
@@ -1896,7 +1929,19 @@ procedure Flock_Tests is
                       Create (Code ([8#013737#, Address, Order, 8#000774#]));
          --  mov @#address, @#160000, again and again
       begin
-         Show (Computer, Ship, Parts, [Near, Far]);
+         Show
+           (Computer,
+            Situation
+              ([Near, Far, Friend],
+               Missiles  =>
+                 [(Id => 11, Gap => 2.0, Position => (0.0, 0.0, 3.0),
+                   Velocity => (0.0, 0.0, -30.0))],
+               Teammates =>
+                 [(Contact => 3, Target => 300, Is_Retreating => True,
+                   Is_Hiding => True, Condition => 0.75, Missiles => 2)],
+               Letters   =>
+                 [(Sender => 8, Message => [1 => 77, 7 => 99, others => 0]),
+                  (Sender => 9, others => <>)]));
          Run (Computer, 1.0);
          return Word (Orders (Computer).Target);
       end Seen;
@@ -1927,7 +1972,7 @@ procedure Flock_Tests is
       --  The high word of a float comes second
       Check ("computers: the table of the ship",
              Seen (8#100002#) = 16#4148#
-             and then Seen (8#100004#) = 2
+             and then Seen (8#100004#) = 3
              and then Seen (8#100006#) = 2
              and then Seen (8#100010#) = 9
              and then Seen (8#100012#) = 7
@@ -1939,6 +1984,34 @@ procedure Flock_Tests is
              and then Seen (8#100062#) = 16#41F0#
              and then Seen (8#100066#) = 16#3F00#
              and then Seen (8#100072#) = 16#42C8#);
+      Check ("computers: more about the ship",
+             Seen (8#100074#) = 1
+             and then Seen (8#100076#) = 1
+             and then Seen (8#100102#) = 16#3E80#
+             and then Seen (8#100104#) = 2
+             and then Seen (8#100112#) = 16#4080#
+             and then Seen (8#100122#) = 16#4100#);
+      Check ("computers: the table of missiles",
+             Seen (8#106000#) = 11
+             and then Seen (8#106002#) = 0
+             and then Seen (8#106006#) = 16#4000#
+             and then Seen (8#106022#) = 16#4040#
+             and then Seen (8#106036#) = 16#C1F0#
+             and then Seen (8#106040#) = 0);
+      Check ("computers: the table of teammates",
+             Seen (8#112000#) = 6
+             and then Seen (8#112002#) = 300
+             and then Seen (8#112004#) = 3
+             and then Seen (8#112006#) = 75
+             and then Seen (8#112010#) = 2
+             and then Seen (8#112012#) = 8#102100#
+             and then Seen (8#112020#) = 0);
+      Check ("computers: the table of messages",
+             Seen (8#114000#) = 8
+             and then Seen (8#114002#) = 77
+             and then Seen (8#114016#) = 99
+             and then Seen (8#114020#) = 9
+             and then Seen (8#114040#) = 0);
       Check ("computers: the table of parts",
              Seen (8#101000#) = 1
              and then Seen (8#101002#) = 1
@@ -1955,7 +2028,8 @@ procedure Flock_Tests is
              and then Seen (8#102032#) = 16#3FC0#
              and then Seen (8#102040#) = 300
              and then Seen (8#102056#) = 16#4160#
-             and then Seen (8#102100#) = 0);
+             and then Seen (8#102100#) = 6
+             and then Seen (8#102140#) = 0);
 
       Check ("computers: closest.s chooses the closest enemy",
              Choice ([Near, Far]) = 5
@@ -1976,7 +2050,7 @@ procedure Flock_Tests is
          Copy     : Computer_Type;
          Steps    : Natural := 0;
       begin
-         Show (Computer, Ship, Parts, [Near, Far]);
+         Show (Computer, Situation ([Near, Far]));
          while Orders (Computer).Target = 0 and then Steps < 100 loop
             Run (Computer, 0.02);
             Steps := @ + 1;
@@ -1992,6 +2066,23 @@ procedure Flock_Tests is
          Check ("computers: from where the first was",
                 Orders (Copy).Target = 5);
       end;
+
+      Check ("computers: all orders",
+             Orders_Of (8#160000#, 5) = (Target => 5, others => <>)
+             and then Orders_Of (8#160002#, 1) = (Launch => Yes, others => <>)
+             and then Orders_Of (8#160002#, 2) = (Launch => No, others => <>)
+             and then Orders_Of (8#160006#, 16#42C8#)
+                      = (Distance => 100.0, others => <>)
+             and then Orders_Of (8#160010#, 1)
+                      = (Roll_Away => Yes, others => <>)
+             and then Orders_Of (8#160012#, 1) = (Retreat => Yes, others => <>)
+             and then Orders_Of (8#160014#, 2) = (Point => No, others => <>));
+      Check ("computers: orders that mean nothing are up to the pilot",
+             (for all Value of Word_Array'[3, 16#C2C8#, 16#7F80#, 16#FFFF#] =>
+                Orders_Of (8#160002#, Value) = (others => <>)
+                and then (Value = 3
+                          or else Orders_Of (8#160006#, Value)
+                                  = (others => <>))));
 
       Check ("computers: a program cannot change its tables",
              Failure_Of ([8#005037#, 8#100000#, Stay]) /= "");
@@ -2132,6 +2223,306 @@ procedure Flock_Tests is
                 Attacked (2) = 3
                 and then Attacked (77) = 3
                 and then Attacked (5) = 3);
+      end;
+
+      declare
+         Holds   : Flock.Worlds.World_Type :=
+                     Fight (With_Order (8#160002#, 2), Pilot);
+         Hurries : Flock.Worlds.World_Type :=
+                     Fight (With_Order (8#160002#, 1), Pilot);
+         Free    : Flock.Worlds.World_Type := Fight (Pilot, Pilot);
+
+         function Left (World : Flock.Worlds.World_Type) return Natural
+         is ([for Boid of World.Boids =>
+                (if Boid.Team = 1 then Boid.Missiles else 0)]
+             'Reduce ("+", 0));
+
+      begin
+         Go_On (Holds, 135);
+         Go_On (Hurries, 135);
+         Go_On (Free, 135);
+         Check ("computers: a program can keep its missiles",
+                Left (Holds)
+                = 3 * [for Boid of Holds.Boids =>
+                         (if Boid.Team = 1 then 1 else 0)]'Reduce ("+", 0));
+         Check ("computers: or launch them sooner",
+                Left (Hurries) < Left (Free));
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type :=
+                   Fight (With_Order (8#160012#, 1), Pilot);
+         Brave : Flock.Worlds.World_Type :=
+                   Fight (With_Order (8#160012#, 2), Pilot);
+         Far   : Flock.Worlds.World_Type :=
+                   Fight (With_Order (8#160006#, 16#42C8#), Pilot);
+      begin
+         for Team in Team_Id range 1 .. 2 loop
+            Brave.Set_Fighters
+              (Team, (Retreat_At | Return_At => 2.0, others => <>));
+         end loop;
+         Go_On (World, 2);
+         Go_On (Brave, 2);
+         Go_On (Far, 2);
+         Check ("computers: ships retreat when they say so",
+                (for all Boid of World.Boids =>
+                   Boid.Retreating = (Boid.Team = 1)));
+         Check ("computers: and do not when they say not to",
+                (for all Boid of Brave.Boids =>
+                   Boid.Retreating = (Boid.Team = 2)));
+         Check ("computers: they choose the distance",
+                (for all Boid of Far.Boids =>
+                   Far.Fights_At (Boid)
+                   = (if Boid.Team = 1 then 100.0 else 0.0)));
+      end;
+
+      declare
+         function Bow (Build : Modular_Build) return Real;
+         --  The cosine of the angle between the bow and an enemy to the
+         --  right, after a while
+
+         ---------
+         -- Bow --
+         ---------
+
+         function Bow (Build : Modular_Build) return Real is
+            World : Flock.Worlds.World_Type := Empty_World;
+         begin
+            for I in Boid_Id range 1 .. 2 loop
+               World.Add_Boid
+                 (Flock.Boids.Boid_Type'
+                    (Id       => I,
+                     Team     => Team_Id (I),
+                     Position => (if I = 1 then Zero else (0.0, 90.0, 0.0)),
+                     Velocity => (1.0, 0.0, 0.0),
+                     others   => <>));
+            end loop;
+            World.Set_Ship (1, Build, Flock.Boids.Newtonian);
+            World.Set_Ship (2, Pilot, Flock.Boids.Newtonian);
+            World.Set_Fighters (1);
+            World.Set_Fighters (2);
+            for Step in 1 .. 40 loop
+               World.Step ([1 .. 2 => Zero], 0.1);
+            end loop;
+            return Dot (World.Boid (1).Attitude.Forward,
+                        Normalise (World.Boid (2).Position
+                                   - World.Boid (1).Position));
+         end Bow;
+
+      begin
+         Check ("computers: a ship points at its target when they say so",
+                Bow (With_Order (8#160014#, 1)) > 0.99
+                and then Bow (Pilot) < 0.9);
+      end;
+
+      declare
+         function Heard
+           (First, Second : Program_Type;
+            Steps         : Positive)
+            return Boid_Id'Base;
+         --  What boid 1 attacks. Boid 2 is on its side, but far behind it,
+         --  and 3 and 4 are enemies ahead.
+
+         Listen : constant Program_Type :=
+                    Code ([8#013737#, 8#114002#, Order, 8#000774#]);
+         --  Attack what the message says
+         Speak  : constant Program_Type :=
+                    Code ([8#012737#, 4, 8#160020#, Stay]);
+
+         -----------
+         -- Heard --
+         -----------
+
+         function Heard
+           (First, Second : Program_Type;
+            Steps         : Positive)
+            return Boid_Id'Base
+         is
+            World : Flock.Worlds.World_Type := Empty_World;
+
+            procedure Add
+              (Id    : Boid_Id;
+               Team  : Team_Id;
+               X     : Real;
+               Build : Modular_Build);
+
+            ---------
+            -- Add --
+            ---------
+
+            procedure Add
+              (Id    : Boid_Id;
+               Team  : Team_Id;
+               X     : Real;
+               Build : Modular_Build)
+            is
+               Boid : Flock.Boids.Boid_Type :=
+                        (Id       => Id,
+                         Team     => Team,
+                         Position => (X, 0.2 * X, 0.0),
+                         Velocity => (1.0, 0.0, 0.0),
+                         others   => <>);
+            begin
+               Flock.Boids.Board (Boid, Build, Flock.Boids.Newtonian);
+               World.Add_Boid (Boid, Build);
+            end Add;
+
+         begin
+            Add (1, 1, 0.0, With_Program (First));
+            Add (2, 1, -700.0, With_Program (Second));
+            Add (3, 2, 60.0, With_Program (Speak));
+            Add (4, 2, 120.0, Pilot);
+            World.Set_Fighters (1);
+            World.Set_Fighters (2);
+            for Step in 1 .. Steps loop
+               World.Step ([1 .. 4 => Zero], 0.1);
+            end loop;
+            return World.Boid (1).Target;
+         end Heard;
+
+      begin
+         Check ("computers: a message arrives a step later, from any distance",
+                Heard (Listen, Speak, 1) = 3
+                and then Heard (Listen, Speak, 2) = 4);
+         Check ("computers: messages are only for the team",
+                Heard (Listen, Pilot.Program, 5) = 3);
+      end;
+
+      declare
+         function Text return String;
+         --  The design of a missile ship
+
+         function Line (Closes_In : Boolean; Speed : String)
+            return Flock.Worlds.World_Type;
+         --  Four missile ships against four, with close-in.s
+
+         function Never_Roll return Flock.Worlds.World_Type;
+
+         function Prepared
+           (Build     : Modular_Build;
+            Closes_In : Boolean)
+            return Flock.Worlds.World_Type;
+
+         procedure Fly
+           (World : in out Flock.Worlds.World_Type;
+            Hides : out Boolean);
+
+         ---------
+         -- Fly --
+         ---------
+
+         procedure Fly
+           (World : in out Flock.Worlds.World_Type;
+            Hides : out Boolean)
+         is
+            Teams : Flock.Behaviours.Team_Behaviours;
+         begin
+            Hides := False;
+            for Team in Team_Id range 1 .. 2 loop
+               Teams.Set_Team
+                 (Team,
+                  Flock.Scenarios.Fighter_Behaviours
+                    (Flock.Scenarios.Ship_Character
+                       (Flock.Ships.Kind_Capital_Ship)));
+            end loop;
+            for Step in 1 .. 700 loop
+               Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+               Hides := @ or else (for some Boid of World.Boids =>
+                                     Boid.Hiding);
+            end loop;
+         end Fly;
+
+         ----------
+         -- Line --
+         ----------
+
+         function Line (Closes_In : Boolean; Speed : String)
+            return Flock.Worlds.World_Type
+         is (Prepared
+               (Flock.Builds.Modular.Files.Parse
+                  (Text & "computer" & LF & "mass 1" & LF & "size 1 1 1" & LF
+                   & "strength 10" & LF & "speed " & Speed & LF
+                   & "program close-in.bin", Folder & "test"),
+                Closes_In));
+
+         ----------------
+         -- Never_Roll --
+         ----------------
+
+         function Never_Roll return Flock.Worlds.World_Type
+         is (Prepared
+               (Create
+                  (Flock.Ships.Kind_Capital_Ship,
+                   Flock.Builds.Modular.Files.Parse (Text, "test").Parts
+                   & Part_Type'
+                       (Kind     => Computer,
+                        Mass     => 1.0,
+                        Extent   => (0.5, 0.5, 0.5),
+                        Speed    => 20.0,
+                        Program  => With_Order (8#160010#, 2).Program,
+                        others   => <>)),
+                Closes_In => False));
+
+         --------------
+         -- Prepared --
+         --------------
+
+         function Prepared
+           (Build     : Modular_Build;
+            Closes_In : Boolean)
+            return Flock.Worlds.World_Type is
+         begin
+            return World : Flock.Worlds.World_Type :=
+              Flock.Scenarios.Battle ([4, 4], 5)
+            do
+               for Team in Team_Id range 1 .. 2 loop
+                  World.Set_Fighters
+                    (Team,
+                     (Missiles => Flock.Worlds.Fire_Early,
+                      Shows_Best_Side => True, Closes_In => Closes_In,
+                      others => <>));
+                  World.Set_Ship (Team, Build, Flock.Boids.Newtonian);
+               end loop;
+               World.Move_Apart (10.0);
+            end return;
+         end Prepared;
+
+         ----------
+         -- Text --
+         ----------
+
+         function Text return String is
+            File   : Ada.Text_IO.File_Type;
+            Result : Ada.Strings.Unbounded.Unbounded_String;
+         begin
+            Ada.Text_IO.Open
+              (File, Ada.Text_IO.In_File, Folder & "missile-ship.ship");
+            while not Ada.Text_IO.End_Of_File (File) loop
+               Ada.Strings.Unbounded.Append
+                 (Result, Ada.Text_IO.Get_Line (File) & LF);
+            end loop;
+            Ada.Text_IO.Close (File);
+            return Ada.Strings.Unbounded.To_String (Result);
+         end Text;
+
+         Ordered : Flock.Worlds.World_Type := Line (False, "20");
+         Asleep  : constant String := "0.000001";
+         --  A program that never gets to run an instruction
+         Option  : Flock.Worlds.World_Type := Line (True, Asleep);
+         Neither : Flock.Worlds.World_Type := Line (False, Asleep);
+         Stiff   : Flock.Worlds.World_Type := Never_Roll;
+         Hides   : array (1 .. 4) of Boolean;
+      begin
+         Fly (Ordered, Hides (1));
+         Fly (Option, Hides (2));
+         Fly (Neither, Hides (3));
+         Fly (Stiff, Hides (4));
+         Check ("computers: close-in.s does what --close-in does",
+                Ordered.Boids = Option.Boids);
+         Check ("computers: and that matters",
+                Option.Boids /= Neither.Boids);
+         Check ("computers: ships do not roll away when they say not to",
+                Hides (3) and then not Hides (4));
       end;
 
       declare

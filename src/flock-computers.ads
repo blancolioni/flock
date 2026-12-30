@@ -30,6 +30,9 @@ package Flock.Computers is
    type Ship_Report is
       record
          Time      : Non_Negative_Real := 0.0;
+         Position  : Flock.Vectors.Vector_3;
+         --  In the world. Without this, a program could not tell teammates
+         --  where something is.
          Velocity  : Flock.Vectors.Vector_3;
          --  In the directions of the ship (see Flock.Ships.To_Ship)
          Forward   : Flock.Vectors.Vector_3 := (1.0, 0.0, 0.0);
@@ -38,7 +41,10 @@ package Flock.Computers is
          Fuel      : Non_Negative_Real := 0.0;
          --  How full its tanks are, from zero to one
          Fights_At : Non_Negative_Real := 0.0;
-         --  How far it stays from its target, or zero for the usual distance
+         --  How far the pilot would stay from its target, or zero for the
+         --  usual distance
+         Hit_Share : Non_Negative_Real := 1.0;
+         --  Of the last missiles of its team, roughly how many hit
          Missiles  : Natural := 0;
          Target    : Boid_Id'Base := 0;
       end record;
@@ -81,15 +87,87 @@ package Flock.Computers is
 
    type Contact_Report_Array is array (Positive range <>) of Contact_Report;
 
-   Max_Parts    : constant := 64;
-   Max_Contacts : constant := 64;
-   Highest_Id   : constant := 2 ** 16 - 1;
+   type Missile_Report is
+      record
+         Id       : Positive := 1;
+         Gap      : Non_Negative_Real := 0.0;
+         --  Between the missile and the hull
+         Position : Flock.Vectors.Vector_3;
+         Velocity : Flock.Vectors.Vector_3;
+         --  Compared with the ship, and in its directions
+      end record;
+   --  One that chases the ship
+
+   type Missile_Report_Array is array (Positive range <>) of Missile_Report;
+
+   type Teammate_Report is
+      record
+         Contact       : Positive := 1;
+         --  Which of the contacts it is
+         Target        : Boid_Id'Base := 0;
+         Is_Retreating : Boolean := False;
+         Is_Hiding     : Boolean := False;
+         --  Whether it has a band between itself and the enemy
+         Condition     : Non_Negative_Real := 1.0;
+         --  How well its ship is, from zero to one
+         Missiles      : Natural := 0;
+      end record;
+
+   type Teammate_Report_Array is array (Positive range <>) of Teammate_Report;
+
+   type Word_Type is mod 2 ** 16;
+
+   type Message_Type is array (1 .. 7) of Word_Type;
+   --  What programs of the same team can tell each other. It means whatever
+   --  they agree on. There is room for a vector and a number.
+
+   No_Message : constant Message_Type := [others => 0];
+
+   type Letter_Type is
+      record
+         Sender  : Boid_Id := 1;
+         Message : Message_Type := No_Message;
+      end record;
+
+   type Letter_Array is array (Positive range <>) of Letter_Type;
+
+   type Situation_Type
+     (Parts, Contacts, Missiles, Teammates, Letters : Natural) is
+      record
+         Ship          : Ship_Report;
+         Part_List     : Part_Report_Array (1 .. Parts);
+         Contact_List  : Contact_Report_Array (1 .. Contacts);
+         Missile_List  : Missile_Report_Array (1 .. Missiles);
+         Teammate_List : Teammate_Report_Array (1 .. Teammates);
+         Letter_List   : Letter_Array (1 .. Letters);
+      end record;
+   --  All that a program can know
+
+   Max_Parts     : constant := 64;
+   Max_Contacts  : constant := 64;
+   Max_Missiles  : constant := 64;
+   Max_Teammates : constant := 64;
+   Max_Letters   : constant := 64;
+   Highest_Id    : constant := 2 ** 16 - 1;
    --  What fits in the tables
+
+   type Order_Type is (Pilot_Decides, Yes, No);
 
    type Orders_Type is
       record
-         Target : Boid_Id'Base := 0;
+         Target    : Boid_Id'Base := 0;
          --  Zero leaves the choice to the pilot
+         Launch    : Order_Type := Pilot_Decides;
+         --  Whether to launch missiles, as soon as it is safe
+         Distance  : Non_Negative_Real := 0.0;
+         --  How far to stay from the target, between the hulls. Zero leaves
+         --  that to the pilot.
+         Roll_Away : Order_Type := Pilot_Decides;
+         --  Whether to roll a band between the ship and waves of missiles
+         Retreat   : Order_Type := Pilot_Decides;
+         Point     : Order_Type := Pilot_Decides;
+         --  Whether to point the bow at the target, or to show it the best
+         --  side
       end record;
 
    type Computer_Type is private;
@@ -101,13 +179,16 @@ package Flock.Computers is
    --  ready for the first tables.
 
    procedure Show
-     (Computer : in out Computer_Type;
-      Ship     : Ship_Report;
-      Parts    : Part_Report_Array;
-      Contacts : Contact_Report_Array)
-   with Pre => (for all Contact of Contacts => Contact.Id <= Highest_Id);
-   --  Fill in the tables. What does not fit is left out, so put the most
-   --  important contacts first.
+     (Computer  : in out Computer_Type;
+      Situation : Situation_Type)
+   with Pre =>
+     (for all Contact of Situation.Contact_List => Contact.Id <= Highest_Id)
+     and then (for all Teammate of Situation.Teammate_List =>
+                 Teammate.Contact <= Situation.Contacts)
+     and then (for all Letter of Situation.Letter_List =>
+                 Letter.Sender <= Highest_Id);
+   --  Fill in the tables. What does not fit is left out, so put what matters
+   --  most first. A teammate has to be among the contacts that fit.
 
    procedure Run
      (Computer     : in out Computer_Type;
@@ -116,7 +197,12 @@ package Flock.Computers is
    --  much of its own time. It goes on from where it was the last time.
 
    function Orders (Computer : Computer_Type) return Orders_Type;
-   --  The last that the program gave. A program that has failed gives none.
+   --  The last that the program gave. A program that has failed gives none,
+   --  and an order that means nothing leaves the choice to the pilot.
+
+   function Message (Computer : Computer_Type) return Message_Type;
+   --  What the program has to say to the other ships of its team. A program
+   --  that has failed says nothing.
 
    function Failure (Computer : Computer_Type) return String;
    --  Why the program has stopped, or "" if it still runs

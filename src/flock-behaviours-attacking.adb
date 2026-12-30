@@ -25,6 +25,10 @@ package body Flock.Behaviours.Attacking is
    --  A ship with bands stays this far from its target, instead of at
    --  Stand_Off, unless its design says otherwise
 
+   Too_Close : constant := 0.8;
+   --  A small ship with an order to stay at some distance backs away if it
+   --  is closer than this share of it
+
    Carrier_Distance : constant := 150.0;
    --  A carrier stays this far from its target instead of at Stand_Off, and
    --  leaves the rest to its fighters
@@ -78,8 +82,11 @@ package body Flock.Behaviours.Attacking is
                       Norm (Offset) - Flock.Boids.Girth (Target)
                       - Flock.Boids.Girth (Boid);
          Large    : constant Boolean := Flock.Ships.Is_Large (Boid.Ship);
+         Ordered  : constant Real := World.Orders (Boid).Distance;
+         --  Zero if there is no order to stay at some distance
          Keep_Off : constant Real :=
-                      (if Boid.Ship.Hangar_Count > 0 then Carrier_Distance
+                      (if Ordered > 0.0 then Ordered
+                       elsif Boid.Ship.Hangar_Count > 0 then Carrier_Distance
                        elsif Boid.Ship.Has_Bands
                        then (if World.Fights_At (Boid) > 0.0
                              then World.Fights_At (Boid)
@@ -90,10 +97,11 @@ package body Flock.Behaviours.Attacking is
                        then Target.Velocity else Zero);
          --  A large ship cannot keep up with a small one that darts about
          Stop_At  : constant Real :=
-                      (if Large then Keep_Off else 0.0);
+                      (if Large or else Ordered > 0.0 then Keep_Off
+                       else 0.0);
          Slow_At  : constant Real :=
                       Keep_Off
-                      + (if Large
+                      + (if Large or else Ordered > 0.0
                          then Speed * Flock.Ships.Time_To_Turn
                                         (Boid.Ship, Half_Circle)
                          else 0.0);
@@ -102,6 +110,8 @@ package body Flock.Behaviours.Attacking is
          Share    : constant Real :=
                       (if Gap >= Slow_At then 1.0
                        elsif World.Backs_Away (Boid) then -1.0
+                       elsif not Large and then Gap < Too_Close * Ordered
+                       then -1.0
                        elsif Gap <= Stop_At
                        then (if Boid.Ship.Hangar_Count > 0
                                and then Flock.Ships.Is_Large (Target.Ship)

@@ -6,6 +6,7 @@ with Flock.Worlds.Combat;
 package body Flock.Worlds.Missile_Combat is
 
    use Flock.Vectors;
+   use type Flock.Computers.Order_Type;
 
    package Real_Functions is
      new Ada.Numerics.Generic_Elementary_Functions (Real);
@@ -537,6 +538,7 @@ package body Flock.Worlds.Missile_Combat is
 
       function Joins_Wave (Boid : Flock.Boids.Boid_Type) return Boolean
       is (World.Is_Fighter (Boid.Team)
+          and then World.Orders (Boid).Launch = Flock.Computers.Pilot_Decides
           and then World.Fighters (Boid.Team).Concentrates
           and then World.Keeps_Line (Boid)
           and then Flock.Ships.Launches_Salvos (Boid.Ship)
@@ -578,6 +580,10 @@ package body Flock.Worlds.Missile_Combat is
                      then Large_Salvo else 1);
          Chasing : Natural := 0;
          --  Missiles that already go for Target
+
+         Order  : constant Flock.Computers.Order_Type :=
+                    World.Orders (Boid).Launch;
+         --  If the team does not use missiles, no order changes that
       begin
          for Missile of World.Missiles loop
             if World.Are_Friends (Missile.Team, Boid.Team)
@@ -589,7 +595,8 @@ package body Flock.Worlds.Missile_Combat is
 
          return (if From_Pods then True
                  elsif Broadside then Salvo_Size (Boid, Target) > 0
-                 else Chasing < Salvo)
+                 else Chasing < Salvo or else Order = Flock.Computers.Yes)
+           and then Order /= Flock.Computers.No
            and then not Flock.Boids.Shows_Band (Target, Boid.Position)
            and then Norm (Offset) in Shortest_Shot .. Flock.Missiles.Reach
            and then not Flock.Ships.Is_Drone (Target.Ship)
@@ -597,11 +604,13 @@ package body Flock.Worlds.Missile_Combat is
              (case World.Fighters (Boid.Team).Missiles is
                  when No_Missiles       => False,
                  when Fire_Early        =>
-                   Broadside
+                   Order = Flock.Computers.Yes
+                   or else Broadside
                    or else World.Time
                            - Real'Max (Boid.Last_Shot, Boid.Target_At)
                            > Laser_Patience,
-                 when Save_For_Fleeing  => Target.Retreating)
+                 when Save_For_Fleeing  =>
+                   Order = Flock.Computers.Yes or else Target.Retreating)
            and then not Is_Hidden (World, Boid, Target.Position)
            and then not Is_In_Way
                           (World, Boid, Boid.Position,

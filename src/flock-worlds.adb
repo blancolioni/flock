@@ -368,6 +368,8 @@ package body Flock.Worlds is
       use type Flock.Computers.Program_Type;
    begin
       World.Computers.Exclude (Id);
+      World.Order_Book.Exclude (Id);
+      World.Messages.Exclude (Id);
       if Build.Program /= Flock.Computers.No_Program then
          World.Computers.Insert (Id, Flock.Computers.Create (Build.Program));
          Note_Failure (World, Id);
@@ -762,6 +764,8 @@ package body Flock.Worlds is
       end if;
       World.Builds.Exclude (Id);
       World.Computers.Exclude (Id);
+      World.Order_Book.Exclude (Id);
+      World.Messages.Exclude (Id);
       World.Boids.Delete (Index);
       Flock.Neighbours.Clear (World.Index);
    end Remove_Boid;

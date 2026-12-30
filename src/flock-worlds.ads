@@ -188,8 +188,16 @@ package Flock.Worlds is
      (World : World_Type;
       Boid  : Flock.Boids.Boid_Type)
       return Non_Negative_Real;
-   --  How far Boid stays from its target because its design says so. This is
-   --  zero if it does not, or if its pilot has decided to close in.
+   --  How far Boid stays from its target because its computer or its design
+   --  says so. This is zero if neither does, or if its pilot has decided to
+   --  close in.
+
+   function Orders
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Flock.Computers.Orders_Type;
+   --  What the computer of Boid wants, as far as it makes sense. They come
+   --  before the habits of its team. A ship without a computer has none.
 
    function Way_From_Rock
      (World : World_Type;
@@ -585,6 +593,16 @@ private
          --  When their waves meet the target
       end record;
 
+   package Order_Maps is
+     new Ada.Containers.Ordered_Maps
+       (Boid_Id, Flock.Computers.Orders_Type,
+        "=" => Flock.Computers."=");
+
+   package Message_Maps is
+     new Ada.Containers.Ordered_Maps
+       (Boid_Id, Flock.Computers.Message_Type,
+        "=" => Flock.Computers."=");
+
    package Aim_Maps is
      new Ada.Containers.Ordered_Maps (Team_Id, Aim_Record);
 
@@ -627,6 +645,10 @@ private
          --  Of the ships that have one. They are not in the builds, which
          --  are copied all the time.
          Computer_Failures : Computer_Failure_Vectors.Vector;
+         Order_Book : Order_Maps.Map;
+         --  Those of computers that work
+         Messages   : Message_Maps.Map;
+         --  What each of them said at the end of the last step, if anything
          Decks      : Deck_Maps.Map;
          --  The fighters that are aboard each carrier
          Sorties    : Natural           := 0;
@@ -727,8 +749,16 @@ private
        and then World.Aims.Contains (Team)
        and then World.Aims (Team).Closing_In);
 
-   function Fights_At
+   function Orders
      (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Flock.Computers.Orders_Type
+   is (if World.Order_Book.Contains (Boid.Id)
+       then World.Order_Book (Boid.Id)
+       else (others => <>));
+
+   function Pilot_Fights_At
+     (World : World_Type'Class;
       Boid  : Flock.Boids.Boid_Type)
       return Non_Negative_Real
    is (if World.Is_Fighter (Boid.Team)
@@ -736,6 +766,15 @@ private
          and then (Boid.Missiles = 0
                    or else World.Is_Closing_In (Boid.Team))
        then 0.0 else Boid.Ship.Fights_At);
+   --  The same as Fights_At, but without orders
+
+   function Fights_At
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Non_Negative_Real
+   is (if World.Orders (Boid).Distance > 0.0
+       then World.Orders (Boid).Distance
+       else Pilot_Fights_At (World, Boid));
 
    function Fuel_Share
      (World : World_Type;

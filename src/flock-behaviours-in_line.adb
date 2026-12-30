@@ -38,6 +38,8 @@ package body Flock.Behaviours.In_Line is
          Keep_Off : constant Real :=
                       (if Station.Stays_Out
                        then Swing_Distance
+                       elsif World.Orders (Boid).Distance > 0.0
+                       then World.Orders (Boid).Distance
                        else Real'Max (Behaviour.Stand_Off,
                                       World.Fights_At (Boid)));
          Share : constant Real :=

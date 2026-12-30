@@ -604,12 +604,14 @@ what you list. Otherwise you get the default, which has all of these:
 
 ## Ship computers
 
-A ship can have a computer that chooses its targets, with a program that you write. It is a PDP-11 with
+A ship can have a computer that decides how it fights, with a program that you write. It is a PDP-11 with
 floating point, emulated by [pdp11](https://github.com/blancolioni/pdp11). Only simple computers survive the
 rigours of space. Or starships are so complicated that the most powerful computers of the future are PDP-11s
 in comparison.
 
-`ships/computer-scout.ship` has one, and `ships/closest.s` is its program:
+`ships/computer-scout.ship` has one, and `ships/closest.s` is its program. There are two more to try in its
+place: `close-in.s` does the same as `--close-in=on`, and `keep-away.s` stays 140 m from the target, which is a
+good way to fight light fighters with `--flight=newtonian`. Change the `program` line of the ship to use them.
 
     bin/flock-driver --scenario=battle --ships=ships/computer-scout.ship,scout --boids=10,10
 
@@ -661,10 +663,19 @@ use the memory below 100000 as it likes, and cannot write to its tables.
 | 100044 | The same for the top of the ship |
 | 100060 | Top speed (float) |
 | 100064 | How full the fuel tanks are, from 0 to 1 (float) |
-| 100070 | How far the ship stays from its target, or zero for the usual distance (float) |
+| 100070 | How far the pilot would stay from the target, or zero for the usual distance (float) |
+| 100074 | How many missiles chase the ship |
+| 100076 | How many teammates there are among the contacts |
+| 100100 | Of the last missiles of the team, roughly how many hit, from 0 to 1 (float) |
+| 100104 | How many messages there are |
+| 100110 | Where the ship is in the world (vector, in the directions of the world) |
 | 101000 | Up to 64 parts of 8 bytes, in the order of the design |
 | 102000 | Up to 64 contacts of 32 bytes, nearest first |
-| 160000 | Orders: the number of the target, or zero to leave that to the pilot |
+| 106000 | Up to 64 missiles that chase the ship, of 32 bytes, nearest first |
+| 112000 | Up to 64 teammates of 16 bytes, nearest first |
+| 114000 | Up to 64 messages of 16 bytes |
+| 160000 | Orders |
+| 160020 | 7 words to tell the team |
 
 A vector is three floats: forward, up and right, as in a design. `ldv` loads it at once.
 
@@ -683,12 +694,47 @@ A vector is three floats: forward, up and right, as in a design. `ldv` loads it 
 | 10 | Where it is, from the centre of the ship to its centre (vector) |
 | 24 | Its velocity compared with that of the ship (vector) |
 
-The contacts are the ships that the pilot knows of, friends included. An order for anything but an enemy among
-them is ignored, and the pilot chooses as usual. That also happens when the computer is broken, or when its
+A missile has the same as a contact, but no flags. The number is that of the missile.
+
+| In a teammate | What |
+|---|---|
+| 0 | Its number |
+| 2 | Its target, or zero |
+| 4 | Flags, added up: 1 retreats, 2 hides behind a band |
+| 6 | How well its ship is, in percent |
+| 10 | Missiles left |
+| 12 | The address of its contact, which says where it is |
+
+An order stands until the program changes it, and zero always leaves the choice to the pilot:
+
+| Order | What |
+|---|---|
+| 160000 | The number of the target |
+| 160002 | 1 to launch missiles as soon as they are loaded and it is safe, 2 to keep them. If the team does not use missiles, neither does the ship |
+| 160004 | How many metres to stay from the target, between the hulls (float). Ships with classic flight cannot stop, so they come closer |
+| 160010 | 1 to roll away from waves, 2 not to. Only for ships with bands |
+| 160012 | 1 to retreat, 2 not to. A ship with nothing left to fight with always retreats |
+| 160014 | 1 to point the bow at the target, 2 to show it the best side. A ship that points at its target does not roll away. Only for Newtonian flight |
+
+The contacts are the ships that the pilot knows of, friends included. An order to attack anything but an enemy
+among them is ignored, and the pilot chooses as usual. That also happens when the computer is broken, or when its
 program makes a mistake, such as writing to a table. A program that has failed does not start again. The end of
 the run says so:
 
     Computers: 6 failed, first that of boid 1 after 0.0 s: ...
+
+The computers of a team can talk to each other. What a program writes at 160020 reaches the others of its team
+in the next step, wherever they are, and stands until the program changes it. They find it in the table of
+messages: the number of the ship that it came from, and then the 7 words. What these mean is up to you: there is
+room for a vector and a number. If they are all zero, there is no message. Directions of your ship mean
+nothing to another one, so convert them to those of the world first. This tells the others what we attack, and
+then attacks what the first of them does:
+
+    tables: mov @#100010, @#160020
+            tst @#100104
+            beq alone
+            mov @#114002, @#160000
+    alone:  rti
 
 `closest.s` does the same as a pilot without orders, except that it measures the distance to large ships
 between the hulls, and not between their keels.

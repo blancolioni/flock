@@ -80,8 +80,23 @@ package body Flock.Worlds.Combat is
       Boid  : Flock.Boids.Boid_Type)
       return Boolean
    is (Is_Armed (World, Boid)
-       and then World.Fighters (Boid.Team).Shows_Best_Side
+       and then (case World.Orders (Boid).Point is
+                    when Flock.Computers.Yes           => False,
+                    when Flock.Computers.No            => True,
+                    when Flock.Computers.Pilot_Decides =>
+                      World.Fighters (Boid.Team).Shows_Best_Side)
        and then Boid.Flight = Flock.Boids.Newtonian);
+
+   function Rolls_Away
+     (World : World_Type'Class;
+      Boid  : Flock.Boids.Boid_Type)
+      return Roll_Choice
+   is (case World.Orders (Boid).Roll_Away is
+          when Flock.Computers.Yes           => From_Waves,
+          when Flock.Computers.No            => Never,
+          when Flock.Computers.Pilot_Decides =>
+            World.Fighters (Boid.Team).Rolls_Away)
+   with Pre => World.Is_Fighter (Boid.Team);
 
    Tougher : constant := 1.15;
    --  A pilot turns one end to the enemy if it is this many times as tough
@@ -229,6 +244,15 @@ package body Flock.Worlds.Combat is
          --  If gravity is more than this share of what the engine can do,
          --  the bow points up, so that the ship can stay up while it fires
       begin
+         if Flock.Computers."="
+              (World.Orders (Boid).Point, Flock.Computers.Yes)
+           and then Norm (Offset) - Flock.Boids.Girth (Target)
+             <= Battle_Range (Boid)
+         then
+            return Normalise
+              (Offset + (Target.Velocity - Boid.Velocity) * Time_Step);
+         end if;
+
          if Fights_In_Bands (World, Boid)
            and then Norm (Offset) - Flock.Boids.Girth (Target)
              <= Battle_Range (Boid)
@@ -510,7 +534,8 @@ package body Flock.Worlds.Combat is
       end loop;
       for I in Targets'Range loop
          if Is_Armed (World, World.Boids (I)) then
-            Targets (I) := Advice.Target (World, I, Time_Step);
+            Advice.Ask (World, I, Time_Step);
+            Targets (I) := World.Orders (World.Boids (I)).Target;
             if Targets (I) = 0 then
                Targets (I) := Shared_Target (World.Boids (I));
             end if;
@@ -521,6 +546,7 @@ package body Flock.Worlds.Combat is
             end if;
          end if;
       end loop;
+      Advice.Pass_On_Messages (World);
       for I in Targets'Range loop
          if World.Boids (I).Target /= Targets (I) then
             World.Boids (I).Target := Targets (I);
@@ -608,13 +634,20 @@ package body Flock.Worlds.Combat is
         (Boid   : in out Flock.Boids.Boid_Type;
          Habits : Fighter_Type)
       is
+         Order   : constant Flock.Computers.Order_Type :=
+                     World.Orders (Boid).Retreat;
          Nearest : Real := Habits.Sight;
       begin
          Boid.Retreating :=
            not Flock.Ships.Is_Drone (Boid.Ship)
            and then
-             (Boid.Condition < (if Boid.Retreating then Habits.Return_At
-                                else Habits.Retreat_At)
+             ((case Order is
+                  when Flock.Computers.Yes           => True,
+                  when Flock.Computers.No            => False,
+                  when Flock.Computers.Pilot_Decides =>
+                    Boid.Condition < (if Boid.Retreating
+                                      then Habits.Return_At
+                                      else Habits.Retreat_At))
               or else (Boid.Ship.Weapon_Count = 0
                        and then Boid.Missiles = 0));
          Boid.Alarm := (if Boid.Retreating then 1.0 else 0.0);
@@ -627,6 +660,12 @@ package body Flock.Worlds.Combat is
                   Boid.Threat := Other.Position;
                end if;
             end loop;
+            if Flock.Computers."=" (Order, Flock.Computers.Yes)
+              and then Boid.Threat = Zero
+            then
+               --  It has not met anyone yet, so there is no way to flee
+               Boid.Alarm := 0.0;
+            end if;
          end if;
       end Update_Retreat;
 
@@ -662,7 +701,7 @@ package body Flock.Worlds.Combat is
               and then
                 (Hides_From_Lance (World, Boid)
                  or else
-                   (case World.Fighters (Boid.Team).Rolls_Away is
+                   (case Rolls_Away (World, Boid) is
                        when Never           => False,
                        when From_Waves      => Wave_Is_Close (World, Boid),
                        when With_Weak_Walls =>
@@ -738,7 +777,7 @@ package body Flock.Worlds.Combat is
       return Boolean
    is (not World.Missiles.Is_Empty
        and then Fights_In_Bands (World, Boid)
-       and then World.Fighters (Boid.Team).Rolls_Away = From_Waves
+       and then Rolls_Away (World, Boid) = From_Waves
        and then Wave_Is_Close (World, Boid, Turn_Time));
 
    -----------------
@@ -839,7 +878,7 @@ package body Flock.Worlds.Combat is
       --  A band on one side is as good as one on the other. So take the
       --  mean of twice the angle to each enemy, and halve that.
       if Hides_From_Lance (World, Boid)
-        and then not (World.Fighters (Boid.Team).Rolls_Away = From_Waves
+        and then not (Rolls_Away (World, Boid) = From_Waves
                       and then Wave_Is_Close (World, Boid))
       then
          for Other of World.Boids loop
@@ -847,7 +886,7 @@ package body Flock.Worlds.Combat is
                Add (Other.Position);
             end if;
          end loop;
-      elsif World.Fighters (Boid.Team).Rolls_Away = From_Waves then
+      elsif Rolls_Away (World, Boid) = From_Waves then
          for Missile of World.Missiles loop
             if Is_Close (Boid, Missile) then
                Add (Missile.Position);
