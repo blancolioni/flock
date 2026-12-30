@@ -72,6 +72,23 @@ test('reads the target, and the missiles that come for this ship only', () => {
   assert.equal(now.range, 250);
 });
 
+test('counts fuel, missiles and pods', () => {
+  const r = recording([ship(1, 1, [0, 0, 0], { fuel: 0.1, missiles: 8, pods: [1, 2, 3] }), ship(2, 2, [0, 0, 9])]);
+  const [own, other] = r.boids;
+  own.stocks[1] = 0;
+  own.pods[1] = [1];
+  r.blasts.push({ kind: 'pod', time: 1, position: [0, 0, 0], ship: 1, pod: 3 });
+  const [before, after] = [0, 1].map((time) => readings(r, own, time));
+  assert.ok(Math.abs(before.fuel - 0.1) < 1e-6);
+  assert.deepEqual([before.stock, after.stock], [{ left: 8, most: 8 }, { left: 0, most: 8 }]);
+  assert.deepEqual(before.pods, ['towed', 'towed', 'towed']);
+  assert.deepEqual(after.pods, ['towed', 'launched', 'destroyed']);
+  assert.deepEqual(before.warnings, [{ text: 'Low fuel', urgent: true }]);
+  assert.deepEqual(after.warnings.map((w) => w.text), ['Low fuel', 'No missiles']);
+  const none = readings(r, other, 0);
+  assert.deepEqual([none.fuel, none.stock, none.pods, none.warnings], [null, null, null, []]);
+});
+
 test('sees little without sensors', () => {
   const near = ship(2, 2, [0, 0, 40]);
   const far = ship(3, 2, [0, 0, 60]);
@@ -81,6 +98,23 @@ test('sees little without sensors', () => {
   assert.deepEqual(now.contacts.map((c) => c.boid.id), [2]);
   assert.deepEqual(now.damage, ['sensors']);
   assert.equal(now.warnings[0].text, 'No sensors');
+});
+
+test('compares the engine with what it can still do', () => {
+  const engineAt = (time, limits) => {
+    const r = parseRecording(JSON.stringify({ format: 'flock-2', obstacles: [], frames: limits.map((limit, i) => ({
+      step: i, time: i, lost: 0, contacts: 0, destroyed: [], obstacles: [], boids: [{
+        id: 1, team: 1, position: [0, 0, 0], velocity: [0, 0, 5], radius: 3,
+        engine: 1, engine_limit: limit, forward: [0, 0, 1], up: [0, 1, 0],
+      }],
+    })) }));
+    return readings(r, r.boids[0], time).engine;
+  };
+  assert.deepEqual(engineAt(0, [2, 1]), { thrust: 1, share: 0.5, lost: 0 });
+  assert.deepEqual(engineAt(1, [2, 1]), { thrust: 1, share: 1, lost: 0.5 });
+  assert.equal(engineAt(1, [2, 0]).lost, 1);
+  // Older files do not have the limit
+  assert.deepEqual(engineAt(1, [undefined, undefined]), { thrust: 1, share: 1, lost: 0 });
 });
 
 test('says why a ship is gone', () => {

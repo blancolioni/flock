@@ -49,7 +49,9 @@ package body Flock.Output.Json is
              ", ""radius"": " & To_Json (Boid.Radius)
              & (case Boid.Flight is
                    when Flock.Boids.Newtonian =>
-                      ", ""engine"": " & To_Json (Boid.Engine),
+                      ", ""engine"": " & To_Json (Boid.Engine)
+                      & ", ""engine_limit"": "
+                      & Trim (Unit_Component (Boid.Ship.Acceleration)'Image),
                    when others => "")
              & ", ""forward"": " & Direction_To_Json (Boid.Attitude.Forward)
              & ", ""up"": " & Direction_To_Json (Boid.Attitude.Up));
@@ -99,6 +101,7 @@ package body Flock.Output.Json is
    function Fight_To_Json
      (Boid  : Flock.Boids.Boid_Type;
       Ship  : String;
+      Fuel  : Flock.Ships.Condition_Type;
       Since : Real)
       return String
    is ((if Flock.Ships.Is_Drone (Boid.Ship)
@@ -107,6 +110,10 @@ package body Flock.Output.Json is
        & (if Boid.Returning then ", ""returning"": true" else "")
        & (if Boid.Inert then ", ""inert"": true" else "")
        & (if Boid.Hiding then ", ""hiding"": true" else "")
+       & (if Fuel < 1.0 then ", ""fuel"": " & Condition_To_Json (Fuel)
+          else "")
+       & (if Boid.Missiles > 0
+          then ", ""missiles"": " & Trim (Boid.Missiles'Image) else "")
        & Pods_To_Json (Boid.Pods)
        & (if Boid.Ship.Has_Bands
           then ", ""walls"": ["
@@ -138,6 +145,7 @@ package body Flock.Output.Json is
    function To_Json
      (Boid    : Flock.Boids.Boid_Type;
       Ship    : String;
+      Fuel    : Flock.Ships.Condition_Type;
       Parts   : Flock.Builds.Condition_Array;
       Shields : Flock.Builds.Condition_Array;
       Fights  : Boolean;
@@ -151,7 +159,8 @@ package body Flock.Output.Json is
        & (if Boid.Alarm < 0.01 then ""
           else ", ""alarm"": " & Trim (Unit_Component (Boid.Alarm)'Image))
        & (if Fights
-          then Fight_To_Json (Boid, Ship, Since) & Shields_To_Json (Shields)
+          then Fight_To_Json (Boid, Ship, Fuel, Since)
+               & Shields_To_Json (Shields)
                & Conditions_To_Json (Parts)
           else "")
        & "}");
@@ -610,6 +619,7 @@ package body Flock.Output.Json is
             & To_Json (Boid,
                        Ship    => (if World.Has_Build (Boid.Id)
                                    then World.Build (Boid.Id).Name else ""),
+                       Fuel    => World.Fuel_Share (Boid.Id),
                        Parts   => World.Part_Conditions (Boid.Id),
                        Shields => World.Shield_Conditions (Boid.Id),
                        Fights  => World.Is_Fighter (Boid.Team),

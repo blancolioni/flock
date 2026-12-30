@@ -13,9 +13,9 @@ export const DEFAULT_LAYOUT = {
   top: ['warnings'],
   top_right: ['damage'],
   centre: ['crosshair', 'markers'],
-  bottom_left: ['speed', 'engine'],
+  bottom_left: ['speed', 'engine', 'fuel'],
   bottom: ['scanner'],
-  bottom_right: ['hull', 'shields', 'walls'],
+  bottom_right: ['hull', 'shields', 'walls', 'missiles', 'pods'],
 };
 
 // The ways a pilot can look, and what is to the right then.
@@ -28,6 +28,7 @@ export const LOOKS = {
 
 const RANGES = [250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000]; // metres
 const NAKED_EYE = 50; // metres that a pilot sees without sensors, as in Flock.Builds.Modular
+const LITTLE_FUEL = 0.2; // the share with which a fighter goes back, as in Flock.Worlds.Launching
 const MOST_CONTACTS = 150; // on the scanner
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -62,7 +63,7 @@ function absence({ aboard, arrived, caught, destroyed }, boid, frame) {
   if (frame <= boid.last) return null;
   if (arrived.at(-1)?.includes(boid.id)) return 'Arrived';
   if (caught.at(-1)?.includes(boid.id)) return 'Caught';
-  return destroyed.at(-1)?.includes(boid.id) ? 'Destroyed' : 'Lost';
+  return destroyed.at(-1)?.includes(boid.id) ? 'Destroyed' : 'Crashed';
 }
 
 const newState = () => ({
@@ -113,6 +114,8 @@ export function readings(recording, boid, time) {
   const walls = boid.walls && [boid.walls[2 * frame], boid.walls[2 * frame + 1]];
   const hasBands = walls && !Number.isNaN(walls[0]);
   const hull = boid.energies?.[frame];
+  const fuel = boid.fuels?.[frame];
+  const stock = boid.stocks && { left: boid.stocks[frame], most: mostOf(boid.stocks) };
 
   const warnings = [];
   if (incoming.length > 0) {
@@ -124,19 +127,24 @@ export function readings(recording, boid, time) {
   if (hull !== undefined && hull < 0.25) {
     warnings.push({ text: `Low ${strengthName(recording, boid).toLowerCase()}`, urgent: true });
   }
+  if (fuel < LITTLE_FUEL) warnings.push({ text: fuel > 0 ? 'Low fuel' : 'No fuel', urgent: true });
   if (walls && !hasBands) warnings.push({ text: 'No bands', urgent: true });
   if (blind) warnings.push({ text: 'No sensors', urgent: true });
   if (frame >= (boid.deadFrom ?? Infinity)) warnings.push({ text: 'Adrift', urgent: true });
   if (boid.hiding?.has(frame)) warnings.push({ text: 'Behind a band' });
+  if (stock?.left === 0) warnings.push({ text: 'No missiles' });
   if (own.alarm > 0.3) warnings.push({ text: 'Alarmed' });
 
   return {
     gone: null,
     speed: Math.hypot(...own.velocity),
-    engine: { thrust: own.thrust, share: Math.min(own.thrust / (mostThrust(boid) || 1), 1) },
+    engine: engineOf(boid, frame, own.thrust),
     hull: hull === undefined ? null : { name: strengthName(recording, boid), value: hull },
     shields: boid.shields ? [boid.shields[2 * frame], boid.shields[2 * frame + 1]] : null,
     walls: hasBands ? walls : null,
+    fuel: fuel ?? null,
+    stock: stock ?? null,
+    pods: boid.pods ? podStates(recording, boid, frame) : null,
     target: target && { ...place(target), strength: target.boid.energies?.[frame] },
     range,
     contacts: contacts.filter((c) => c.distance <= range).slice(0, MOST_CONTACTS).map(place),
@@ -155,12 +163,32 @@ function isBlind(recording, boid, frame) {
   return sensors.length > 0 && sensors.every((condition) => condition === 0);
 }
 
-const thrustOf = new WeakMap();
-function mostThrust(boid) {
-  if (!thrustOf.has(boid)) {
-    thrustOf.set(boid, (boid.thrusts ?? []).reduce((most, x) => Math.max(most, x), 0));
-  }
-  return thrustOf.get(boid);
+// What became of each pod that the ship had at first: 'towed', 'launched' or 'destroyed'.
+function podStates({ blasts, times }, boid, frame) {
+  const broken = new Set(
+    blasts.filter(({ kind, ship, time }) => kind === 'pod' && ship === boid.id && time <= times[frame] + 1e-6)
+      .map(({ pod }) => pod),
+  );
+  return boid.pods[boid.first].map((number) => (
+    boid.pods[frame].includes(number) ? 'towed' : broken.has(number) ? 'destroyed' : 'launched'
+  ));
+}
+
+// How hard the engine pushes compared with what it can do now, and the share of what it could do at
+// first that is gone. Older files do not say, so there it is compared with the most that it ever does.
+function engineOf({ limits, thrusts, first }, frame, thrust) {
+  const limit = limits ? limits[frame] : mostOf(thrusts);
+  return {
+    thrust,
+    share: Math.min(thrust / (limit || 1), 1),
+    lost: limits?.[first] > 0 ? Math.max(1 - limit / limits[first], 0) : 0,
+  };
+}
+
+const most = new WeakMap();
+function mostOf(values = []) {
+  if (!most.has(values)) most.set(values, values.reduce((a, b) => Math.max(a, b), 0));
+  return most.get(values);
 }
 
 export const distanceText = (metres) =>

@@ -163,6 +163,14 @@ function buildTracks(frames, key) {
         track.walls ??= new Float32Array(frames.length * 2).fill(NaN); // without bands
         track.walls.set(item.walls, index * 2);
       }
+      if (item.fuel !== undefined) {
+        track.fuels ??= new Float32Array(frames.length).fill(1); // full if not in the file
+        track.fuels[index] = item.fuel;
+      }
+      if (item.missiles) {
+        track.stocks ??= new Uint16Array(frames.length); // none if not in the file
+        track.stocks[index] = item.missiles;
+      }
       if (item.pods) { // the numbers of the missile pods that it tows, from 1
         track.pods ??= frames.map(() => []);
         // Older files only say how many
@@ -178,6 +186,10 @@ function buildTracks(frames, key) {
       if (item.engine !== undefined) {
         track.engines ??= new Float32Array(frames.length); // Newtonian flight
         track.engines[index] = item.engine;
+        if (item.engine_limit !== undefined) { // not in older files
+          track.limits ??= new Float32Array(frames.length);
+          track.limits[index] = item.engine_limit;
+        }
       }
       if (track.forwards) {
         track.forwards.set(item.forward, index * 3);

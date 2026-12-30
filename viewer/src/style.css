@@ -138,6 +138,13 @@ button:hover, .button:hover { background: #283145; }
 .instrument .strength { margin: 0; color: inherit; }
 .instrument .strength meter { flex: 1; width: 0; min-width: 80px; }
 .engine { --strength: #ffb454; }
+.instrument .gone { flex: 1; width: 0; height: 6px; margin-left: -4px; background: #8c3328; border-radius: 2px; }
+.fuel { --strength: #6fd08c; }
+.stock { --strength: #ff8f6b; }
+.pods { display: grid; grid-template-columns: repeat(10, 9px); gap: 3px; padding: 2px 0; }
+.pods i { height: 9px; border: 1px solid #2f5b50; border-radius: 2px; }
+.pods .towed { background: #a8e6c1; border-color: #a8e6c1; }
+.pods .destroyed { background: #b8402f; border-color: #ff6b57; }
 .warning { margin: 0; padding: 3px 12px; background: #0c1a1acc; border: 1px solid #2f5b50; border-radius: 4px; font-size: 13px; }
 .warning.urgent { color: #ffb0a3; background: #4a1717cc; border-color: #a34a3e; }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 56px; translate: -50% -50%; fill: none; stroke: #a8e6c1b0; stroke-width: 1; }

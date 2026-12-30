@@ -16,7 +16,9 @@ package Flock.Cockpits is
      (Crosshair,
       Markers,
       --  Around the target and missiles that come in
-      Target, Scanner, Speed, Engine, Hull, Shields, Walls,
+      Target, Scanner, Speed, Engine, Fuel, Hull, Shields, Walls,
+      Missiles, Pods,
+      --  Those that are left
       Damage,
       --  The parts that are broken
       Warnings);

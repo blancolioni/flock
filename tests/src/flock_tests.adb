@@ -3237,8 +3237,8 @@ procedure Flock_Tests is
          Check_Message
            ("a cockpit with something else", Seat & "top radio",
             "boat:7: a cockpit cannot have ""radio"", only crosshair,"
-            & " markers, target, scanner, speed, engine, hull, shields,"
-            & " walls, damage and warnings");
+            & " markers, target, scanner, speed, engine, fuel, hull,"
+            & " shields, walls, missiles, pods, damage and warnings");
          Check_Message
            ("a cockpit with two scanners",
             Seat & "top scanner" & LF & "left speed scanner",

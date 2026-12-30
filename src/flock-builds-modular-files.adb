@@ -327,8 +327,9 @@ package body Flock.Builds.Modular.Files is
                end if;
             end loop;
             Fail ("a cockpit cannot have """ & Word & """, only crosshair,"
-                  & " markers, target, scanner, speed, engine, hull,"
-                  & " shields, walls, damage and warnings", At_Line);
+                  & " markers, target, scanner, speed, engine, fuel, hull,"
+                  & " shields, walls, missiles, pods, damage and"
+                  & " warnings", At_Line);
          end Add;
 
          -----------

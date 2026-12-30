@@ -79,7 +79,7 @@ export default function Player({ recording, name }) {
         <h1 title={name}>{name}</h1>
         <dl>
           <dt>Boids</dt><dd>{present.length}</dd>
-          <dt>Lost</dt><dd>{recording.lost[frame]}</dd>
+          <dt>Crashed</dt><dd>{recording.lost[frame]}</dd>
           {caught && <><dt>Caught</dt><dd>{caught.length}</dd></>}
           {destroyed && <><dt>Destroyed</dt><dd>{destroyed.length}</dd></>}
           {arrived && <><dt>Arrived</dt><dd>{arrived.length}</dd></>}
@@ -257,7 +257,7 @@ const BoidList = memo(function BoidList({ recording, boids, frame, aboard, caugh
             <span className={arrived?.includes(boid.id) ? 'arrived' : 'lost'}>
               {arrived?.includes(boid.id) ? 'arrived'
                 : caught?.includes(boid.id) ? 'caught'
-                : destroyed?.includes(boid.id) ? 'destroyed' : 'lost'}
+                : destroyed?.includes(boid.id) ? 'destroyed' : 'crashed'}
             </span>
           ) : boid.energies && (
             <Strength name={strengthName(recording, boid)} value={boid.energies[frame]} />

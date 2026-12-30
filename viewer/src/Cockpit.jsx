@@ -51,7 +51,10 @@ const COMPONENTS = {
     <Instrument name="Speed"><strong>{speed.toFixed(1)} m/s</strong></Instrument>
   ),
   engine: ({ now: { engine } }) => (
-    <Instrument name="Engine"><Bar kind="engine" name="Engine" value={engine.share} /></Instrument>
+    <Instrument name="Engine"><Bar kind="engine" name="Engine" value={engine.share} lost={engine.lost} /></Instrument>
+  ),
+  fuel: ({ now: { fuel } }) => fuel !== null && (
+    <Instrument name="Fuel"><Bar kind="fuel" name="Fuel" value={fuel} /></Instrument>
   ),
   hull: ({ now: { hull } }) => hull && (
     <Instrument name={hull.name}><Bar kind={hull.name.toLowerCase()} name={hull.name} value={hull.value} /></Instrument>
@@ -68,8 +71,20 @@ const COMPONENTS = {
       <Bar kind="right" name="Right wall" label="R" value={walls[1]} />
     </Instrument>
   ),
+  missiles: ({ now: { stock } }) => stock && (
+    <Instrument name="Missiles">
+      <Bar kind="stock" name="Missiles left" label={stock.left} value={stock.left / stock.most} />
+    </Instrument>
+  ),
+  pods: ({ now: { pods } }) => pods && (
+    <Instrument name="Pods">
+      <span className="pods" role="img" aria-label={podsText(pods)}>
+        {pods.map((state, i) => <i className={state} key={i} />)}
+      </span>
+    </Instrument>
+  ),
   damage: ({ now: { damage } }) => damage.length > 0 && (
-    <Instrument name="Lost">
+    <Instrument name="Damage">
       {countEach(damage).map(([part, count]) => (
         <span className="bad" key={part}>{part}{count > 1 && ` × ${count}`}</span>
       ))}
@@ -79,6 +94,9 @@ const COMPONENTS = {
     <p className={urgent ? 'warning urgent' : 'warning'} key={text}>{text}</p>
   )),
 };
+
+const podsText = (pods) => ['towed', 'launched', 'destroyed']
+  .map((state) => `${pods.filter((pod) => pod === state).length} ${state}`).join(', ');
 
 const countEach = (names) => {
   const counts = new Map();
@@ -90,10 +108,15 @@ function Instrument({ name, children }) {
   return <div className="instrument"><h3>{name}</h3>{children}</div>;
 }
 
-function Bar({ kind, name, label, value }) {
+// What is lost for good is a red piece at the end, and the rest of the bar gets shorter.
+function Bar({ kind, name, label, value, lost = 0 }) {
   return (
     <span className={`strength ${kind}`}>
-      {label}<meter aria-label={name} value={value} />
+      {label}
+      {lost < 1 && <meter aria-label={name} value={value} style={lost > 0 ? { flexGrow: 1 - lost, minWidth: 0 } : undefined} />}
+      {lost > 0 && (
+        <i className="gone" role="img" aria-label={`${Math.round(100 * lost)}% lost`} style={{ flexGrow: lost }} />
+      )}
     </span>
   );
 }

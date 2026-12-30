@@ -418,6 +418,13 @@ package Flock.Worlds is
    --  How well each part of the ship of this boid is, or nothing if it is not
    --  made from parts
 
+   function Fuel_Share
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Flock.Ships.Condition_Type;
+   --  How full the tanks of this boid's ship are, or one if it has no ship
+   --  or does not need fuel
+
    function Shield_Conditions
      (World : World_Type;
       Id    : Boid_Id)
@@ -668,6 +675,13 @@ private
          and then (Boid.Missiles = 0
                    or else World.Is_Closing_In (Boid.Team))
        then 0.0 else Boid.Ship.Fights_At);
+
+   function Fuel_Share
+     (World : World_Type;
+      Id    : Boid_Id)
+      return Flock.Ships.Condition_Type
+   is (if World.Builds.Contains (Id)
+       then World.Builds (Id).Fuel_Share else 1.0);
 
    function Shield_Conditions
      (World : World_Type;

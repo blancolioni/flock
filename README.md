@@ -572,11 +572,14 @@ what you list. Otherwise you get the default, which has all of these:
 | `markers` | Brackets around the target or an arrow towards it, and a diamond around each missile that comes in. Only in the `centre` |
 | `target` | Its name, distance, how fast it comes closer, and its hull or energy |
 | `scanner` | The ships around this one, each on a line from the disc that shows how far above or below it is |
-| `speed`, `engine` | Speed, and how hard the engine pushes compared with the most it does in the recording |
+| `speed`, `engine` | Speed, and how hard the engine pushes. The red piece at the end is what damage took away, so a bar that reaches it is at full power |
+| `fuel` | How full the tanks are, for ships that need fuel |
 | `hull` | The hull, or the energy of a ship that has that |
 | `shields`, `walls` | For ships that have them |
+| `missiles` | How many are left aboard, for ships that carry them |
+| `pods` | A light for each missile pod: bright while the ship tows it, dark once it is launched, and red if it was destroyed |
 | `damage` | The parts that are broken |
-| `warnings` | Missiles that come in, a hull that is nearly gone, and lost bands or sensors |
+| `warnings` | Missiles that come in, a hull that is nearly gone, little fuel, no missiles left, and lost bands or sensors |
 
 `ships/ship-of-the-wall.ship` and `ships/missile-ship.ship` have a cockpit of their own.
 
@@ -617,9 +620,9 @@ One JSON document, with one frame per line:
         "obstacles": [{"id", "position", "velocity"}],
         "goals": [{"team", "position", "radius", "reached", "haven"}],
         "boids": [{"id", "team", "position", "velocity",
-                   "radius", "engine", "forward", "up", "alarm",
+                   "radius", "engine", "engine_limit", "forward", "up", "alarm",
                    "ship", "inert", "returning",
-                   "energy", "target", "shot": {"end", "hit", "shielded", "lance", "from"},
+                   "energy", "fuel", "missiles", "target", "shot": {"end", "hit", "shielded", "lance", "from"},
                    "more_shots": [{"end", "hit", "shielded", "lance", "from"}],
                    "shields": [front, back], "walls": [left, right],
                    "hiding", "pods", "parts": [...]}]}
@@ -632,7 +635,7 @@ with a route is heading for, and how many it has reached so far. `haven` is only
 its boids are safe when they get to it. `forward` and
 `up` are unit vectors that say which way a ship points, and `radius` is that of
 the sphere that just holds it. Boids that do not fly a ship do not have them.
-`engine` is the acceleration from the main engine, for Newtonian flight only.
+`engine` is the acceleration from the main engine, and `engine_limit` the most that it can give now, for Newtonian flight only.
 `caught` lists the ids of the prey caught so far, if there are hunters. `alarm`
 is from 0 to 1, and is left out for calm boids.
 
@@ -640,7 +643,8 @@ is from 0 to 1, and is left out for calm boids.
 
 Only a battle or convoy has `teams`, with the ship of each team, `destroyed`, with the ids
 of the ships destroyed so far, and these fields of a boid: `energy`, as a share
-of its maximum, `target`, the id of the ship that it attacks, and `shot`, if it
+of its maximum, `fuel`, as a share of what its tanks can hold and left out if they are full or it needs none,
+`missiles`, how many it still has, `target`, the id of the ship that it attacks, and `shot`, if it
 has fired since the previous frame. `end` is where that shot ended, and `hit` the
 id of the ship that it hit, if any. A ship that has fired several weapons has the
 others in `more_shots`. `from` is where the weapon is on a ship made from parts, as

@@ -59,6 +59,7 @@ that measure whether the flock does what it should.
   `--ships=ships/carrier.ship`)
 - Milestone 20, ships of the wall (`--ships=ships/ship-of-the-wall.ship`,
   `--tactics=line`, `--roll-away`)
+- Milestone 25, fuel, missiles and pods in the cockpit (no options)
 - Milestone 26, rolling with the waves (`--roll-away`, `--ships=ships/missile-ship.ship`)
 - Milestone 28, walls that bend beams (no options)
 - Milestone 29, large ships near a planet (`--planet`)
@@ -619,11 +620,15 @@ the viewer hid this by drawing the explosion further out.
 - About 70% of the missiles were lost before they got there, as before. We thought that was all the
   work of point defence, until [milestone 26](#26-rolling-with-the-waves-done).
 
-### 25. Fuel and missiles in the cockpit
+### 25. Fuel, missiles and pods in the cockpit (done)
 
-Two more components for the [cockpit](#23-a-cockpit-view-done): `fuel`, for ships that can
-run out of it, and `missiles`, for how many are left. The driver has to add both to the
-file first. This goes well with milestone 22, to see why a pilot turns back.
+Three more components for the [cockpit](#23-a-cockpit-view-done): `fuel`, for ships that need
+it, `missiles`, for how many are left, and `pods`, with a light for each [missile pod](#34-missile-pods-done).
+There are also warnings for little fuel and for no missiles. The file now has the fuel and missiles of each
+ship. This goes well with milestone 22, to see why a pilot turns back.
+
+The engine gauge shows how hard the engine pushes compared with what it can do now, and what damage took away.
+Before, a crippled ship at full power seemed to be at half.
 
 ### 26. Rolling with the waves (done)
 
@@ -928,3 +933,19 @@ Battles of up to five minutes, 40 for each row:
 - Pods win fewer battles than in [milestone 34](#34-missile-pods-done), mostly because they no longer all launch
   at once. In 16 battles of each kind, making pods weak alone changed almost nothing.
 - Two seconds between pods, or 40 m instead of 25 m, destroys a third to almost half of them.
+
+### 39. Turning in time to avoid a rock
+
+A ship of the wall drifted into a rock with an engine that still worked. It hid behind a band from missiles
+until 8 seconds before, had lost half of its thrust, and then had to turn for 4 seconds before it could push
+the right way. Pilots look 10 seconds ahead for obstacles, however slowly their ship turns.
+
+They should add the time that it takes to turn the engine the right way, and count on the thrust that the ship
+has left. This matters most for large ships. Measure how many crash, and what it costs in battles where the
+enemy gets to see an open end.
+
+### 40. Damage gauges in the cockpit
+
+The cockpit only lists the parts of the ship that are broken, so a part that is nearly broken goes unnoticed. Add
+gauges with one bar for each component. A bar is green at 100%, yellow down to 50%, orange down to 25%, and red
+below that. A ship of the wall has about 40 parts, so the bars have to be small or grouped by kind.
