@@ -101,6 +101,7 @@ package body Flock.Worlds.Lines is
          elsif World.Is_Fighter (Other.Team)
            and then not World.Are_Friends (Other.Team, Boid.Team)
            and then not Other.Inert
+           and then not World.Is_Let_Go (Other)
          then
             Enemies := @ + 1;
             Enemy := @ + Other.Position;

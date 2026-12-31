@@ -203,6 +203,13 @@ package body Flock.Worlds.Combat is
      (World     : in out World_Type'Class;
       Time_Step : Positive_Real);
 
+   procedure Break_Off (World : in out World_Type'Class);
+   --  See which teams give up the battle, if that is their habit
+
+   procedure Let_Escape (World : in out World_Type'Class);
+   --  Remove the ships that leave and that no enemy can see any more. A
+   --  missile that chases one still has to be dealt with first.
+
    procedure Stop_Drones (World : in out World_Type'Class);
    --  Thargons go dead if their team has no mothership left
 
@@ -332,6 +339,86 @@ package body Flock.Worlds.Combat is
       Mixed := @ xor (@ / 2 ** 31);
       return Real (Mixed / 2 ** 12) / 2.0 ** 52;
    end Chance;
+
+   ---------------
+   -- Break_Off --
+   ---------------
+
+   procedure Break_Off (World : in out World_Type'Class) is
+
+      Losing : constant := 0.7;
+      --  A team gives up when the share of its strength that is left is less
+      --  than this many times that of an enemy
+
+      function Is_Of_Team
+        (Boid : Flock.Boids.Boid_Type;
+         Team : Team_Id)
+         return Boolean
+      is (Boid.Team = Team
+          and then Boid.Home = 0
+          and then not Flock.Ships.Is_Drone (Boid.Ship));
+      --  Thargons and the fighters of a carrier do not count
+
+      function Strength (Team : Team_Id) return Real
+      is ([for Boid of World.Boids
+             when Is_Of_Team (Boid, Team) and then not Boid.Inert =>
+               Boid.Condition]'Reduce ("+", 0.0)
+          / Real (Natural'Max (1, World.Aims (Team).Ships)));
+      --  The share of it that is left
+
+      function Is_Losing (Team : Team_Id) return Boolean
+      is (for some Position in World.Fighters.Iterate =>
+            not World.Are_Friends (Team, Fighter_Maps.Key (Position))
+            and then Strength (Team)
+                     < Losing * Strength (Fighter_Maps.Key (Position)));
+
+      function Is_Harmless (Team : Team_Id) return Boolean
+      is ((for some Boid of World.Boids => Is_Of_Team (Boid, Team))
+          and then
+            (for all Boid of World.Boids =>
+               (if Is_Of_Team (Boid, Team)
+                then Pilot_Fights_At (World, Boid) > 0.0
+                  and then Boid.Missiles = 0
+                  and then Flock.Ships.Count (Boid.Pods) = 0)));
+      --  Whether all its ships stay too far away for their guns, and have no
+      --  missiles left
+
+   begin
+      if not World.Can_Break_Off then
+         return;
+      end if;
+
+      for Position in World.Fighters.Iterate loop
+         declare
+            Team : constant Team_Id := Fighter_Maps.Key (Position);
+         begin
+            if not World.Aims.Contains (Team) then
+               World.Aims.Insert (Team, (others => <>));
+            end if;
+            if World.Aims (Team).Ships = 0 then
+               for Boid of World.Boids loop
+                  if Is_Of_Team (Boid, Team) then
+                     World.Aims (Team).Ships := @ + 1;
+                  end if;
+               end loop;
+            end if;
+         end;
+      end loop;
+
+      for Position in World.Fighters.Iterate loop
+         declare
+            Team : constant Team_Id := Fighter_Maps.Key (Position);
+         begin
+            if World.Fighters (Position).Breaks_Off
+              and then not World.Has_Broken_Off (Team)
+              and then (Is_Losing (Team) or else Is_Harmless (Team))
+            then
+               World.Aims (Team).Broken_Off := True;
+               World.Aims (Team).Broke_Off := World.Time;
+            end if;
+         end;
+      end loop;
+   end Break_Off;
 
    --------------------
    -- Choose_Targets --
@@ -608,6 +695,42 @@ package body Flock.Worlds.Combat is
       --  A ship retreats if it is weak, or has nothing left to fight with. It
       --  is then alarmed about the nearest enemy, so that it flees.
 
+      function Middle_Of_Enemies
+        (Boid  : Flock.Boids.Boid_Type;
+         Sight : Positive_Real)
+         return Vector_3;
+      --  Of those within Sight, where near ones count for more. This is its
+      --  old Threat if there are none.
+
+      -----------------------
+      -- Middle_Of_Enemies --
+      -----------------------
+
+      function Middle_Of_Enemies
+        (Boid  : Flock.Boids.Boid_Type;
+         Sight : Positive_Real)
+         return Vector_3
+      is
+         Total : Vector_3 := Zero;
+         Share : Real := 0.0;
+      begin
+         for Other of World.Boids loop
+            if Is_Enemy (World, Boid, Other) then
+               declare
+                  Gap    : constant Real :=
+                             Norm (Other.Position - Boid.Position);
+                  Weight : constant Real := 1.0 / Real'Max (1.0, Gap) ** 2;
+               begin
+                  if Gap <= Sight then
+                     Total := @ + Other.Position * Weight;
+                     Share := @ + Weight;
+                  end if;
+               end;
+            end if;
+         end loop;
+         return (if Share = 0.0 then Boid.Threat else Total / Share);
+      end Middle_Of_Enemies;
+
       --------------
       -- Survives --
       --------------
@@ -663,9 +786,10 @@ package body Flock.Worlds.Combat is
                   when Flock.Computers.Yes           => True,
                   when Flock.Computers.No            => False,
                   when Flock.Computers.Pilot_Decides =>
-                    Boid.Condition < (if Boid.Retreating
-                                      then Habits.Return_At
-                                      else Habits.Retreat_At))
+                    World.Has_Broken_Off (Boid.Team)
+                    or else Boid.Condition < (if Boid.Retreating
+                                              then Habits.Return_At
+                                              else Habits.Retreat_At))
               or else (Boid.Ship.Weapon_Count = 0
                        and then Boid.Missiles = 0));
          Boid.Alarm := (if Boid.Retreating then 1.0 else 0.0);
@@ -678,6 +802,10 @@ package body Flock.Worlds.Combat is
                   Boid.Threat := Other.Position;
                end if;
             end loop;
+            if World.Is_Leaving (Boid) then
+               --  Not from one enemy into the arms of another
+               Boid.Threat := Middle_Of_Enemies (Boid, Habits.Sight);
+            end if;
             if Flock.Computers."=" (Order, Flock.Computers.Yes)
               and then Boid.Threat = Zero
             then
@@ -712,6 +840,10 @@ package body Flock.Worlds.Combat is
       end loop;
 
       Stop_Uncontrolled (World);
+      if World.Can_Break_Off then
+         Let_Escape (World);
+         Break_Off (World);
+      end if;
       for Boid of World.Boids loop
          if Is_Armed (World, Boid) then
             Update_Retreat (Boid, World.Fighters (Boid.Team));
@@ -720,6 +852,7 @@ package body Flock.Worlds.Combat is
               and then not Has_Ordered_Roof (World, Boid)
               and then
                 (Hides_From_Lance (World, Boid)
+                 or else World.Is_Leaving (Boid)
                  or else
                    (case Rolls_Away (World, Boid) is
                        when Never           => False,
@@ -807,6 +940,40 @@ package body Flock.Worlds.Combat is
         or else (Other.Id = Boid.Hit_By
                  and then World.Time - Boid.Last_Hit < Memory))
        and then not Missile_Combat.Is_Hidden (World, Boid, Other.Position));
+
+   ----------------
+   -- Let_Escape --
+   ----------------
+
+   procedure Let_Escape (World : in out World_Type'Class) is
+
+      function Can_Follow
+        (Enemy : Flock.Boids.Boid_Type;
+         Boid  : Flock.Boids.Boid_Type)
+         return Boolean
+      is (Is_Enemy (World, Boid, Enemy)
+          and then Norm (Enemy.Position - Boid.Position)
+                   <= Real'Min (World.Fighters (Enemy.Team).Sight,
+                                Enemy.Ship.Sight));
+
+      function Has_Escaped (Boid : Flock.Boids.Boid_Type) return Boolean
+      is (World.Is_Leaving (Boid)
+          and then not Boid.Inert
+          and then Boid.Threat /= Zero
+          and then not (for some Missile of World.Missiles =>
+                          Missile.Target = Boid.Id)
+          and then not (for some Enemy of World.Boids =>
+                          Can_Follow (Enemy, Boid)));
+      --  It must have met someone. Otherwise there is nothing to escape from.
+
+   begin
+      for I in reverse 1 .. World.Boids.Last_Index loop
+         if Has_Escaped (World.Boids (I)) then
+            World.Escaped.Append (World.Boids (I).Id);
+            Remove_Boid (World, I);
+         end if;
+      end loop;
+   end Let_Escape;
 
    ----------------
    -- Meets_Wave --
@@ -937,7 +1104,10 @@ package body Flock.Worlds.Combat is
                Add (Other.Position);
             end if;
          end loop;
-      elsif Rolls_Away (World, Boid) = From_Waves then
+      elsif Rolls_Away (World, Boid) = From_Waves
+        and then (not World.Is_Leaving (Boid)
+                  or else Wave_Is_Close (World, Boid))
+      then
          for Missile of World.Missiles loop
             if Is_Close (Boid, Missile) then
                Add (Missile.Position);

@@ -166,6 +166,15 @@ The run stops 50 steps after only one team is left; thargons that have gone dead
 count. If nobody wins, it goes on for 1800 steps, or 3000 with `--planet`, or as many as
 `--steps` says.
 
+With `--break-off=on`, or `on,off` for only team 1, a team that is losing leaves for good. It does so when the share of
+its ships and their hulls that is left is less than 70% of that of an enemy, or when all its ships fight from far away and
+have no missiles left. A ship has escaped, and leaves the simulation, once no enemy can see it. With Newtonian flight it
+does not have to brake, so it gets faster than others. [Ships with bands](#ships-of-the-wall) turn one of them to the
+enemy on the way, and nobody follows them, because nobody could hurt them. The run ends when one side is gone, and the
+driver says who broke off. Small ships hardly ever get away:
+
+    bin/flock-driver --scenario=battle --ships=ships/missile-ship.ship --boids=4,4 --tactics=line --break-off=on --steps=6000
+
 Ships attack at 86% of their top speed and flee flat out. With Newtonian flight there
 is no top speed, and pilots go no faster than they can brake from within 15 m:
 
@@ -804,7 +813,7 @@ An order stands until the program changes it, and zero always leaves the choice 
 | 160002 | 1 to launch missiles as soon as they are loaded and it is safe, 2 to keep them. If the team does not use missiles, neither does the ship |
 | 160004 | How many metres to stay from the target, between the hulls (float). Ships with classic flight cannot stop, so they come closer |
 | 160010 | 1 to roll away from waves, 2 not to. Only for ships with bands |
-| 160012 | 1 to retreat, 2 not to. A ship with nothing left to fight with always retreats |
+| 160012 | 1 to retreat, 2 not to. A ship with nothing left to fight with always retreats. With `--break-off=on` a ship with a 1 here can escape, and one with a 2 stays when its team leaves |
 | 160014 | 1 to point the bow at the target, 2 to show it the best side. A ship that points at its target does not roll away. Only for Newtonian flight |
 | 160040 | The velocity to fly at (vector) |
 | 160054 | In how many seconds to get most of the way there (float). Zero leaves the steering to the pilot |
@@ -1009,7 +1018,7 @@ One JSON document, with one frame per line:
                     "atmosphere": {"surface_density", "scale_height",
                                    "height"} or null}],
      "frames": [
-       {"step", "time", "lost", "caught", "destroyed", "arrived", "aboard",
+       {"step", "time", "lost", "caught", "destroyed", "arrived", "escaped", "aboard",
         "missiles": [{"id", "team", "position", "velocity"}],
         "blasts": [{"kind", "time", "position", "radius", "missile",
                     "stopped_by", "ship", "pod"}],
@@ -1037,7 +1046,8 @@ the sphere that just holds it. Boids that do not fly a ship do not have them.
 `caught` lists the ids of the prey caught so far, if there are hunters. `alarm`
 is from 0 to 1, and is left out for calm boids.
 
-`arrived` lists those of the traders that have arrived, in a convoy.
+`arrived` lists those of the traders that have arrived, in a convoy. `escaped` lists the ships that have got away from
+a battle, and is only there with `--break-off`.
 
 Only a battle or convoy has `teams`, with the ship of each team, `destroyed`, with the ids
 of the ships destroyed so far, and these fields of a boid: `energy`, as a share

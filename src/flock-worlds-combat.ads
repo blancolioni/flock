@@ -82,7 +82,7 @@ private package Flock.Worlds.Combat is
      (World     : in out World_Type'Class;
       Time_Step : Positive_Real);
    --  Fire lasers, all at the same time, and remove ships that run out of
-   --  energy. Then recharge the others, see which ones have to retreat, and
-   --  choose the target of each.
+   --  energy. Then recharge the others, see which ones have to retreat or
+   --  have escaped, and choose the target of each.
 
 end Flock.Worlds.Combat;

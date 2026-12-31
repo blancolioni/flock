@@ -41,6 +41,7 @@ package Flock.Worlds.Lines is
       return Station_Type;
    --  Gap is from the stern of one ship to the bow of the next. The middle of
    --  the line is where the middle of the ships is, and they stand in the
-   --  order that needs the least flying.
+   --  order that needs the least flying. Enemies that they let go do not
+   --  count.
 
 end Flock.Worlds.Lines;

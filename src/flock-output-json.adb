@@ -617,6 +617,8 @@ package body Flock.Output.Json is
             then ", ""aboard"": " & To_Json (World.Aboard) else "")
          & (if World.Has_Haven
             then ", ""arrived"": " & To_Json (World.Arrived) else "")
+         & (if World.Can_Break_Off
+            then ", ""escaped"": " & To_Json (World.Escaped) else "")
          & (if World.Missile_Counts.Launched > 0
             then Missiles_To_Json (World, Writer.Last_Time) else "")
          & ", ""contacts"": " & Trim (World.Contact_Count'Image)

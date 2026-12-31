@@ -24,7 +24,8 @@ package Flock.Behaviours.Attacking is
    --  so for longer. One with Newtonian flight matches the velocity of the
    --  target, which leaves it free to point its laser. Avoiding a collision
    --  is up to other behaviours. A boid without a target flies to its team's
-   --  goal at Patrol_Speed. One that retreats does neither.
+   --  goal at Patrol_Speed. One that retreats does neither. It stops if its
+   --  target is one that it has to let go.
 
    overriding function Force
      (Behaviour : Attacking_Behaviour;

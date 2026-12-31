@@ -170,6 +170,11 @@ package Flock.Worlds is
          --  team hit, and when they have none left. They do not go back.
          --  This settles more battles, but a team that does it alone loses
          --  more of them.
+         Breaks_Off          : Boolean := False;
+         --  Whether the team leaves the battle for good when it is losing, or
+         --  when its ships fight from far away and have no missiles left. A
+         --  ship that an enemy cannot see any more has escaped. One that its
+         --  computer orders to retreat can also escape then.
       end record;
 
    procedure Set_Fighters
@@ -241,6 +246,34 @@ package Flock.Worlds is
       Team  : Team_Id)
       return Boolean;
    --  Whether Team has given up on fighting from far away
+
+   function Can_Break_Off (World : World_Type) return Boolean;
+   --  Whether there is any team with this habit
+
+   function Has_Broken_Off
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean;
+   --  Whether Team has decided to leave the battle
+
+   function Broke_Off_At
+     (World : World_Type;
+      Team  : Team_Id)
+      return Non_Negative_Real
+   with Pre'Class => World.Has_Broken_Off (Team);
+
+   function Is_Leaving
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether Boid retreats and does not mean to come back
+
+   function Is_Let_Go
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean;
+   --  Whether nobody follows Boid, because it leaves with a band between
+   --  itself and its enemies. They could follow it for ever, and not hurt it.
 
    function Has_Fighters (World : World_Type) return Boolean;
 
@@ -408,6 +441,10 @@ package Flock.Worlds is
 
    function Arrived (World : World_Type) return Boid_Id_Vectors.Vector;
    --  The boids that have reached their haven so far, in order. These are
+   --  removed as well, and not counted as lost.
+
+   function Escaped (World : World_Type) return Boid_Id_Vectors.Vector;
+   --  The ships that have got away from a battle so far, in order. These are
    --  removed as well, and not counted as lost.
 
    function Launched_Count (World : World_Type) return Natural;
@@ -624,6 +661,11 @@ private
          --  Since when one of them has a wave ready for the next time
          Arrives_At : Real    := 0.0;
          --  When their waves meet the target
+         Ships      : Natural := 0;
+         --  How many it had at first, for teams that can break off
+         Broken_Off : Boolean := False;
+         Broke_Off  : Non_Negative_Real := 0.0;
+         --  When it did
       end record;
 
    package Order_Maps is
@@ -722,6 +764,7 @@ private
          Havens     : Team_Sets.Set;
          --  Teams whose goal is one
          Arrived    : Boid_Id_Vectors.Vector;
+         Escaped    : Boid_Id_Vectors.Vector;
          Missiles   : Flock.Missiles.Missile_Vectors.Vector;
          Blasts     : Blast_Vectors.Vector;
          Missile_Counts : Missile_Counts_Type;
@@ -747,7 +790,7 @@ private
      (World : in out World_Type'Class;
       Index : Positive);
    --  Remove a boid and its ship. Fighters aboard share its fate: they have
-   --  arrived if it has, and are destroyed otherwise.
+   --  arrived or escaped if it has, and are destroyed otherwise.
 
    procedure Fill_Decks
      (World : in out World_Type'Class;
@@ -944,6 +987,45 @@ private
 
    function Arrived (World : World_Type) return Boid_Id_Vectors.Vector
    is (World.Arrived);
+
+   function Escaped (World : World_Type) return Boid_Id_Vectors.Vector
+   is (World.Escaped);
+
+   function Can_Break_Off (World : World_Type) return Boolean
+   is (for some Habits of World.Fighters => Habits.Breaks_Off);
+
+   function Has_Broken_Off
+     (World : World_Type;
+      Team  : Team_Id)
+      return Boolean
+   is (World.Aims.Contains (Team) and then World.Aims (Team).Broken_Off);
+
+   function Broke_Off_At
+     (World : World_Type;
+      Team  : Team_Id)
+      return Non_Negative_Real
+   is (World.Aims (Team).Broke_Off);
+
+   function Is_Leaving
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Boid.Retreating
+       and then World.Is_Fighter (Boid.Team)
+       and then World.Fighters (Boid.Team).Breaks_Off
+       and then not Boid.Returning
+       and then
+         (case World.Orders (Boid).Retreat is
+             when Flock.Computers.Yes           => True,
+             when Flock.Computers.No            => False,
+             when Flock.Computers.Pilot_Decides =>
+               World.Has_Broken_Off (Boid.Team)));
+
+   function Is_Let_Go
+     (World : World_Type;
+      Boid  : Flock.Boids.Boid_Type)
+      return Boolean
+   is (Boid.Ship.Has_Bands and then World.Is_Leaving (Boid));
 
    function Is_Haven
      (World : World_Type;

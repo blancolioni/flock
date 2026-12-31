@@ -90,6 +90,8 @@ export function parseRecording(text) {
     aboard: frames.map((frame) => frame.aboard ?? []),
     // And for those that have arrived at their goal, or null if that is not the aim
     arrived: frames.map((frame) => frame.arrived ?? null),
+    // Those that have got away from a battle, or null if no team can break off
+    escaped: frames.map((frame) => frame.escaped ?? null),
     // The laser shots since the previous frame. `by` and `hit` are ids, and
     // `hit` is undefined for a miss. `shielded` is true if a shield stopped it.
     shots: frames.map((frame) =>

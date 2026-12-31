@@ -48,6 +48,7 @@ export default function Player({ recording, name }) {
   const caught = recording.caught[frame];
   const destroyed = recording.destroyed[frame];
   const arrived = recording.arrived[frame];
+  const escaped = recording.escaped[frame];
   const aboard = recording.aboard[frame];
   const present = boids.filter(
     (b) => frame >= b.first && frame <= b.last && !aboard.includes(b.id),
@@ -83,6 +84,7 @@ export default function Player({ recording, name }) {
           {caught && <><dt>Caught</dt><dd>{caught.length}</dd></>}
           {destroyed && <><dt>Destroyed</dt><dd>{destroyed.length}</dd></>}
           {arrived && <><dt>Arrived</dt><dd>{arrived.length}</dd></>}
+          {escaped && <><dt>Escaped</dt><dd>{escaped.length}</dd></>}
           <dt>Contacts</dt><dd>{recording.contacts[frame]}</dd>
           {['x', 'y', 'z'].map((axis, i) => (
             <Range key={axis} axis={axis} min={bounds.min[i]} max={bounds.max[i]} />
@@ -173,6 +175,7 @@ export default function Player({ recording, name }) {
           caught={recording.caught.at(-1)}
           destroyed={recording.destroyed.at(-1)}
           arrived={recording.arrived.at(-1)}
+          escaped={recording.escaped.at(-1)}
           colours={colours}
           attached={attached}
           onAttach={setAttached}
@@ -230,7 +233,7 @@ function Strength({ name, value }) {
 }
 
 // Memoised, because the player renders again on every animation frame.
-const BoidList = memo(function BoidList({ recording, boids, frame, aboard, caught, destroyed, arrived, colours, attached, onAttach }) {
+const BoidList = memo(function BoidList({ recording, boids, frame, aboard, caught, destroyed, arrived, escaped, colours, attached, onAttach }) {
   const list = useRef(null);
   useEffect(() => { // it may have been chosen in the view
     if (attached !== null) list.current.children[attached].scrollIntoView({ block: 'nearest' });
@@ -254,8 +257,9 @@ const BoidList = memo(function BoidList({ recording, boids, frame, aboard, caugh
           ) : frame <= boid.last && isDead(boid, frame) ? (
             <span className="lost">adrift</span>
           ) : frame > boid.last ? (
-            <span className={arrived?.includes(boid.id) ? 'arrived' : 'lost'}>
+            <span className={arrived?.includes(boid.id) || escaped?.includes(boid.id) ? 'arrived' : 'lost'}>
               {arrived?.includes(boid.id) ? 'arrived'
+                : escaped?.includes(boid.id) ? 'escaped'
                 : caught?.includes(boid.id) ? 'caught'
                 : destroyed?.includes(boid.id) ? 'destroyed' : 'crashed'}
             </span>

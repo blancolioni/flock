@@ -69,6 +69,7 @@ that measure whether the flock does what it should.
 - Milestone 33, waves from two sides (`--tactics=pincer`)
 - Milestone 34, missile pods (`--pods`)
 - Milestone 35, a weapon against walls (`--ships=ships/light-cruiser.ship`)
+- Milestone 36, breaking off (`--break-off`)
 - Milestone 37, guarding against lances (`--guard-walls`)
 - Milestone 38, pods that can be destroyed (`--pods`)
 - Milestone 39, turning in time to avoid a rock (no options)
@@ -896,10 +897,34 @@ Light cruisers against one ship of the wall, for up to five minutes, with 40 bat
 - In a line of battle, eight light cruisers lost 78 of 80 battles against three ships of the wall, and won
   none. The line stays 120 m away, where their lances and guns do nothing.
 
-### 36. Breaking off
+### 36. Breaking off (done)
 
-The side that is losing rolls behind its bands and leaves. The battle ends as a retreat or a draw, instead of
-when the time is up. This does not break a stalemate, but it is how they end in the books.
+With `--break-off=on`, a team that is losing rolls behind its bands and leaves. The battle ends as a retreat, or as a draw
+if both teams leave, instead of when the time is up. The [README](README.md#battles) says when a team gives up, and
+when a ship has escaped. A program in a ship's computer can do it too, by ordering a retreat.
+
+The same battles with and without it, where both teams may leave. Four ships of the wall or missile ships fight in a
+line against four, three cruisers against three, two carriers against two, and ten Cobras against ten:
+
+| Ships | Battles | Undecided without it | With it | Ships of the team that left still alive without it | With it |
+|---|---|---|---|---|---|
+| Ships of the wall, 300 s | 32 | 19 | 7 | 24 | 74 |
+| Missile ships, 600 s | 24 | 23 | 5 | 48 | 72 |
+| Cruisers, 300 s | 20 | 1 | 1 | 0 | 10 |
+| Carriers, 300 s | 12 | 12 | 7 | 11 | 38 |
+| Cobras, 300 s | 40 | 0 | 0 | 4 | 4 |
+
+- It does more than we thought: most battles between ships with bands now end before the time is up.
+- **Teams hardly ever give up too early.** Of the 118 teams that left alone, only 2, both of Cobras, would have won if they had stayed.
+  With a limit of 50% instead of 70%, large ships left later and fewer of them got away.
+- **The winner has to let them go.** At first the line followed at the same speed, 200 m behind a ship that it could not
+  hurt, until the time was up. Now it stops, but only for ships with bands.
+- **A ship has to flee from all enemies, not from the nearest,** and must not keep a speed from which it can brake.
+  Before that, it went to and fro about 220 m from them.
+- How far a ship with bands turns from straight away made no clear difference. It flies at 60 degrees, so that it can keep
+  a band between itself and the enemy.
+- Small ships cannot escape: the winners are as fast, and shoot them down. It only makes sense for large ones.
+- It is off unless you ask for it. Runs without it are the same as before, byte for byte.
 
 ### 37. Guarding against lances (done)
 

@@ -806,6 +806,8 @@ package body Flock.Worlds is
                null;
             elsif World.Arrived.Contains (Id) then
                World.Arrived.Append (Berth.Id);
+            elsif World.Escaped.Contains (Id) then
+               World.Escaped.Append (Berth.Id);
             else
                World.Destroyed.Append (Berth.Id);
             end if;

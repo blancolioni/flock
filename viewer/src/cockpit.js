@@ -57,11 +57,12 @@ export function project(place, eyes, look) {
 }
 
 // Why there is nothing to see, or null while the ship flies.
-function absence({ aboard, arrived, caught, destroyed }, boid, frame) {
+function absence({ aboard, arrived, escaped, caught, destroyed }, boid, frame) {
   if (frame < boid.first) return 'Not launched yet';
   if (aboard[frame].includes(boid.id)) return 'In the hangar';
   if (frame <= boid.last) return null;
   if (arrived.at(-1)?.includes(boid.id)) return 'Arrived';
+  if (escaped.at(-1)?.includes(boid.id)) return 'Escaped';
   if (caught.at(-1)?.includes(boid.id)) return 'Caught';
   return destroyed.at(-1)?.includes(boid.id) ? 'Destroyed' : 'Crashed';
 }

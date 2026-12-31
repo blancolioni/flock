@@ -53,6 +53,7 @@ procedure Flock.Driver is
    Shields     : aliased GNAT.Strings.String_Access;
    Describe    : aliased Boolean := False;
    Best_Side   : aliased GNAT.Strings.String_Access;
+   Break_Off   : aliased GNAT.Strings.String_Access;
    Close_In    : aliased GNAT.Strings.String_Access;
    Concentrate : aliased GNAT.Strings.String_Access;
    Evade       : aliased GNAT.Strings.String_Access;
@@ -370,6 +371,7 @@ procedure Flock.Driver is
          Is_On ("--guard-walls", Guard_Walls.all, Team, True),
        Concentrates => Concentrates (Team),
        Closes_In => Is_On ("--close-in", Close_In.all, Team, False),
+       Breaks_Off => Is_On ("--break-off", Break_Off.all, Team, False),
        Mothership_Cost =>
          (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
        others => <>);
@@ -965,6 +967,13 @@ procedure Flock.Driver is
            & " convoy. A,B gives each team its own.",
          Argument    => "BEST");
       Define_Switch
+        (Config, Break_Off'Access,
+         Long_Switch => "--break-off=",
+         Help        =>
+           "on or off (default): whether a team that is losing leaves the"
+           & " battle for good, for battle. A,B gives each team its own.",
+         Argument    => "LEAVE");
+      Define_Switch
         (Config, Close_In'Access,
          Long_Switch => "--close-in=",
          Help        =>
@@ -1112,6 +1121,8 @@ procedure Flock.Driver is
             then World.Destroyed.Last_Index'Image & " destroyed," else "")
          & (if World.Has_Haven
             then World.Arrived.Last_Index'Image & " arrived," else "")
+         & (if World.Can_Break_Off
+            then World.Escaped.Last_Index'Image & " escaped," else "")
          & (if World.Launched_Count > 0
             then World.Launched_Count'Image & " thargons launched," else "")
          & (if World.Has_Carriers
@@ -1135,6 +1146,13 @@ procedure Flock.Driver is
                & " destroyed before they were launched");
          end if;
       end if;
+      for Team in Team_Id range 1 .. World.Last_Team loop
+         if World.Has_Broken_Off (Team) then
+            Ada.Text_IO.Put ("Team" & Team'Image & " broke off after ");
+            Real_IO.Put (World.Broke_Off_At (Team), 1, 1, 0);
+            Ada.Text_IO.Put_Line (" s");
+         end if;
+      end loop;
       if not World.Computer_Failures.Is_Empty then
          declare
             First : constant Flock.Worlds.Computer_Failure :=
@@ -1261,6 +1279,8 @@ begin
 
    if Planet and then Scenario.all /= "battle" then
       raise Usage_Error with "--planet is only for battle";
+   elsif Break_Off.all /= "" and then Scenario.all /= "battle" then
+      raise Usage_Error with "--break-off is only for battle";
    elsif Scenario.all not in "battle" | "convoy" then
       if Ships.all /= "" then
          raise Usage_Error with "--ships is only for battle and convoy";

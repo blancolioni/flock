@@ -130,6 +130,7 @@ procedure Flock_Tests is
    procedure Test_Part_Damage;
    procedure Test_Shields;
    procedure Test_Best_Side;
+   procedure Test_Breaking_Off;
    procedure Test_Turrets;
    procedure Test_Run_Length;
    procedure Test_Computers;
@@ -4264,6 +4265,52 @@ procedure Flock_Tests is
                 and then (for all Boid of World.Boids => Boid.Condition = 1.0)
                 and then not World.Has_Enemies);
       end;
+
+      declare
+         function Escapes
+           (Build  : Modular_Build;
+            Habits : Flock.Worlds.Fighter_Type)
+            return Boolean;
+         --  Whether a ship gets away from a trader that is slower
+
+         -------------
+         -- Escapes --
+         -------------
+
+         function Escapes
+           (Build  : Modular_Build;
+            Habits : Flock.Worlds.Fighter_Type)
+            return Boolean
+         is
+            World : Flock.Worlds.World_Type := Empty_World;
+            Teams : Flock.Behaviours.Team_Behaviours;
+         begin
+            World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+            World.Add_Boid
+              (New_Boid (2, (200.0, 0.0, 0.0), (1.0, 0.0, 0.0), 2));
+            World.Set_Ship (1, Build, Flock.Boids.Newtonian);
+            World.Set_Ship
+              (2, Design (Flock.Ships.Kind_Trader), Flock.Boids.Newtonian);
+            World.Set_Fighters (1, Habits);
+            World.Set_Fighters (2);
+            for Team in Team_Id range 1 .. 2 loop
+               Teams.Set_Team (Team, Flock.Scenarios.Fighter_Behaviours);
+            end loop;
+            for Step in 1 .. 400 loop
+               Flock.Simulation.Step (World, Teams, 0.1);
+            end loop;
+            return World.Escaped.Contains (1) and then not World.Contains (1);
+         end Escapes;
+
+         Leaves : constant Flock.Worlds.Fighter_Type :=
+                    (Breaks_Off => True, others => <>);
+      begin
+         Check ("computers: a ship that has to retreat can escape",
+                Escapes (With_Order (8#160012#, 1), Leaves)
+                and then not Escapes (With_Order (8#160012#, 1),
+                                      (others => <>))
+                and then not Escapes (With_Order (8#160012#, 2), Leaves));
+      end;
    end Test_Computers;
 
    -----------------
@@ -7810,6 +7857,199 @@ procedure Flock_Tests is
       end;
    end Test_Best_Side;
 
+   -----------------------
+   -- Test_Breaking_Off --
+   -----------------------
+
+   procedure Test_Breaking_Off is
+      use Flock.Builds.Modular;
+      use Flock.Ships;
+
+      Folder : constant String :=
+                 (if Ada.Directories.Exists ("ships") then "ships/"
+                  else "../ships/");
+
+      Leaves : constant Flock.Worlds.Fighter_Type :=
+                 (Shows_Best_Side => True, Breaks_Off => True, others => <>);
+      Stays  : constant Flock.Worlds.Fighter_Type :=
+                 (Shows_Best_Side => True, others => <>);
+
+      function File (Name : String) return Modular_Build
+      is (Flock.Builds.Modular.Files.Read (Folder & Name & ".ship"));
+
+      function Worn
+        (Build : Modular_Build;
+         Kind  : Ship_Kind;
+         Left  : Share_Type)
+         return Modular_Build
+      is (Create
+            (Kind,
+             [for Part of Build.Parts =>
+                (if Part.Kind = Hull
+                 then (Part with delta Worn => Part.Strength * (1.0 - Left))
+                 else Part)]));
+      --  With this share of its hull left
+
+      function Without_Missiles (Name : String) return Modular_Build;
+      --  The design in this file, but its launchers are empty
+
+      function Battle
+        (First, Second : Modular_Build;
+         Habits        : Flock.Worlds.Fighter_Type;
+         Enemy         : Flock.Worlds.Fighter_Type := Stays;
+         Steps         : Positive := 1;
+         Gap           : Real := 200.0)
+         return Flock.Worlds.World_Type;
+      --  After this many steps. The second team has these Habits, and Enemy
+      --  are those of the first. Each has two ships.
+
+      ------------
+      -- Battle --
+      ------------
+
+      function Battle
+        (First, Second : Modular_Build;
+         Habits        : Flock.Worlds.Fighter_Type;
+         Enemy         : Flock.Worlds.Fighter_Type := Stays;
+         Steps         : Positive := 1;
+         Gap           : Real := 200.0)
+         return Flock.Worlds.World_Type
+      is
+         World : Flock.Worlds.World_Type := Empty_World;
+         Teams : Flock.Behaviours.Team_Behaviours;
+      begin
+         for Id in Boid_Id range 1 .. 4 loop
+            World.Add_Boid
+              (New_Boid
+                 (Id, ((if Id <= 2 then 0.0 else Gap),
+                       100.0 * Real (Id mod 2), 0.0),
+                  (0.1, 0.0, 0.0),
+                  (if Id <= 2 then 1 else 2)));
+         end loop;
+         World.Set_Ship (1, First, Flock.Boids.Newtonian);
+         World.Set_Ship (2, Second, Flock.Boids.Newtonian);
+         World.Set_Fighters (1, Enemy);
+         World.Set_Fighters (2, Habits);
+         for Team in Team_Id range 1 .. 2 loop
+            Teams.Set_Team (Team, Flock.Scenarios.Fighter_Behaviours);
+         end loop;
+         for Step in 1 .. Steps loop
+            Flock.Simulation.Step (World, Teams, 0.1);
+         end loop;
+         return World;
+      end Battle;
+
+      ----------------------
+      -- Without_Missiles --
+      ----------------------
+
+      function Without_Missiles (Name : String) return Modular_Build is
+         Text : Ada.Strings.Unbounded.Unbounded_String;
+         File : Ada.Text_IO.File_Type;
+      begin
+         Ada.Text_IO.Open
+           (File, Ada.Text_IO.In_File, Folder & Name & ".ship");
+         while not Ada.Text_IO.End_Of_File (File) loop
+            declare
+               Line : constant String := Ada.Text_IO.Get_Line (File);
+            begin
+               Ada.Strings.Unbounded.Append
+                 (Text,
+                  (if Line'Length > 10
+                     and then Line (Line'First .. Line'First + 9)
+                              = "  missiles"
+                   then "  missiles 0" else Line)
+                  & Ada.Characters.Latin_1.LF);
+            end;
+         end loop;
+         Ada.Text_IO.Close (File);
+         return Flock.Builds.Modular.Files.Parse
+           (Ada.Strings.Unbounded.To_String (Text), Folder & Name);
+      end Without_Missiles;
+
+      Scout : constant Modular_Build := Design (Kind_Scout);
+      Wall  : constant Modular_Build := File ("ship-of-the-wall");
+      Weak  : constant Modular_Build :=
+                Worn (Wall, Kind_Capital_Ship, 0.5);
+      Half  : constant Modular_Build := Worn (Scout, Kind_Scout, 0.5);
+      Most  : constant Modular_Build := Worn (Scout, Kind_Scout, 0.8);
+   begin
+      declare
+         World : constant Flock.Worlds.World_Type :=
+                   Battle (Scout, Half, Leaves, Leaves);
+      begin
+         Check ("breaking off: a team that is losing does",
+                World.Has_Broken_Off (2)
+                and then not World.Has_Broken_Off (1)
+                and then World.Broke_Off_At (2) < 1.0
+                and then World.Is_Leaving (World.Boid (World.Find (3)))
+                and then not World.Is_Leaving (World.Boid (World.Find (1))));
+      end;
+      Check ("breaking off: but only if that is its habit",
+             not Battle (Scout, Half, Stays, Leaves).Has_Broken_Off (2)
+             and then not Battle (Scout, Half, Stays).Can_Break_Off);
+      Check ("breaking off: a team that has lost little fights on",
+             not Battle (Scout, Most, Leaves).Has_Broken_Off (2));
+      Check ("breaking off: it does not change its mind",
+             Battle (Scout, Half, Leaves, Steps => 100).Has_Broken_Off (2));
+
+      declare
+         World : constant Flock.Worlds.World_Type :=
+                   Battle (Wall, Weak, Leaves, Steps => 100);
+         Boid  : constant Flock.Boids.Boid_Type :=
+                   World.Boid (World.Find (3));
+         Way   : constant Vector_3 :=
+                   Normalise (World.Boid (1).Position - Boid.Position);
+      begin
+         Check ("breaking off: a ship with bands turns one to the enemy",
+                Boid.Hiding
+                and then World.Is_Let_Go (Boid)
+                and then abs Dot (Boid.Attitude.Up, Way) > 0.6);
+      end;
+      declare
+         World : constant Flock.Worlds.World_Type :=
+                   Battle (Design (Kind_Trader), Weak, Leaves, Steps => 1000);
+         --  Traders can hardly hurt them
+      begin
+         Check ("breaking off: then it escapes, and the battle is over",
+                World.Escaped.Contains (3)
+                and then World.Escaped.Contains (4)
+                and then not World.Contains (3)
+                and then World.Boid_Count > 0
+                and then not World.Is_Undecided);
+      end;
+
+      declare
+         Empty : constant Modular_Build := Without_Missiles ("missile-ship");
+         Both  : constant Flock.Worlds.World_Type :=
+                   Battle (Empty, Empty, Leaves, Leaves);
+         Close : constant Flock.Worlds.Fighter_Type :=
+                   (Leaves with delta Closes_In => True);
+      begin
+         Check ("breaking off: missile ships without missiles both leave",
+                Both.Has_Broken_Off (1) and then Both.Has_Broken_Off (2));
+         Check ("breaking off: but not those that come closer then",
+                not Battle (Empty, Empty, Close).Has_Broken_Off (2));
+         Check ("breaking off: nor ships that have missiles, or never do",
+                not Battle (File ("missile-ship"), File ("missile-ship"),
+                            Leaves).Has_Broken_Off (2)
+                and then not Battle (Scout, Scout, Leaves)
+                               .Has_Broken_Off (2));
+      end;
+
+      declare
+         Carrier : constant Modular_Build :=
+                     Worn (File ("carrier"), Kind_Capital_Ship, 0.5);
+         World   : constant Flock.Worlds.World_Type :=
+                     Battle (Design (Kind_Trader), Carrier, Leaves,
+                             Steps => 1500);
+      begin
+         Check ("breaking off: a carrier keeps its fighters aboard",
+                World.Sortie_Count = 0
+                and then World.Escaped.Contains (3));
+      end;
+   end Test_Breaking_Off;
+
    ------------------
    -- Test_Shields --
    ------------------
@@ -9579,6 +9819,9 @@ begin
    end if;
    if Chosen ("best_side") then
       Test_Best_Side;
+   end if;
+   if Chosen ("breaking_off") then
+      Test_Breaking_Off;
    end if;
    if Chosen ("shields") then
       Test_Shields;
