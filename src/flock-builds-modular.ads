@@ -19,7 +19,7 @@ package Flock.Builds.Modular is
    type Part_Kind is
      (Hull, Armour, Drive, Thrusters, Power_Plant, Fuel_Tank, Weapon,
       Missile_Rack, Sensors, Cargo, Shield_Generator, Hangar,
-      Band_Drive, Launcher, Computer, ECM);
+      Band_Drive, Launcher, Computer, ECM, Jump_Drive);
 
    subtype Share_Type is Real range 0.0 .. 1.0;
 
@@ -79,8 +79,9 @@ package Flock.Builds.Modular is
                end case;
             when Sensors      =>
                Sight      : Non_Negative_Real;
-            when Cargo        =>
+            when Cargo | Jump_Drive =>
                null;
+               --  Ships do not jump during a battle
             when Shield_Generator =>
                Shield     : Flock.Builds.Shields.Shield_Type;
             when Hangar       =>

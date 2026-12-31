@@ -114,39 +114,40 @@ shipyard is), or when they are installed with it.
 
 Of these you choose the `mass`, and the rest follows:
 
-| Component | Each tonne takes | Each tonne gives | Needs power |
-|---|---|---|---|
-| `hull` | | 15 m³ of room | 0.003 per m³ of room |
-| `hull` with `shape compact` | | 18 m³ of room | the same |
-| `hull` with `shape dispersed` | | 30 m³ of room, but half the strength | the same |
-| `armour` | 0.2 m³ | Protection, see below | |
-| `drive` | 6 m³ | 1400 kN | 4.2 per tonne |
-| `thrusters` | 5 m³ | 250 kN to turn with, at half the length of the ship from its centre | 2 per tonne |
-| `power-plant` | 5 m³ | 6 of power | |
-| `fuel-tank` | 14 m³ | 0.9 t of fuel | |
-| `shield-generator` | 6 m³ | 45 damage at each end for 1 t, and twice that for 4 t | 1 per tonne |
-| `computer` | 2 m³ | A speed of 40: ms of its own time in each second | 2 per tonne |
-| `cargo` | 4 m³ | | |
+| Component | Each tonne takes | Each tonne gives | Needs power | Cost per tonne |
+|---|---|---|---|---|
+| `hull` | | 15 m³ of room | 0.003 per m³ of room | 1 |
+| `hull` with `shape compact` | | 18 m³ of room | the same | 1 |
+| `hull` with `shape dispersed` | | 30 m³ of room, but half the strength | the same | 1 |
+| `armour` | 0.2 m³ | Protection, see below | | 1 |
+| `drive` | 6 m³ | 1400 kN | 4.2 per tonne | 4 |
+| `thrusters` | 5 m³ | 250 kN to turn with, at half the length of the ship from its centre | 2 per tonne | 3 |
+| `power-plant` | 5 m³ | 6 of power | | 3 |
+| `fuel-tank` | 14 m³ | 0.9 t of fuel | | 0.5 |
+| `shield-generator` | 6 m³ | 45 damage at each end for 1 t, and twice that for 4 t | 1 per tonne | 8 |
+| `computer` | 2 m³ | A speed of 40: ms of its own time in each second | 2 per tonne | 10 |
+| `cargo` | 4 m³ | | | 0.2 |
+| `jump-drive` | 5 m³ | Range, see below | 1 per tonne | 8 |
 
 A hull has a `shape`: `long` (the default), `compact` or `dispersed`. A computer has a `program`, and can
 have from 1 to 8 `copies` of its tables.
 
 These have a mass of their own:
 
-| Component | `model` | Mass (t) | Volume (m³) | Power | |
-|---|---|---|---|---|---|
-| `bridge` | `cockpit` | 3 | 30 | 0.5 | For ships with up to 300 m³ of room |
-| | `standard-bridge` | 15 | 120 | 2 | Up to 6000 m³ |
-| | `command-bridge` | 80 | 800 | 10 | Any ship |
-| `sensors` | `civilian` | 1 | 8 | 1 | Sees 200 m. A bridge alone sees 120 m |
-| | `military` | 3 | 20 | 2 | 250 m |
-| | `advanced` | 8 | 45 | 5 | 320 m |
-| `weapon` | `pulse-laser` | 2 | 15 | 2.5 | 10 damage every 0.2 s, straight ahead |
-| | `turret-laser` | 4 | 30 | 4 | 10 damage every 0.5 s |
-| | `barbette` | 10 | 80 | 10 | 50 damage every second |
-| | `point-defence` | 2 | 15 | 2 | 5 damage every 0.5 s, only at missiles |
-| `missile-rack` | | 1 each | 8 each | | As many as `missiles` says |
-| `ecm` | | 3 | 25 | 3 | Against missiles |
+| Component | `model` | Mass (t) | Volume (m³) | Power | Cost | |
+|---|---|---|---|---|---|---|
+| `bridge` | `cockpit` | 3 | 30 | 0.5 | 4 | For ships with up to 300 m³ of room |
+| | `standard-bridge` | 15 | 120 | 2 | 15 | Up to 6000 m³ |
+| | `command-bridge` | 80 | 800 | 10 | 80 | Any ship |
+| `sensors` | `civilian` | 1 | 8 | 1 | 3 | Sees 200 m. A bridge alone sees 120 m |
+| | `military` | 3 | 20 | 2 | 12 | 250 m |
+| | `advanced` | 8 | 45 | 5 | 40 | 320 m |
+| `weapon` | `pulse-laser` | 2 | 15 | 2.5 | 8 | 10 damage every 0.2 s, straight ahead |
+| | `turret-laser` | 4 | 30 | 4 | 15 | 10 damage every 0.5 s |
+| | `barbette` | 10 | 80 | 10 | 45 | 50 damage every second |
+| | `point-defence` | 2 | 15 | 2 | 10 | 5 damage every 0.5 s, only at missiles |
+| `missile-rack` | | 1 each | 8 each | | 2 each | As many as `missiles` says |
+| `ecm` | | 3 | 25 | 3 | 15 | Against missiles |
 
 All weapons but the pulse laser are turrets, and need a `mount`: `up`, `down`, `left`, `right`, `forward` or
 `back`.
@@ -156,6 +157,9 @@ All weapons but the pulse laser are turrets, and need a `mount`: `up`, `down`, `
 - Armour goes all around its hull. What counts is its thickness: with a mass of *m* tonnes on a
   surface of *A* m², it stops 1 - exp(-*m* / 0.06 *A*) of a hit. A small ship needs less of it, and
   a compact hull less than a dispersed one.
+- Jump drives take a ship to another star. The range is 1 light year for each 10% of the ship's mass that is jump
+  drives, counted with full tanks and all of its cargo. In a battle they only take up room and power.
+- Costs are in credits. They do nothing in flock, but a game can use them.
 - The damage that a component can take grows with its mass to the power 2/3.
 
 All these numbers are at the top of `src/shipyard-components.adb`.
@@ -168,7 +172,7 @@ Components contain explodium, and one that is damaged can explode:
 |---|---|
 | `fuel-tank` | 40 for each tonne of fuel that is left |
 | `power-plant` | 12 |
-| `drive`, `thrusters` | 3 |
+| `drive`, `thrusters`, `jump-drive` | 3 |
 | `hull`, `armour` | None |
 | All others | 0.2 |
 
@@ -198,5 +202,5 @@ can fly, and `Shipyard.Battles` sets up a battle.
 
 ## Not included
 
-Tech levels, costs, crew, staterooms and jump drives from High Guard. Flock has
+Tech levels, crew and staterooms from High Guard. Flock has
 carriers and ships with bands, which these designs cannot have yet.

@@ -18,6 +18,7 @@ const COLOURS = {
   band_drive: '#4f7f9f',
   launcher: '#7a3b32',
   computer: '#4a6b4f',
+  jump_drive: '#6a5488',
 };
 
 const colourOf = ({ kind }) => COLOURS[kind] ?? '#808080';

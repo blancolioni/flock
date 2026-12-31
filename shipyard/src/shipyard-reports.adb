@@ -100,6 +100,11 @@ package body Shipyard.Reports is
                Image (Design.Used),
                Image (Design.Power_Output - Design.Power_Needed));
       Put_Row ("room in hulls", "", Image (Design.Room), "");
+      Put_Line ("  cost          " & Image (Design.Cost) & " credits");
+      if Design.Jump_Range > 0.0 then
+         Put_Line ("  jump range    " & Image (Design.Jump_Range, 2)
+                   & " light years");
+      end if;
 
       for Problem in Problems'Range loop
          if Problems (Problem) then

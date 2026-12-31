@@ -588,7 +588,7 @@ Some have more, which cannot be left out unless the table says so:
 
 | Part | Property | Meaning |
 |---|---|---|
-| `hull`, `cargo` | | None. A ship needs a hull |
+| `hull`, `cargo`, `jump-drive` | | None. A ship needs a hull. Nobody jumps during a battle, so a jump drive is only something that can be hit |
 | `armour` | `protection` | Share of the damage that it stops, such as `20%` |
 | `drive` | `thrust` | In kN. 1 kN gives 1 tonne an acceleration of 1 m/s^2 |
 | `thrusters` | `torque` | In kN m. More of it turns the ship faster |

@@ -106,6 +106,14 @@ package Shipyard.Designs is
    function Mass (Design : Ship_Design) return Tonnes;
    --  With full tanks
 
+   function Cost (Design : Ship_Design) return Credits;
+
+   subtype Light_Years is Flock.Non_Negative_Real;
+
+   function Jump_Range (Design : Ship_Design) return Light_Years;
+   --  How far it can jump at once, with full tanks and all of its cargo:
+   --  1 light year for each 10% of its mass that is jump drives
+
    function Room (Design : Ship_Design) return Cubic_Metres;
    function Used (Design : Ship_Design) return Cubic_Metres;
    --  Of all hulls together

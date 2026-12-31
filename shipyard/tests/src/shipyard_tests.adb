@@ -676,6 +676,10 @@ procedure Shipyard_Tests is
                 (for all I in Design.Components'Range =>
                    Close (Shipyard.Builds.To_Build (Design).Explodium (I),
                           Explodium (Design.Components (I))))));
+      Check ("bigger components cost more",
+             Cost (Drive (4.0)) > Cost (Drive (2.0))
+             and then Close (Cost (Missile_Rack (6)),
+                             3.0 * Cost (Missile_Rack (2))));
       Check ("fuel is bulky, and armour is not",
              Volume (Fuel_Tank (1.0)) > 50.0 * Volume (Armour (1.0)));
       Check ("armour is thinner on a large ship",
@@ -689,7 +693,9 @@ procedure Shipyard_Tests is
                  Weapon (Pulse_Laser), Weapon (Turret_Laser),
                  Weapon (Barbette), Weapon (Point_Defence),
                  Missile_Rack (1), ECM] =>
-                Mass (Component) > 0.0 and then Volume (Component) > 0.0
+                Cost (Component) > 0.0
+                and then Mass (Component) > 0.0
+                and then Volume (Component) > 0.0
                 and then Strength (Component) > 0.0));
    end Test_Components;
 
@@ -711,6 +717,19 @@ procedure Shipyard_Tests is
              and then Close (Two_Hulls.Used (2), 38.0));
       Check ("mass adds up", Close (Two_Hulls.Mass, 50.0));
       Check ("room adds up", Close (Two_Hulls.Room, 450.0));
+      Check ("cost adds up",
+             Close (Two_Hulls.Cost,
+                    [for Component of Two_Hulls.Components =>
+                       Cost (Component)]'Reduce ("+", 0.0)));
+
+      Check ("a ship without a jump drive cannot jump",
+             Fighter.Jump_Range = 0.0);
+      Check ("a tenth of the mass in jump drives gives a light year",
+             Close (Fighter ([Jump_Drive (Fighter.Mass / 9.0)]).Jump_Range,
+                    1.0));
+      Check ("two jump drives do as much as one of the same mass",
+             Close (Fighter ([Jump_Drive (2.0), Jump_Drive (3.0)]).Jump_Range,
+                    Fighter ([Jump_Drive (5.0)]).Jump_Range));
 
       Check ("a good design has no problems",
              (for all Problem of Fighter.Problems => not Problem));

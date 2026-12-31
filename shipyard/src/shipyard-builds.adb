@@ -150,6 +150,8 @@ package body Shipyard.Builds is
                Copies  => Copies (Component)),
             when Cargo            =>
               (Modular.Cargo, Mass, Place, Extent, Needs, Strength, 0.0),
+            when Jump_Drive       =>
+              (Modular.Jump_Drive, Mass, Place, Extent, Needs, Strength, 0.0),
             when Bridge | Sensors =>
               (Modular.Sensors, Mass, Place, Extent, Needs, Strength, 0.0,
                Sight => Sight (Component)),

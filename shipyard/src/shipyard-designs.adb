@@ -11,6 +11,9 @@ package body Shipyard.Designs is
 
    Room_Per_Hardpoint : constant := 300.0;
 
+   Jump_Reach : constant := 10.0;
+   --  In light years, for a ship that would only be a jump drive
+
    Rounding : constant := 1.0E-9;
    --  A hull can be exactly full, so ignore a difference of this share
 
@@ -59,6 +62,13 @@ package body Shipyard.Designs is
    is ([for Item of Design.Items
         when Item.Hull = Index and then Item.Component.Kind /= Hull =>
           Item.Component]);
+
+   ----------
+   -- Cost --
+   ----------
+
+   function Cost (Design : Ship_Design) return Credits
+   is (Total (Design, Shipyard.Components.Cost'Access));
 
    -----------
    -- Count --
@@ -136,6 +146,24 @@ package body Shipyard.Designs is
 
    function Items (Design : Ship_Design) return Item_Array
    is ([for I in 1 .. Design.Items.Last_Index => Design.Items (I)]);
+
+   ----------------
+   -- Jump_Range --
+   ----------------
+
+   function Jump_Range (Design : Ship_Design) return Light_Years is
+
+      function Jump_Mass
+        (Component : Component_Type)
+         return Flock.Non_Negative_Real
+      is (if Component.Kind = Jump_Drive
+          then Shipyard.Components.Mass (Component) else 0.0);
+
+      Drives : constant Tonnes := Total (Design, Jump_Mass'Access);
+   begin
+      return (if Drives = 0.0 then 0.0
+              else Jump_Reach * Drives / Design.Mass);
+   end Jump_Range;
 
    ----------
    -- Mass --

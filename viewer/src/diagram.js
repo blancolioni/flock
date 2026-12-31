@@ -8,7 +8,7 @@ const LABEL = { width: 21, height: 8 }; // the room that one takes
 
 const LABELS = {
   band_drive: 'BND', cargo: 'CGO', computer: 'CPU', drive: 'DRV', ecm: 'ECM', fuel_tank: 'FUEL',
-  hangar: 'HGR', launcher: 'LCH', missile_rack: 'MSL', power_plant: 'PWR', sensors: 'SEN',
+  hangar: 'HGR', jump_drive: 'JMP', launcher: 'LCH', missile_rack: 'MSL', power_plant: 'PWR', sensors: 'SEN',
   shield_generator: 'SHD', thrusters: 'THR', weapon: 'WPN',
 };
 

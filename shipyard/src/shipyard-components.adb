@@ -31,7 +31,8 @@ package body Shipyard.Components is
                          Fuel_Tank        => 14.0,
                          Shield_Generator => 6.0,
                          Computer         => 2.0,
-                         Cargo            => 4.0];
+                         Cargo            => 4.0,
+                         Jump_Drive       => 5.0];
    --  Including the room to get to it. Fuel is liquid hydrogen, which is why
    --  its tanks are so large.
 
@@ -50,6 +51,19 @@ package body Shipyard.Components is
    Speed_Per_Tonne     : constant := 40.0;
    Computer_Power      : constant := 2.0;
    --  Flock wants at least 1 for each 20 of speed
+   Jump_Power          : constant := 1.0;
+
+   Cost_Per_Tonne : constant array (Chosen_Mass) of Credits :=
+                      [Hull             => 1.0,
+                       Armour           => 1.0,
+                       Drive            => 4.0,
+                       Thrusters        => 3.0,
+                       Power_Plant      => 3.0,
+                       Fuel_Tank        => 0.5,
+                       Shield_Generator => 8.0,
+                       Computer         => 10.0,
+                       Cargo            => 0.2,
+                       Jump_Drive       => 8.0];
 
    Fuel_Explodium   : constant := 40.0;
    Plant_Explodium  : constant := 12.0;
@@ -68,28 +82,29 @@ package body Shipyard.Components is
          Mass   : Tonnes;
          Volume : Cubic_Metres;
          Power  : Power_Units;
+         Cost   : Credits;
       end record;
 
    Bridges : constant array (Bridge_Size) of Model_Type :=
-               [Cockpit         => (3.0, 30.0, 0.5),
-                Standard_Bridge => (15.0, 120.0, 2.0),
-                Command_Bridge  => (80.0, 800.0, 10.0)];
+               [Cockpit         => (3.0, 30.0, 0.5, 4.0),
+                Standard_Bridge => (15.0, 120.0, 2.0, 15.0),
+                Command_Bridge  => (80.0, 800.0, 10.0, 80.0)];
 
    Bridge_Sight : constant := 120.0;
 
    Suites : constant array (Sensor_Grade) of Model_Type :=
-              [Civilian => (1.0, 8.0, 1.0),
-               Military => (3.0, 20.0, 2.0),
-               Advanced => (8.0, 45.0, 5.0)];
+              [Civilian => (1.0, 8.0, 1.0, 3.0),
+               Military => (3.0, 20.0, 2.0, 12.0),
+               Advanced => (8.0, 45.0, 5.0, 40.0)];
 
    Suite_Sight : constant array (Sensor_Grade) of Flock.Positive_Real :=
                    [Civilian => 200.0, Military => 250.0, Advanced => 320.0];
 
    Weapons : constant array (Weapon_Model) of Model_Type :=
-               [Pulse_Laser   => (2.0, 15.0, 2.5),
-                Turret_Laser  => (4.0, 30.0, 4.0),
-                Barbette      => (10.0, 80.0, 10.0),
-                Point_Defence => (2.0, 15.0, 2.0)];
+               [Pulse_Laser   => (2.0, 15.0, 2.5, 8.0),
+                Turret_Laser  => (4.0, 30.0, 4.0, 15.0),
+                Barbette      => (10.0, 80.0, 10.0, 45.0),
+                Point_Defence => (2.0, 15.0, 2.0, 10.0)];
 
    Lasers : constant array (Weapon_Model) of Flock.Ships.Laser_Type :=
               [Pulse_Laser   =>
@@ -105,8 +120,8 @@ package body Shipyard.Components is
                  (Reach => 70.0, Damage => 5.0, Interval => 0.5,
                   Turret => True, Point_Defence => True, others => <>)];
 
-   One_Missile : constant Model_Type := (1.0, 8.0, 0.0);
-   ECM_Suite   : constant Model_Type := (3.0, 25.0, 3.0);
+   One_Missile : constant Model_Type := (1.0, 8.0, 0.0, 2.0);
+   ECM_Suite   : constant Model_Type := (3.0, 25.0, 3.0, 15.0);
 
    function Model (Component : Component_Type) return Model_Type
    is (case Component.Kind is
@@ -116,7 +131,8 @@ package body Shipyard.Components is
           when Missile_Rack =>
             (One_Missile.Mass * Real (Component.Missiles),
              One_Missile.Volume * Real (Component.Missiles),
-             One_Missile.Power),
+             One_Missile.Power,
+             One_Missile.Cost * Real (Component.Missiles)),
           when ECM          => ECM_Suite,
           when Chosen_Mass  => raise Program_Error)
    with Pre => Component.Kind in Preset_Mass;
@@ -170,6 +186,15 @@ package body Shipyard.Components is
       return Flock.Computers.Copy_Count
    is (Component.Copies);
 
+   ----------
+   -- Cost --
+   ----------
+
+   function Cost (Component : Component_Type) return Credits
+   is (if Component.Kind in Chosen_Mass
+       then Component.Mass * Cost_Per_Tonne (Component.Kind)
+       else Model (Component).Cost);
+
    -----------------
    -- Description --
    -----------------
@@ -214,7 +239,8 @@ package body Shipyard.Components is
           when Hull | Armour     => 0.0,
           when Fuel_Tank         => Fuel_Explodium * Fuel (Component),
           when Power_Plant       => Plant_Explodium * Mass (Component),
-          when Drive | Thrusters => Engine_Explodium * Mass (Component),
+          when Drive | Thrusters | Jump_Drive =>
+            Engine_Explodium * Mass (Component),
           when others            => Other_Explodium * Mass (Component));
 
    ----------
@@ -240,6 +266,13 @@ package body Shipyard.Components is
       Shape : Hull_Shape := Long)
       return Component_Type
    is (Kind => Hull, Mass => Mass, Shape => Shape);
+
+   ----------------
+   -- Jump_Drive --
+   ----------------
+
+   function Jump_Drive (Mass : Component_Mass) return Component_Type
+   is (Kind => Jump_Drive, Mass => Mass);
 
    ------------------
    -- Largest_Ship --
@@ -309,6 +342,7 @@ package body Shipyard.Components is
           when Thrusters        => Component.Mass * Turning_Power,
           when Shield_Generator => Component.Mass * Shield_Power,
           when Computer         => Component.Mass * Computer_Power,
+          when Jump_Drive       => Component.Mass * Jump_Power,
           when Armour | Power_Plant | Fuel_Tank | Cargo => 0.0,
           when Preset_Mass      => Model (Component).Power);
 

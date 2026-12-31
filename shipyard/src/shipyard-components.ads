@@ -11,9 +11,10 @@ package Shipyard.Components is
    type Component_Kind is
      (Hull, Armour, Drive, Thrusters, Power_Plant, Fuel_Tank,
       Shield_Generator, Computer, Cargo,
+      Jump_Drive,
       Bridge, Sensors, Weapon, Missile_Rack, ECM);
 
-   subtype Chosen_Mass is Component_Kind range Hull .. Cargo;
+   subtype Chosen_Mass is Component_Kind range Hull .. Jump_Drive;
    subtype Preset_Mass is Component_Kind range Bridge .. ECM;
 
    type Hull_Shape is (Long, Compact, Dispersed);
@@ -57,6 +58,10 @@ package Shipyard.Components is
 
    function Shield_Generator (Mass : Component_Mass) return Component_Type;
    function Cargo (Mass : Component_Mass) return Component_Type;
+
+   function Jump_Drive (Mass : Component_Mass) return Component_Type;
+   --  Takes a ship to another star. Shipyard.Designs.Jump_Range says how far.
+   --  It does nothing in a battle.
 
    function Computer
      (Mass    : Component_Mass;
@@ -103,6 +108,9 @@ package Shipyard.Components is
    --  full of explodium, power plants have a lot, drives and thrusters a bit,
    --  and others very little. Hulls and armour are only plates, and have
    --  none.
+
+   function Cost (Component : Component_Type) return Credits;
+   --  What it costs to build
 
    function Description (Component : Component_Type) return String;
    --  Such as "turret laser (top)"

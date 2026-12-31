@@ -23,6 +23,9 @@ package Shipyard is
    subtype Power_Units is Flock.Non_Negative_Real;
    --  The same as Needs and Output in Flock.Builds.Modular
 
+   subtype Credits is Flock.Non_Negative_Real;
+   --  Only the differences between costs mean something
+
    subtype Share_Type is Real range 0.0 .. 1.0;
 
 end Shipyard;

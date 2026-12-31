@@ -54,7 +54,7 @@ package body Flock.Builds.Modular.Files is
 
    function Own_Properties (Kind : Part_Kind) return String
    is (case Kind is
-          when Hull | Cargo     => "",
+          when Hull | Cargo | Jump_Drive => "",
           when Armour           => "protection",
           when Drive            => "thrust",
           when Thrusters        => "torque",
@@ -448,7 +448,7 @@ package body Flock.Builds.Modular.Files is
             Part.Extent := Half;
 
             case Part.Kind is
-               when Hull | Cargo     =>
+               when Hull | Cargo | Jump_Drive =>
                   null;
                when Armour           =>
                   Part.Protection := Percentage ("protection");

@@ -56,7 +56,7 @@ package body Shipyard.Files is
           when Armour         => "mass",
           when Computer       => "mass program copies position size",
           when Drive | Thrusters | Power_Plant | Fuel_Tank
-             | Shield_Generator | Cargo =>
+             | Shield_Generator | Cargo | Jump_Drive =>
             "mass position size",
           when Bridge | Sensors => "model position size",
           when Weapon         => "model mount position size",
@@ -308,6 +308,8 @@ package body Shipyard.Files is
                    else 1));
             when Cargo            =>
                return Cargo (Mass);
+            when Jump_Drive       =>
+               return Jump_Drive (Mass);
             when Bridge           =>
                return Bridge (Bridge_Model);
             when Sensors          =>

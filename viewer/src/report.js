@@ -12,6 +12,7 @@ const NAMES = {
   ecm: ['ECM'],
   fuel_tank: ['fuel tank', 'fuel tanks'],
   hangar: ['hangar', 'hangars'],
+  jump_drive: ['jump drive', 'jump drives'],
   launcher: ['launcher', 'launchers'],
   missile_rack: ['missile rack', 'missile racks'],
   power_plant: ['power plant', 'power plants'],
