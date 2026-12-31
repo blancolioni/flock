@@ -1,5 +1,5 @@
 # Two turrets, shields, armour all around and a few missiles. If the first
-# computer breaks, the second takes over.
+# computer breaks, the second takes over. Another aims both guns at one target.
 
 ship Corvette
 
@@ -34,10 +34,15 @@ computer
   program   pilot.bin
   position  2.27 0 1.89
 
+computer      # aims the guns
+  mass      0.5
+  program   gunner.bin
+  position  2.27 0 0
+
 computer      # flies when there is no enemy
   mass      0.2
   program   patrol.bin
-  position  2.27 0 0
+  position  2.27 0 0.95
 
 fuel-tank     # one on each side
   mass      3
