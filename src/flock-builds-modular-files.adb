@@ -67,7 +67,7 @@ package body Flock.Builds.Modular.Files is
           when Hangar           => "fighters carries",
           when Band_Drive       => "thrust wall recharge",
           when Launcher         => "missiles tubes face",
-          when Computer         => "speed program",
+          when Computer         => "speed program copies",
           when ECM              => "energy recharge");
    --  The properties that only this kind of part has
 
@@ -162,6 +162,9 @@ package body Flock.Builds.Modular.Files is
 
       function New_Cockpit return Flock.Cockpits.Cockpit_Type;
       --  From Properties
+
+      function New_Copies return Flock.Computers.Copy_Count;
+      --  How many a computer has of its tables
 
       function New_Part return Part_Type;
       --  From Properties
@@ -406,6 +409,21 @@ package body Flock.Builds.Modular.Files is
          return Result;
       end New_Cockpit;
 
+      ----------------
+      -- New_Copies --
+      ----------------
+
+      function New_Copies return Flock.Computers.Copy_Count is
+         Count : constant Natural :=
+                   (if Properties.Contains ("copies")
+                    then Whole_Number ("copies") else 1);
+      begin
+         if Count not in Flock.Computers.Copy_Count then
+            Fail ("copies must be from 1 to 8", Properties ("copies").Line);
+         end if;
+         return Count;
+      end New_Copies;
+
       --------------
       -- New_Part --
       --------------
@@ -482,6 +500,18 @@ package body Flock.Builds.Modular.Files is
                when Computer         =>
                   Part.Speed := Positive_Property ("speed");
                   Part.Program := New_Program;
+                  Part.Copies := New_Copies;
+                  declare
+                     Least : constant Positive_Real :=
+                               Part.Speed / Speed_Per_Power;
+                  begin
+                     if not Properties.Contains ("needs") then
+                        Part.Needs := Least;
+                     elsif Part.Needs < Least - 1.0E-6 then
+                        Fail ("needs must be at least the speed / 20",
+                              Properties ("needs").Line);
+                     end if;
+                  end;
                when ECM              =>
                   Part.Store := Positive_Property ("energy");
                   Part.Energy := Part.Store;

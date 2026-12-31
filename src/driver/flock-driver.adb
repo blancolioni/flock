@@ -696,7 +696,10 @@ procedure Flock.Driver is
             elsif Part.Kind in Flock.Builds.Modular.Computer then
                Put ("Computer", Image (Part.Speed)
                     & " ms per second for a program of"
-                    & Flock.Computers.Size (Part.Program)'Image & " bytes");
+                    & Flock.Computers.Size (Part.Program)'Image & " bytes"
+                    & (if Part.Copies = 1 then ""
+                       else ", shared by" & Part.Copies'Image
+                            & " copies of its tables"));
             elsif Part.Kind in Flock.Builds.Modular.Shield_Generator then
                Put ("Shields", Image (Part.Shield.Strength)
                     & " at each end, and "

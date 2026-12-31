@@ -2367,6 +2367,7 @@ procedure Flock_Tests is
          Broken  : Part_Array := Scout.Parts;
          Hungry  : Part_Array := Scout.Parts;
          Hurt    : Part_Array := Scout.Parts;
+         Copied  : Part_Array := Scout.Parts;
          Reports : constant Part_Report_Array := Scout.Part_Reports;
       begin
          for Part of Broken loop
@@ -2388,7 +2389,7 @@ procedure Flock_Tests is
          Check ("computers: a broken one does nothing",
                 Create (Flock.Ships.Kind_Scout, Broken).Computers
                 = [(Program => Scout.Computers (1).Program,
-                    Speed   => 0.0, Health => 0.0)]);
+                    Speed   => 0.0, Health => 0.0, others => <>)]);
          Check ("computers: a damaged one is slower",
                 Close
                   (Create (Flock.Ships.Kind_Scout, Hurt).Computers (1).Speed,
@@ -2400,6 +2401,17 @@ procedure Flock_Tests is
                 Close
                   (Create (Flock.Ships.Kind_Scout, Hungry).Computers (1).Speed,
                    10.0));
+         for Part of Copied loop
+            if Part.Kind = Flock.Builds.Modular.Computer then
+               Part.Copies := 4;
+            end if;
+         end loop;
+         Check ("computers: copies of the tables share the time",
+                Close
+                  (Create (Flock.Ships.Kind_Scout, Copied).Computers (1).Speed,
+                   5.0)
+                and then Create
+                  (Flock.Ships.Kind_Scout, Copied).Computers (1).Copies = 4);
          Check ("computers: they know which part is which weapon",
                 Reports'Length = Broken'Length
                 and then
@@ -2422,6 +2434,37 @@ procedure Flock_Tests is
       Check ("computers: a program next to the design",
              Message ("speed 20" & LF & "program closest.bin")
              = "no mistake in test_boat");
+      declare
+         Start : constant String :=
+                   "speed 40" & LF & "program closest.bin" & LF;
+         Fine  : constant String := "no mistake in test_boat";
+
+         function Needs (Lines : String) return Real
+         is ([for Part of Flock.Builds.Modular.Files.Parse
+                ("ship Test boat" & LF & "hull" & LF & "mass 1" & LF
+                 & "size 1 1 1" & LF & "strength 1" & LF
+                 & "computer" & LF & "mass 1" & LF & "size 1 1 1" & LF
+                 & "strength 1" & LF & Lines, Folder & "boat").Parts
+                => Part.Needs]'Reduce ("+", 0.0));
+      begin
+         Check ("computers: a design with copies",
+                Message (Start & "copies 3") = Fine
+                and then Message (Start & "copies 8") = Fine);
+         Check ("computers: but not with none, too many or a half",
+                Message (Start & "copies 0") = Folder
+                  & "boat:12: copies must be from 1 to 8"
+                and then Message (Start & "copies 9") = Folder
+                  & "boat:12: copies must be from 1 to 8"
+                and then Message (Start & "copies 1.5") = Folder
+                  & "boat:12: copies must be a whole number");
+         Check ("computers: a fast one needs power",
+                Message (Start & "needs 2") = Fine
+                and then Message (Start & "needs 1.9") = Folder
+                  & "boat:12: needs must be at least the speed / 20"
+                and then Close (Needs (Start & "needs 3"), 3.0)
+                and then Close (Needs (Start), 2.0));
+      end;
+
       Check ("computers: a design without a speed",
              Message ("program closest.bin") = Folder
                & "boat:6: computer has no speed");
@@ -2488,11 +2531,13 @@ procedure Flock_Tests is
             Broken   : Natural := 0;
             Steps    : Natural := 3;
             Sensors  : Real := 1.0;
-            Computer : Real := 1.0)
+            Computer : Real := 1.0;
+            Copies   : Copy_Count := 1)
             return Flock.Worlds.World_Type;
          --  A scout with these computers, near its friend 2 and enemies 3 and
          --  4, after this many steps. One of them can be Broken, and its
-         --  Sensors or each Computer damaged.
+         --  Sensors or each Computer damaged. They have so many Copies of
+         --  their tables.
 
          function Ordered
            (Programs : Program_List;
@@ -2510,7 +2555,8 @@ procedure Flock_Tests is
             Broken   : Natural := 0;
             Steps    : Natural := 3;
             Sensors  : Real := 1.0;
-            Computer : Real := 1.0)
+            Computer : Real := 1.0;
+            Copies   : Copy_Count := 1)
             return Flock.Worlds.World_Type
          is
             World : Flock.Worlds.World_Type := Empty_World;
@@ -2531,6 +2577,7 @@ procedure Flock_Tests is
                                         else 10.0 * (1.0 - Computer)),
                             Speed   => 20.0,
                             Program => Programs (I),
+                            Copies  => Copies,
                             others  => <>)]);
          begin
             for I in Boid_Id range 1 .. 4 loop
@@ -2662,16 +2709,27 @@ procedure Flock_Tests is
                             Copy_Of (8#102040#, 8#160176# + 2 * Word (I))];
             --  Each lets another weapon fire at the second contact, enemy 3
 
-            function Sees (Health : Real; Steps : Positive) return Natural;
+            function Sees
+              (Health : Real;
+               Steps  : Positive;
+               Copies : Copy_Count := 1)
+               return Natural;
             --  How many of the computers find it in their tables
 
             ----------
             -- Sees --
             ----------
 
-            function Sees (Health : Real; Steps : Positive) return Natural is
+            function Sees
+              (Health : Real;
+               Steps  : Positive;
+               Copies : Copy_Count := 1)
+               return Natural
+            is
                World : constant Flock.Worlds.World_Type :=
-                         Flown (Lookouts, Steps => Steps, Computer => Health);
+                         Flown
+                           (Lookouts, Steps => Steps, Computer => Health,
+                            Copies => Copies);
             begin
                return
                  [for Weapon of World.Orders (World.Boid (1)).Weapons
@@ -2684,6 +2742,12 @@ procedure Flock_Tests is
                    and then Sees (0.2, 3) < Sees (0.5, 3)
                    and then (for all Steps in 4 .. 12 =>
                                Sees (0.5, Steps) = Sees (0.5, 3)));
+            Check ("computers: more copies of the tables lose fewer lines",
+                   Sees (0.2, 3, Copies => 8) > Sees (0.2, 3)
+                   and then (for all Copies in Copy_Count =>
+                               Sees (0.5, 3, Copies) >= Sees (0.5, 3)
+                               and then Sees (1.0, 3, Copies) = 8)
+                   and then Sees (0.5, 3, Copies => 8) = 8);
          end;
 
          declare

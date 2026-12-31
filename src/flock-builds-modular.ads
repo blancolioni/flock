@@ -90,7 +90,10 @@ package Flock.Builds.Modular is
                Speed      : Non_Negative_Real;
                Program    : Flock.Computers.Program_Type;
                --  Milliseconds of its own time that the program gets in each
-               --  second
+               --  second, if there is only one copy of its tables
+               Copies     : Flock.Computers.Copy_Count := 1;
+               --  With more of them each takes its share of the time, but
+               --  damage has to destroy the same line in all
             when ECM          =>
                Store      : Non_Negative_Real;
                Energy     : Non_Negative_Real;
@@ -119,6 +122,10 @@ package Flock.Builds.Modular is
 
    Fuel_Per_Impulse : constant := 2.0E-5;
    --  Tonnes of fuel that a drive burns to give 1 kN for a second
+
+   Speed_Per_Power : constant := 20.0;
+   --  How fast a computer can be for each unit of power that it needs. This
+   --  is for designs in files.
 
    Naked_Eye : constant := 50.0;
    --  How far a pilot can find a target without any sensors, in metres
@@ -290,7 +297,8 @@ package Flock.Builds.Modular is
    overriding function Computers
      (Build : Modular_Build)
       return Flock.Computers.Unit_Array;
-   --  With less power than its parts need, or damage, they are slower
+   --  With less power than its parts need, damage, or several copies of
+   --  their tables, they are slower
 
    overriding function Part_Reports
      (Build : Modular_Build)

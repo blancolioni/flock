@@ -31,6 +31,11 @@ package Flock.Computers is
    Max_Computers : constant := 8;
    --  How many a ship can have
 
+   Max_Copies : constant := 8;
+
+   subtype Copy_Count is Positive range 1 .. Max_Copies;
+   --  How many copies of its tables a computer keeps
+
    type Unit_Type is
       record
          Program : Program_Type;
@@ -39,6 +44,7 @@ package Flock.Computers is
          --  second. Zero if the computer does not work.
          Health  : Non_Negative_Real := 1.0;
          --  From zero for a broken one to one
+         Copies  : Copy_Count := 1;
       end record;
 
    type Unit_Array is array (Positive range <>) of Unit_Type;

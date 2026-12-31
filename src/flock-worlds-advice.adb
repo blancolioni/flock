@@ -116,8 +116,9 @@ package body Flock.Worlds.Advice is
       function Dead_Lines
         (Number : Positive)
          return Flock.Computers.Line_Set;
-      --  Which lines of the tables of this computer damage has destroyed. It
-      --  is the share of its health that is gone, and they never recover.
+      --  Which lines of the tables of this computer damage has destroyed, in
+      --  all copies of them. In each copy it is the share of its health that
+      --  is gone, and they never recover.
 
       function Stands (Unit : Computer_Record) return Boolean
       is (not Unit.Works
@@ -134,11 +135,13 @@ package body Flock.Worlds.Advice is
          return Flock.Computers.Line_Set
       is (if Units (Number).Health = 1.0 then [others => False]
           else [for I in Flock.Computers.Line_Set'Range =>
-                  Combat.Chance
-                    ((Hash (Boid.Id) * 2 ** 32
-                      + Hash (Number) * 2 ** 16 + Hash (I))
-                     xor Memory_Seed)
-                  < 1.0 - Units (Number).Health]);
+                  (for all Copy in 1 .. Units (Number).Copies =>
+                     Combat.Chance
+                       ((Hash (Boid.Id) * 2 ** 32
+                         + Hash (Number) * 2 ** 16
+                         + Hash (Copy - 1) * 2 ** 8 + Hash (I))
+                        xor Memory_Seed)
+                     < 1.0 - Units (Number).Health)]);
 
       -------------
       -- Prepare --

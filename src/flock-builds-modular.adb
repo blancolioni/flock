@@ -166,8 +166,9 @@ package body Flock.Builds.Modular is
    is ([for Part of Build.Parts when Part.Kind = Computer =>
           (Program => Part.Program,
            Speed   =>
-             Part.Speed * Build.Power * Health (Part),
-           Health  => Health (Part))]);
+             Part.Speed * Build.Power * Health (Part) / Real (Part.Copies),
+           Health  => Health (Part),
+           Copies  => Part.Copies)]);
 
    -----------
    -- Count --

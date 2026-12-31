@@ -1381,10 +1381,42 @@ Some results of earlier milestones, which were with pilots who always evaded, ar
 The conclusions still hold, but light fighters are more dangerous to a convoy, and it costs less to attack the same
 target together.
 
-### 49. Faster or more reliable ship computers
+### 49. Faster or more reliable ship computers (done)
 
-Give speed a price, and let a design run several copies of a program that vote, so that it survives a hit. See
-[issue 10](https://github.com/blancolioni/flock/issues/10).
+- **Speed costs power:** a computer needs at least 1 for each 20 of its speed. A design that says less is a mistake, and
+  one that says nothing gets that. The price goes up evenly, so two slow computers cost as much as one that is twice as fast.
+- **Copies cost speed:** a computer can keep up to 8 copies of its tables, which share its time. A line is gone when it
+  is gone in all of them. See the [README](README.md#copies-of-the-tables).
+
+The plan was that three copies of a program would vote and repair each other. That was for damage that flips bits, where
+nobody knows which copy is right. Since [milestone 43](#43-computers-that-break-done) damage leaves zeros instead, so
+one good copy is enough, and two copies already help. There is nothing to repair: the damage stays, and the copies hide it.
+
+What we found, in battles of 10 against 10 scouts that differ only in their computers. Each has a speed of 20, one copy
+and `pilot.s`, unless the table says otherwise. "Tough" ones are large and four times as strong, so that they
+live on with damage:
+
+| Computers | Against | Won | Lost | Neither |
+|---|---|---|---|---|
+| Tough, 2 copies | tough | 100 | 94 | 6 |
+| Tough, 3 copies | tough | 113 | 86 | 1 |
+| Tough, 3 copies that vote | tough | 102 | 96 | 2 |
+| Speed 60 | speed 20 | 51 | 68 | 1 |
+| Speed 60, with a larger power plant | speed 20 | 66 | 53 | 1 |
+| `closest_ada`, speed 40 | the same, speed 20 | 52 | 68 | 0 |
+| `closest_ada`, speed 40, with a larger power plant | the same, speed 20 | 67 | 52 | 1 |
+| `closest_ada`, 3 copies | the same, 1 copy | 56 | 63 | 1 |
+
+- **Speed is only worth it with power to spare.** The scout uses all that its plant gives. With a speed of 60 it has 4%
+  too little, and all its parts get slower. That costs more than the faster program gains. The larger plant in
+  the table has no more mass, so it shows what the speed itself is worth: a little, and maybe nothing.
+- **Three copies may win a few more battles, when the program has time to spare.** Two copies, and a slow program with
+  three, made no difference that is more than chance.
+- A vote would let through more damage: at half health, half of the lines are gone with three copies, as with one. In battles the
+  difference is no more than chance.
+- **Switching from one copy to three when the first hit comes** did not do better than three from the start, in 192 battles
+  of each kind. So a design has a fixed number, which is easier to understand.
+- Runs of our own designs are the same as before, byte for byte.
 
 ### 50. A mission for ship computers (done)
 

@@ -532,7 +532,7 @@ All parts have these properties:
 | `position` | Of its centre: metres forward, up and right of the centre of the ship. Default `0 0 0` |
 | `size` | Its length, height and width in metres |
 | `strength` | Damage that it can take |
-| `needs` | Power that it takes, default 0 |
+| `needs` | Power that it takes, default 0. A `computer` needs at least its `speed` / 20, which is its default |
 
 Some have more, which cannot be left out unless the table says so:
 
@@ -554,6 +554,7 @@ Some have more, which cannot be left out unless the table says so:
 | `shield-generator` | `shield`, `recharge` | Damage that the shield at each end can take, and what it gains per second |
 | `hangar` | `fighters`, `carries` | How many fighters it holds, and which: `light-fighter` or `scout`. All hangars of a ship carry the same. Its mass includes them |
 | `computer` | `speed`, `program` | Milliseconds of its own time that the [computer](#ship-computers) gets in each second, and the file with its program, from the directory of the design |
+| | `copies` | From 1 to 8 [copies of its tables](#copies-of-the-tables), default 1 |
 | `ecm` | `energy`, `recharge` | The energy that it can hold, and what it gains per second. It takes 50 to use ECM once. The team also needs `--ecm` |
 
 A ship can have any number of most parts, but at most 32 weapons, one shield generator, one ecm and 8 computers.
@@ -674,6 +675,9 @@ working computer [drifts](#damage-to-computers).
 
 With a `speed` of 20, a program gets 2 ms of its own time in each step of 0.1 s. That is about 400
 instructions. With less power than the ship needs, it gets less.
+
+Speed costs power. A computer needs at least 1 for each 20 of its `speed`: 2 for a speed of 40. Give the ship a larger
+power plant too, or everything gets slower. Only pay for it if the program needs the time.
 
 The program is loaded at address 0, and starts there. In each step the ship fills in the tables below and
 causes an interrupt at vector 100. The program does its work, and waits for the next one with `wait`. It keeps
@@ -853,6 +857,8 @@ means that it is no enemy. Look at the flags before the distance, because that i
 surprise as well, such as a top speed of zero. A program that divides by one stops. It is loaded again after 3 seconds,
 but the line is still gone.
 
+Several [copies of the tables](#copies-of-the-tables) make this less likely.
+
 The watchdog that does this only sees programs that stop. One that goes round in circles is not loaded again.
 
 When all computers of a ship are broken, nobody flies it. It drifts on with the same speed and heading, and does not
@@ -862,6 +868,22 @@ a computer is flown by its pilot, and so is one whose computer has no power.
 Sensors that are damaged, but not broken, mislead a program without telling it. For a second at a time a ship can be
 missing from the tables, or be where it was a second ago. At half health that happens to half of the ships, and to
 each in its own time. The pilot is not misled: an order to attack a ship that the tables leave out is fine.
+
+### Copies of the tables
+
+A computer can keep several copies of its tables, with a line such as `copies 3` in the design. A line of the tables is
+only gone when damage has destroyed it in all of them. But the copies share the time, so with three copies the program
+gets a third of the instructions:
+
+| Computer | Instructions in a step | Lines gone at 75% health | At 50% health |
+|---|---|---|---|
+| speed 20 | about 400 | 25% | 50% |
+| speed 20, 2 copies | about 200 | 6% | 25% |
+| speed 20, 3 copies | about 133 | 2% | 13% |
+| speed 60, 3 copies, which needs 3 of power | about 400 | 2% | 13% |
+
+Damage makes the computer slower as well. Copies do not help against that, or when it breaks. A second
+[computer](#several-computers) does.
 
 ### Messages
 
@@ -921,7 +943,8 @@ writing something, so write the word that says it is complete last.
 On each [channel](#messages) a ship sends one message to its team: that of the first computer that has one. So
 programs that talk to other ships work together if each has a channel of its own, and a spare computer uses that of
 the program it stands in for. With `line.bin`, `volley.bin` and `gunner.bin`, in that order, ships of the wall keep a
-line and attack together, without `--tactics=line` or `--concentrate=on`. Give the first a `speed` of 40.
+line and attack together, without `--tactics=line` or `--concentrate=on`. Give the first a `speed` of 40,
+which needs 2 of power.
 
 ### Programs in Ada
 
