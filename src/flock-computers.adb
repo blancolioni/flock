@@ -40,7 +40,8 @@ package body Flock.Computers is
    Boot_Time : constant := 10_000.0;
    --  Microseconds that a program gets before the first tables
 
-   --  The offsets of what is in the tables. See the README.
+   --  The offsets of what is in the tables. If one changes, change
+   --  docs/pdp11-memory-layout.md too.
 
    Ship_Time      : constant Address_Type := 8#00#;
    Ship_Contacts  : constant Address_Type := 8#04#;

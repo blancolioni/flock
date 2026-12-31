@@ -725,7 +725,7 @@ instructions. With less power than the ship needs, it gets less.
 Speed costs power. A computer needs at least 1 for each 20 of its `speed`: 2 for a speed of 40. Give the ship a larger
 power plant too, or everything gets slower. Only pay for it if the program needs the time.
 
-The program is loaded at address 0, and starts there. In each step the ship fills in the tables below and
+The program is loaded at address 0, and starts there. In each step the ship fills in the tables and
 causes an interrupt at vector 100. The program does its work, and waits for the next one with `wait`. It keeps
 its memory, so it can take several steps to think. The tables do not change until it has returned from the
 interrupt, and its orders are for the directions of the ship in those tables. A program that never lets an interrupt through
@@ -743,126 +743,15 @@ can read the tables again and again, and they are new in each step. This is all 
     tables: ...                 ; look at the tables, and give orders
             rti
 
-Addresses are octal, integers are words, and floats are IEEE singles with the low word first. The program can
-use the memory below 100000 as it likes, and cannot write to its tables.
+The program can use the memory below 100000 as it likes, and cannot write to its tables. The tables start at 100000
+and the orders at 160000. [Memory layout of ship computers](docs/pdp11-memory-layout.md) has the address and the
+meaning of everything in them. Addresses are octal, here too.
 
-| Address | What |
-|---|---|
-| 100000 | Time in seconds (float) |
-| 100004 | How many contacts there are |
-| 100006 | How many parts |
-| 100010 | The present target, or zero |
-| 100012 | Missiles left |
-| 100014 | Velocity (vector) |
-| 100030 | Which way the bow points, in the directions of the world (vector) |
-| 100044 | The same for the top of the ship |
-| 100060 | Top speed (float) |
-| 100064 | How full the fuel tanks are, from 0 to 1 (float) |
-| 100070 | How far the pilot would stay from the target, or zero for the usual distance (float) |
-| 100074 | How many missiles chase the ship |
-| 100076 | How many teammates there are among the contacts |
-| 100100 | Of the last missiles of the team, roughly how many hit, from 0 to 1 (float) |
-| 100104 | How many messages there are |
-| 100110 | Where the ship is in the world (vector, in the directions of the world) |
-| 100124 | The reach of the weapon that reaches furthest (float) |
-| 100130 | How many seconds the ship takes to turn around (float) |
-| 100134 | Flags, added up, in octal: 1 the ship retreats, 2 it has to point its bow at a target to use all its weapons, 4 it has bands, 10 there is somewhere to go, 20 it is safe there, 40 the ship should keep its course and not fly to its target |
-| 100136 | How many weapons there are |
-| 100140 | The number of the ship itself |
-| 100142 | The number of the ship that hit it last, or zero |
-| 100144 | How many seconds ago that was (float) |
-| 100150 | Where that ship was then, from where this one is now (vector) |
-| 100164 | The most that the engine can do, in m/s^2 (float) |
-| 100170 | How much damage the front can take, more or less (float) |
-| 100174 | The same for the back |
-| 100200 | How full the wall on the left is, from 0 to 1 (float) |
-| 100204 | The same for the right |
-| 100210 | Where the team should go, from where the ship is now (vector) |
-| 100224 | How close to that is close enough, in metres (float) |
-| 100230 | How many ships are left that this one should protect |
-| 100234 | Where the middle of those is, from where the ship is now (vector). It knows this from any distance |
-| 100250 | The velocity of that middle, compared with that of the ship (vector) |
-| 100264 | 1 if the ship has ECM that works, and its team uses it |
-| 100266 | Tenths of a second until it can use that again, if there is enough energy |
-| 100270 | The energy that it has for this (float) |
-| 100274 | What it takes to use it once (float) |
-| 100300 | ECM destroys all missiles within this many metres, also those of friends (float) |
-| 100304 | How many missile pods the ship tows |
-| 100306 | Tenths of a second until it can launch the next |
-| 100310 | Which computer of the ship this is, from 1, in the order of the design |
-| 100312 | How many it has, also if they are broken |
-| 101000 | Up to 64 parts of 8 bytes, in the order of the design |
-| 102000 | Up to 64 contacts of 32 bytes, nearest first |
-| 106000 | Up to 64 missiles that chase the ship, of 32 bytes, nearest first |
-| 112000 | Up to 64 teammates of 16 bytes, nearest first |
-| 114000 | Up to 64 messages of 16 bytes |
-| 116000 | Up to 32 weapons of 32 bytes. Broken ones are left out |
-| 140000 | 1000 (octal) bytes that all [computers of the ship](#several-computers) can read and write |
-| 160000 | Orders |
-| 160020 | 7 words to tell the team |
-| 160036 | The channel for messages |
-| 160040 | The velocity to steer for, and how soon |
-| 160060 | Where to point and how to roll |
-| 160112 | ECM and pods |
-| 160200 | A word for each weapon |
+An order stands until the program changes it, and zero always leaves the choice to the pilot. Most are a single
+number, such as that of the target at 160000. Those that steer and turn the ship need more explanation.
 
-A vector is three floats: forward, up and right, as in a design. `ldv` loads it at once.
-
-| In a part | What |
-|---|---|
-| 0 | Its kind: 1 hull, 2 armour, 3 drive, 4 thrusters, 5 power plant, 6 fuel tank, 7 weapon, 8 missile rack, 9 sensors, 10 cargo, 11 shield generator, 12 hangar, 13 band drive, 14 launcher, 15 computer, 16 ecm (these are decimal) |
-| 2 | How well it is, in percent. Zero is broken |
-| 4 | How full a fuel tank, shield generator, band drive or ecm is, in percent |
-| 6 | Tenths of a second until a weapon, missile rack or launcher can fire |
-
-| In a contact | What |
-|---|---|
-| 0 | Its number |
-| 2 | Flags, added up, in octal: 1 enemy, 2 large ship, 4 present target, 10 attacked by a teammate, 20 carries thargons, 40 shows a band, 100 has a lance, 200 that lance reaches us and can fire within a second, 400 one to protect |
-| 4 | The gap between the hulls, in metres (float) |
-| 10 | Where it is, from the centre of the ship to its centre (vector) |
-| 24 | Its velocity compared with that of the ship (vector) |
-
-A missile has the same as a contact, but no flags. The number is that of the missile.
-
-| In a teammate | What |
-|---|---|
-| 0 | Its number |
-| 2 | Its target, or zero |
-| 4 | Flags, added up: 1 retreats, 2 hides behind a band |
-| 6 | How well its ship is, in percent |
-| 10 | Missiles left |
-| 12 | The address of its contact, which says where it is |
-
-| In a weapon | What |
-|---|---|
-| 0 | Flags, added up, in octal: 1 turret, 2 only fires at missiles, 4 lance, 10 only fires out of the face that it is on, because of the bands |
-| 2 | Tenths of a second until it can fire |
-| 4 | Its reach, in metres (float) |
-| 10 | Which way it points at rest (vector). Zero for a turret that the ship is never in the way of |
-| 24 | The cosine of the largest angle from there at which it can fire (float) |
-
-An order stands until the program changes it, and zero always leaves the choice to the pilot:
-
-| Order | What |
-|---|---|
-| 160000 | The number of the target |
-| 160002 | 1 to launch missiles as soon as they are loaded and it is safe, 2 to keep them. If the team does not use missiles, neither does the ship |
-| 160004 | How many metres to stay from the target, between the hulls (float). Ships with classic flight cannot stop, so they come closer |
-| 160010 | 1 to roll away from waves, 2 not to. Only for ships with bands |
-| 160012 | 1 to retreat, 2 not to. A ship with nothing left to fight with always retreats. With `--break-off=on` a ship with a 1 here can escape, and one with a 2 stays when its team leaves |
-| 160014 | 1 to point the bow at the target, 2 to show it the best side. A ship that points at its target does not roll away. Only for Newtonian flight |
-| 160040 | The velocity to fly at (vector) |
-| 160054 | In how many seconds to get most of the way there (float). Zero leaves the steering to the pilot |
-| 160060 | Where to point the bow (vector). Only for Newtonian flight, like the next two |
-| 160074 | Where the top of the ship should face (vector). The ship rolls until it is as close to this as it can be |
-| 160110 | 1 to keep the bow there whatever happens, 0 to steer first when that is urgent, as a pilot does |
-| 160112 | 1 to use ECM as soon as it is ready, even if there are no missiles, 2 to save it |
-| 160114 | The same as 160002, but for pods. With 0, the order at 160002 is for the pods too |
-| 160200 | What the first weapon in the table fires at: the number of an enemy, or 177777 to hold its fire. The other weapons follow, a word for each |
-
-With the velocity and the seconds a program steers the ship. The velocity is in the directions of the ship, like the one at 100014.
-Write the seconds last, because that gives the order. The ship then remembers the velocity in the directions of the
+With the velocity at 160040 and the seconds at 160054 a program steers the ship. The velocity is in the directions of
+the ship, like the one at 100014. Write the seconds last, because that gives the order. The ship then remembers the velocity in the directions of the
 world, so that it stays the same while the ship turns. For a new velocity, write the seconds again.
 
 A ship that is steered like this does not fly to its target or destination, flee, dodge, evade, escort or keep a
@@ -870,12 +759,12 @@ line by itself: that
 is up to the program. The pilot still fires, keeps clear of rocks and other ships, stays up near a planet, and
 takes a fighter that its carrier calls back home. The bow still turns to the target when the engine is not needed.
 
-The bow and the top of the ship work in the same way: their directions are those of the ship, and stay the same in
-the world while it turns. Writing the last float of a vector gives the order, so `stv` always does. A vector of
+The bow, at 160060, and the top of the ship, at 160074, work in the same way: their directions are
+those of the ship, and stay the same in the world while it turns. Writing the last float of a vector gives the order, so `stv` always does. A vector of
 zeros leaves it to the pilot. The length does not matter. While the bow is held with a 1 at 160110, a small ship
 does not turn to avoid a collision either.
 
-A weapon that has a target still aims by itself. If it cannot hit that target, because the ship is in the way or it is
+A weapon that has a target, from the orders at 160200, still aims by itself. If it cannot hit that target, because the ship is in the way or it is
 too far away, it does what the pilot wants, just as with 0. A target comes before missiles, so use 0 when the guns
 have to shoot those down. Weapons that only fire at missiles have no other targets, but can hold their fire, and a
 lance only fires at a ship that shows it a wall. When a weapon breaks, those after it move up in the table.
@@ -1005,7 +894,7 @@ in the folders next to this one. If they are elsewhere, set `MINERVA` and `MACRO
 Windows, use Git Bash.
 
 The procedure is called in each step, with `ships/start.s` around it. Its variables are new each time. Use
-aspects for the tables and the orders, with the addresses from above:
+aspects for the tables and the orders, with [their addresses](docs/pdp11-memory-layout.md):
 
     procedure Dodge is
        Incoming : Integer with Address => 8#100074#;

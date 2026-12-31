@@ -9,7 +9,7 @@ package Flock.Computers is
    --  for each ship. Each is a PDP-11 with floating point and a program of
    --  its own, which finds what the ship knows in tables in its memory, and
    --  leaves its orders there. Only this package knows about the emulator.
-   --  The README describes the tables.
+   --  docs/pdp11-memory-layout.md describes the tables.
 
    Program_Size : constant := 8#100000#;
    --  How many bytes there are for a program, its data and its stack
