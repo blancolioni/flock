@@ -91,6 +91,11 @@ package Fragile_Builds is
       return Flock.Ships.Condition_Type
    is (1.0);
 
+   overriding function Speed_Left
+     (Build : Fragile_Build)
+      return Non_Negative_Real
+   is (Real'Last);
+
    overriding function Fighters (Build : Fragile_Build) return Natural
    is (0);
 

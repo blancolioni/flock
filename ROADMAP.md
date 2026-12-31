@@ -59,6 +59,7 @@ that measure whether the flock does what it should.
   `--ships=ships/carrier.ship`)
 - Milestone 20, ships of the wall (`--ships=ships/ship-of-the-wall.ship`,
   `--tactics=line`, `--roll-away`)
+- Milestone 22, saving fuel (`delivery`, `--save-fuel`)
 - Milestone 25, fuel, missiles and pods in the cockpit (no options)
 - Milestone 26, rolling with the waves (`--roll-away`, `--ships=ships/missile-ship.ship`)
 - Milestone 28, walls that bend beams (no options)
@@ -587,11 +588,45 @@ are exactly the same as before: 27 runs of all kinds gave the same files, byte f
 - There is no grid. Boids start close together and look 50 m or more around them, so most of them
   are in range of each other. Going through the small list is only a few percent of the time.
 
-### 22. Saving fuel
+### 22. Saving fuel (done)
 
-The second half of milestone 15. Pilots do not know yet that their fuel can run out. With
-little of it they should coast more, use gravity, slow down in an atmosphere, and turn back
-in time.
+The second half of milestone 15. With `--save-fuel=on`, pilots with little fuel coast, use gravity,
+slow down in an atmosphere, and turn back in time. [The README](README.md#saving-fuel) says how.
+
+- What counts is not how full a tank is, but by how much the ship can still change its speed. For a
+  trader that is about 50 m/s for each percent. A pilot starts to save when it has less than three
+  times what its trip usually takes.
+- Coasting, gravity and air are not three habits but one. The pilot predicts the path of its ship
+  with the engine off, and looks for the smallest burn that makes it end at the port. The
+  predictions know about gravity and air, so the pilots use both without being told to.
+- The new scenario `delivery` has two teams with the same trip around the planet. With 4 seeds and 12
+  ships in each team, this many arrived, and this is what those had left of their fuel:
+
+  | Fuel | Saving | Left | Not saving | Left |
+  |---|---|---|---|---|
+  | 0.3% | 40 of 48 | 10% | 0 of 48 | |
+  | 0.4% | 48 of 48 | 31% | 0 of 48 | |
+  | 0.8% | 48 of 48 | 64% | 0 of 48 | |
+  | 1.0% | 48 of 48 | 70% | 28 of 48 | 4% |
+  | 1.5% | 48 of 48 | 79% | 48 of 48 | 31% |
+
+- Those that save fuel also get there sooner: after about 60 s, and not 97. They fall most of the
+  way, and reach 14 m/s where the others fly at 8. They have their engine off for about 80% of
+  the time.
+- Without air the same kind of trip takes half as much fuel again, 21 m/s and not 14.
+- The first version always chose the way that took the least fuel. That is the slowest way there is,
+  and in a convoy the raiders had more time. Now a pilot weighs time against the share of its
+  fuel that it would use.
+- Fighters with small tanks used to go back to their carrier almost as soon as they were out,
+  because a fifth of a small tank is nothing. In 3 battles of a carrier with 2% fuel against two
+  cruisers they flew 150 sorties, and came back from all of them. With `--save-fuel=on` they flew
+  60, and stayed with the enemy. That did not win any of these battles. None of them ran out of fuel on
+  the way home, except when a shot broke their tanks.
+- In a convoy there is little to save. With 0.1% fuel and one raider, 17 of 18 traders
+  arrived and not 12. With more fuel there is no difference.
+- Pilots without a haven or a carrier still fly until their tanks are empty, because they have
+  nowhere to go. A pilot that has a rock straight ahead, and no gravity to bend its path, flies as
+  usual until it is past it.
 
 ### 23. A cockpit view (done)
 

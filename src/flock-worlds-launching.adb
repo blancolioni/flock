@@ -1,5 +1,6 @@
 with Flock.Builds.Elite;
 with Flock.Ships;
+with Flock.Worlds.Saving;
 
 package body Flock.Worlds.Launching is
 
@@ -7,7 +8,8 @@ package body Flock.Worlds.Launching is
    use type Flock.Boids.Flight_Model;
 
    Little_Fuel : constant := 0.2;
-   --  The share of its fuel with which a fighter goes back
+   --  The share of its fuel with which a fighter goes back, unless it is its
+   --  habit to save fuel
 
    Damaged : constant := 0.5;
    --  The condition with which it does. That is well before pilots without a
@@ -349,7 +351,10 @@ package body Flock.Worlds.Launching is
                     or else Boid.Retreating
                     or else Boid.Condition < Damaged
                     or else Boid.Idle > Boredom
-                    or else World.Builds (Boid.Id).Fuel_Share < Little_Fuel
+                    or else
+                      (if World.Fighters (Boid.Team).Saves_Fuel
+                       then Saving.Must_Return (World, Boid)
+                       else World.Builds (Boid.Id).Fuel_Share < Little_Fuel)
                     or else (Boid.Missiles = 0
                              and then World.Builds (Boid.Home).Fighter
                                         .Missiles > 0));

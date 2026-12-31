@@ -6,9 +6,12 @@ package Flock.Routes is
 
    type Waypoint_Type is
       record
-         Position : Flock.Vectors.Vector_3;
-         Radius   : Positive_Real := 1.0;
+         Position  : Flock.Vectors.Vector_3;
+         Radius    : Positive_Real := 1.0;
          --  A team has arrived when its centre is within Radius of Position
+         Max_Speed : Positive_Real := Real'Last;
+         --  If this is a haven, boids that are faster cannot stop there, and
+         --  have not arrived
       end record;
 
    package Waypoint_Vectors is

@@ -62,7 +62,8 @@ package body Flock.Behaviours is
       Behaviour : Behaviour_Interface'Class;
       Weight    : Real;
       Priority  : Positive := Positive'Last;
-      Tactical  : Boolean  := False)
+      Tactical  : Boolean  := False;
+      Coasts    : Boolean  := False)
    is
    begin
       List.Items.Append
@@ -70,7 +71,8 @@ package body Flock.Behaviours is
            (Behaviour => Behaviour_Holders.To_Holder (Behaviour),
             Weight    => Weight,
             Priority  => Priority,
-            Tactical  => Tactical));
+            Tactical  => Tactical,
+            Coasts    => Coasts));
    end Append;
 
    -----------------
@@ -128,7 +130,10 @@ package body Flock.Behaviours is
       Sums   : Priority_Maps.Map;
       Result : Vector_3 := Zero;
    begin
-      for Item of List.Items when not (Steers and then Item.Tactical) loop
+      for Item of List.Items
+        when not (Steers and then Item.Tactical)
+          and then (Item.Coasts or else not Boid.Coasting)
+      loop
          declare
             Force : constant Vector_3 :=
                       Item.Weight

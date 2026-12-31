@@ -81,6 +81,15 @@ package Flock.Boids is
          --  How alarmed the boid is, and where it thinks the hunter is
          Rest       : Non_Negative_Real := 0.0;
          --  Seconds until a hunter that has caught something hunts again
+         Low_On_Fuel : Boolean                := False;
+         Coasting    : Boolean                := False;
+         Burn        : Flock.Vectors.Vector_3;
+         Arrive_At   : Real                   := Never;
+         Plan_At     : Real                   := Never;
+         --  Whether its pilot has decided to save fuel, and has a plan to
+         --  reach its haven by mostly coasting. If so, by how much its
+         --  velocity still has to change now, and when it will be there. If
+         --  there is no plan, or it is going well, when to look again.
 
          --  The rest is only for fighters. Ids are zero if there is none.
          Reloads    : Reload_Array      := [others => 0.0];

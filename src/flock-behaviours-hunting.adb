@@ -58,7 +58,8 @@ package body Flock.Behaviours.Hunting is
          return Flock.Behaviours.Goals.Goal_Behaviour'
            (Speed            => Behaviour.Patrol_Speed,
             Slowing_Distance => 20.0,
-            Response_Time    => 5.0).Force (Boid, Gravity, World);
+            Response_Time    => 5.0,
+            others           => <>).Force (Boid, Gravity, World);
       else
          return (Normalise (Aim) * Pace - Boid.Velocity)
            * (Boid.Mass / Behaviour.Response_Time);

@@ -166,7 +166,8 @@ package Flock.Builds.Modular is
      (Build : Modular_Build;
       Share : Share_Type)
       return Modular_Build;
-   --  The same ship with its tanks filled up to Share
+   --  The same ship with its tanks filled up to Share, and those of the
+   --  fighters that it carries as well
 
    function With_Shields (Build : Modular_Build) return Modular_Build
    with Pre => Count (Build.Parts, Shield_Generator) = 0;
@@ -280,6 +281,12 @@ package Flock.Builds.Modular is
      (Build : Modular_Build)
       return Flock.Ships.Condition_Type;
 
+   overriding function Speed_Left
+     (Build : Modular_Build)
+      return Non_Negative_Real
+   is (Build.Fuel / (Build.Mass * Fuel_Per_Impulse));
+   --  A little less than the truth, because it gets lighter
+
    overriding function Fighters (Build : Modular_Build) return Natural;
 
    overriding function Fighter
@@ -318,6 +325,8 @@ private
          Cockpit : Flock.Cockpits.Cockpit_Type;
          Fights_At : Non_Negative_Real := 0.0;
          --  See Flock.Ships.Performance_Type
+         Fighter_Fuel : Share_Type := 1.0;
+         --  How full the tanks of the fighters in its hangars are
       end record;
 
    function Cockpit

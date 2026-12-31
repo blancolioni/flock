@@ -5,6 +5,10 @@ package Flock.Behaviours.Goals is
          Speed            : Positive_Real;
          Slowing_Distance : Positive_Real;
          Response_Time    : Positive_Real;
+         Goes_Round       : Boolean           := False;
+         Clearance        : Non_Negative_Real := 0.0;
+         --  Whether to go round bodies with gravity that are in the way, and
+         --  how far from their surface
       end record;
    --  Fly to the present waypoint of the boid's team at Speed, or as fast
    --  as its ship can if that is slower. It slows down within

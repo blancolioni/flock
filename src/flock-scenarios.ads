@@ -211,6 +211,35 @@ package Flock.Scenarios is
    --  False, each flies on its own. If Fights is True, they first attack
    --  enemies that they see.
 
+   Port_Height : constant := 25.0;
+   Port_Speed  : constant := 8.0;
+
+   function Delivery
+     (Sizes : Team_Sizes;
+      Seed  : Integer)
+      return Flock.Worlds.World_Type
+   with Pre => Sizes'First = 1;
+   --  Each team starts at rest, high above the planet of Planet_Encounter,
+   --  and has to reach a port nearly halfway round it. The port is low in the
+   --  atmosphere, and boids can only stop there if they are no faster than
+   --  Port_Speed. The teams start evenly spread around the planet, so
+   --  they have the same trip and do not meet. Boids have Natural_Senses.
+   --  Put the teams in ships with Newtonian flight, and call
+   --  World.Set_Fighters for each with Delivery_Habits.
+
+   function Delivery_Habits
+     (Habits : Flock.Worlds.Fighter_Type := (others => <>))
+      return Flock.Worlds.Fighter_Type
+   is ((Habits with delta
+          Side => 1, Keeps_Course => True, Retreat_At => 0.0));
+   --  Habits, for teams that do not fight
+
+   function Delivery_Behaviours
+     (Character : Character_Type := (Plain with delta Real_Size => True))
+      return Flock.Behaviours.Behaviour_List;
+   --  Flying around the planet to the port, while cancelling gravity. Pilots
+   --  who save fuel do that in their own way.
+
    function Carried_Behaviours
      (Character : Character_Type := (Plain with delta Real_Size => True);
       Flocking  : Boolean        := True;

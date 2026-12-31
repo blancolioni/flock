@@ -110,6 +110,11 @@ package Flock.Builds.Elite is
       return Flock.Ships.Condition_Type
    is (1.0);
 
+   overriding function Speed_Left
+     (Build : Elite_Build)
+      return Non_Negative_Real
+   is (Real'Last);
+
    overriding function Fighters (Build : Elite_Build) return Natural
    is (0);
 

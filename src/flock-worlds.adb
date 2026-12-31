@@ -1,6 +1,7 @@
 with Flock.Worlds.Combat;
 with Flock.Worlds.Missile_Combat;
 with Flock.Worlds.Rocks;
+with Flock.Worlds.Saving;
 
 package body Flock.Worlds is
 
@@ -149,7 +150,8 @@ package body Flock.Worlds is
         or else (Boid.Ship.Acceleration > 0.0 and then not Boid.Inert)
         or else (Dot (Offset, Boid.Velocity) > 0.0
                  and then Miss_Distance (Offset, Normalise (Boid.Velocity))
-                          <= Haven.Radius);
+                          <= Haven.Radius)
+        or else Boid.Coasting;
    end Can_Arrive;
 
    --------------------
@@ -1026,6 +1028,7 @@ package body Flock.Worlds is
       Count_Contacts (World);
       Update_Journeys (World);
       Update_Alarm (World, Time_Step);
+      Saving.Plan (World, Time_Step);
 
       World.Step_Count := @ + 1;
       World.Time := @ + Time_Step;
@@ -1207,7 +1210,14 @@ package body Flock.Worlds is
             begin
                if Norm (Haven.Position - World.Boids (I).Position)
                  <= Haven.Radius
+                 and then Norm (World.Boids (I).Velocity) <= Haven.Max_Speed
                then
+                  World.Arrivals.Append
+                    (Arrival_Type'
+                       (Boid => World.Boids (I).Id,
+                        Team => World.Boids (I).Team,
+                        Time => World.Time,
+                        Fuel => World.Fuel_Share (World.Boids (I).Id)));
                   World.Arrived.Append (World.Boids (I).Id);
                   Remove_Boid (World, I);
                end if;

@@ -175,6 +175,12 @@ package Flock.Worlds is
          --  when its ships fight from far away and have no missiles left. A
          --  ship that an enemy cannot see any more has escaped. One that its
          --  computer orders to retreat can also escape then.
+         Saves_Fuel          : Boolean := False;
+         --  Whether pilots with Newtonian flight know that their fuel can run
+         --  out. With little of it, those who have a haven coast there as far
+         --  as they can (see Flock.Worlds.Saving). Fighters go back to their
+         --  carrier when they have just enough left for that, and not when
+         --  their tanks are a fifth full.
       end record;
 
    procedure Set_Fighters
@@ -442,6 +448,22 @@ package Flock.Worlds is
    function Arrived (World : World_Type) return Boid_Id_Vectors.Vector;
    --  The boids that have reached their haven so far, in order. These are
    --  removed as well, and not counted as lost.
+
+   type Arrival_Type is
+      record
+         Boid : Boid_Id;
+         Team : Team_Id;
+         Time : Non_Negative_Real;
+         Fuel : Flock.Ships.Condition_Type;
+         --  How full its tanks still were
+      end record;
+
+   package Arrival_Vectors is
+     new Ada.Containers.Vectors (Positive, Arrival_Type);
+
+   function Arrivals (World : World_Type) return Arrival_Vectors.Vector;
+   --  More about the boids in Arrived, without fighters that were aboard
+   --  others
 
    function Escaped (World : World_Type) return Boid_Id_Vectors.Vector;
    --  The ships that have got away from a battle so far, in order. These are
@@ -764,6 +786,7 @@ private
          Havens     : Team_Sets.Set;
          --  Teams whose goal is one
          Arrived    : Boid_Id_Vectors.Vector;
+         Arrivals   : Arrival_Vectors.Vector;
          Escaped    : Boid_Id_Vectors.Vector;
          Missiles   : Flock.Missiles.Missile_Vectors.Vector;
          Blasts     : Blast_Vectors.Vector;
@@ -987,6 +1010,9 @@ private
 
    function Arrived (World : World_Type) return Boid_Id_Vectors.Vector
    is (World.Arrived);
+
+   function Arrivals (World : World_Type) return Arrival_Vectors.Vector
+   is (World.Arrivals);
 
    function Escaped (World : World_Type) return Boid_Id_Vectors.Vector
    is (World.Escaped);

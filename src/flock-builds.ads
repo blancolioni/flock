@@ -130,6 +130,13 @@ package Flock.Builds is
       is abstract;
    --  How full its tanks are, or one if it does not need fuel
 
+   function Speed_Left
+     (Build : Build_Interface)
+      return Non_Negative_Real
+      is abstract;
+   --  By how much it can still change its speed in all with the fuel that it
+   --  has, in m/s, or Real'Last if it does not need fuel
+
    function Fighters (Build : Build_Interface) return Natural is abstract;
    --  How many fighters with a pilot its hangars have room for. Hangars that
    --  are broken do not count.

@@ -131,6 +131,7 @@ procedure Flock_Tests is
    procedure Test_Shields;
    procedure Test_Best_Side;
    procedure Test_Breaking_Off;
+   procedure Test_Saving_Fuel;
    procedure Test_Turrets;
    procedure Test_Run_Length;
    procedure Test_Computers;
@@ -4510,7 +4511,7 @@ procedure Flock_Tests is
       end;
 
       Route.Waypoints.Append
-        (Flock.Routes.Waypoint_Type'((20.0, 0.0, 0.0), 5.0));
+        (Flock.Routes.Waypoint_Type'((20.0, 0.0, 0.0), 5.0, others => <>));
       World := Empty_World;
       World.Add_Boid (New_Boid (1, Zero, (10.0, 0.0, 0.0)));
       World.Add_Boid (New_Boid (2, Zero, (0.0, 10.0, 0.0)));
@@ -6198,7 +6199,8 @@ procedure Flock_Tests is
       Goals : constant Flock.Behaviours.Goals.Goal_Behaviour :=
                 (Speed            => 8.0,
                  Slowing_Distance => 20.0,
-                 Response_Time    => 2.0);
+                 Response_Time    => 2.0,
+                 others           => <>);
       World : Flock.Worlds.World_Type := Empty_World;
       Route : Flock.Routes.Route_Type;
 
@@ -6214,7 +6216,7 @@ procedure Flock_Tests is
    begin
       Check ("no route, no force", Force (Zero) = Zero);
       Route.Waypoints.Append
-        (Flock.Routes.Waypoint_Type'((100.0, 0.0, 0.0), 1.0));
+        (Flock.Routes.Waypoint_Type'((100.0, 0.0, 0.0), 1.0, others => <>));
       World.Set_Route (1, Route);
       Check ("head for the goal", Close (Force (Zero), (8.0, 0.0, 0.0)));
       Check ("on course at full speed: coast",
@@ -8050,6 +8052,348 @@ procedure Flock_Tests is
       end;
    end Test_Breaking_Off;
 
+   ----------------------
+   -- Test_Saving_Fuel --
+   ----------------------
+
+   procedure Test_Saving_Fuel is
+      use Flock.Builds.Modular;
+      use Flock.Ships;
+
+      Trader : constant Modular_Build := Design (Kind_Trader);
+      Port   : constant Vector_3 := (190.0, 110.0, 0.0);
+      --  Low above the planet
+
+      type Trip_Type is
+         record
+            Arrived  : Natural := 0;
+            Lost     : Natural := 0;
+            Used     : Real    := 0.0;
+            --  Fuel that those that arrived used, in m/s for each
+            Coasted  : Real    := 0.0;
+            --  The share of the time that engines were off
+            Fastest  : Real    := 0.0;
+            Finish   : Real    := 0.0;
+            World    : Flock.Worlds.World_Type;
+         end record;
+
+      function Fly
+        (Start      : Flock.Worlds.World_Type;
+         Fuel       : Share_Type;
+         Saves      : Boolean;
+         Behaviours : Flock.Behaviours.Behaviour_List;
+         Steps      : Positive := 2_000)
+         return Trip_Type;
+      --  Let the traders of team 1 fly to their haven
+
+      function Delivery
+        (Fuel  : Share_Type;
+         Saves : Boolean;
+         Seed  : Positive := 1)
+         return Trip_Type
+      is (Fly (Flock.Scenarios.Delivery ([1 => 6], Seed), Fuel, Saves,
+               Flock.Scenarios.Delivery_Behaviours
+                 (Flock.Scenarios.Ship_Character (Kind_Trader))));
+
+      function Lone_Trip
+        (Has_Air  : Boolean;
+         Position : Vector_3)
+         return Trip_Type;
+      --  One trader that saves fuel, around a planet with or without air
+
+      function Convoy_Trip
+        (Rock     : Boolean;
+         Velocity : Vector_3 := Zero)
+         return Trip_Type;
+      --  One that flies 400 m without gravity, possibly with a rock halfway
+
+      function Turns_Back
+        (Speed_Left : Real;
+         Saves      : Boolean;
+         Speed      : Real := 0.0)
+         return Boolean;
+      --  Whether a light fighter goes home that is 150 m from its carrier,
+      --  flies away from it at Speed, and can change its speed by Speed_Left
+
+      -----------------
+      -- Convoy_Trip --
+      -----------------
+
+      function Convoy_Trip
+        (Rock     : Boolean;
+         Velocity : Vector_3 := Zero)
+         return Trip_Type
+      is
+         World : Flock.Worlds.World_Type := Empty_World;
+         Route : Flock.Routes.Route_Type;
+      begin
+         Route.Waypoints.Append
+           (Flock.Routes.Waypoint_Type'
+              ((400.0, 0.0, 0.0), 20.0, others => <>));
+         if Rock then
+            World.Add_Obstacle
+              ((Id       => 1,
+                Position => (200.0, 1.0, 0.0),
+                Radius   => 15.0,
+                others   => <>));
+         end if;
+         World.Add_Boid (New_Boid (1, Zero, Velocity));
+         World.Set_Route (1, Route);
+         World.Set_Haven (1);
+         return Fly
+           (World, 0.006, True,
+            Flock.Scenarios.Convoy_Behaviours
+              (Flock.Scenarios.Ship_Character (Kind_Trader)));
+      end Convoy_Trip;
+
+      ---------
+      -- Fly --
+      ---------
+
+      function Fly
+        (Start      : Flock.Worlds.World_Type;
+         Fuel       : Share_Type;
+         Saves      : Boolean;
+         Behaviours : Flock.Behaviours.Behaviour_List;
+         Steps      : Positive := 2_000)
+         return Trip_Type
+      is
+         Build  : constant Modular_Build := Trader.With_Fuel (Fuel);
+         Teams  : Flock.Behaviours.Team_Behaviours;
+         Burnt  : Natural := 0;
+         Total  : Natural := 0;
+      begin
+         Teams.Set_Team (1, Behaviours);
+         return Trip : Trip_Type := (World => Start, others => <>) do
+            Trip.World.Set_Ship (1, Build, Flock.Boids.Newtonian);
+            Trip.World.Set_Fighters
+              (1, Flock.Scenarios.Delivery_Habits
+                    ((Saves_Fuel => Saves, others => <>)));
+            for Step in 1 .. Steps loop
+               exit when Trip.World.Boid_Count = 0;
+               Flock.Simulation.Step (Trip.World, Teams, Time_Step => 0.1);
+               for Boid of Trip.World.Boids loop
+                  Total := @ + 1;
+                  Burnt := @ + (if Boid.Engine > 0.0 then 1 else 0);
+                  Trip.Fastest := Real'Max (@, Norm (Boid.Velocity));
+               end loop;
+            end loop;
+            Trip.Arrived := Trip.World.Arrivals.Last_Index;
+            Trip.Lost := Trip.World.Lost_Count;
+            Trip.Coasted := 1.0 - Real (Burnt) / Real (Total);
+            for Arrival of Trip.World.Arrivals loop
+               Trip.Used := @
+                 + (Fuel - Arrival.Fuel) / Fuel * Build.Speed_Left
+                   / Real (Trip.Arrived);
+               Trip.Finish := Arrival.Time;
+            end loop;
+         end return;
+      end Fly;
+
+      ---------------
+      -- Lone_Trip --
+      ---------------
+
+      function Lone_Trip
+        (Has_Air  : Boolean;
+         Position : Vector_3)
+         return Trip_Type
+      is
+         World : Flock.Worlds.World_Type :=
+                   Flock.Worlds.Create
+                     (Flock.Gravity.Point_Mass_Gravity'(null record));
+         Route : Flock.Routes.Route_Type;
+         Boid  : Flock.Boids.Boid_Type := New_Boid (1, Position);
+      begin
+         World.Add_Obstacle
+           ((Id         => 1,
+             Radius     => Flock.Scenarios.Planet_Radius,
+             Mu         => Flock.Scenarios.Planet_Mu,
+             Atmosphere =>
+               (Surface_Density => (if Has_Air then 1.2 else 0.0),
+                Scale_Height    => 15.0,
+                Height          => 60.0),
+             others     => <>));
+         Route.Waypoints.Append
+           (Flock.Routes.Waypoint_Type'
+              (Port, 25.0, Flock.Scenarios.Port_Speed));
+         Boid.Drag_Area := 0.03;
+         World.Add_Boid (Boid);
+         World.Set_Route (1, Route);
+         World.Set_Haven (1);
+         return Fly
+           (World, 0.01, True,
+            Flock.Scenarios.Delivery_Behaviours
+              (Flock.Scenarios.Ship_Character (Kind_Trader)));
+      end Lone_Trip;
+
+      ----------------
+      -- Turns_Back --
+      ----------------
+
+      function Turns_Back
+        (Speed_Left : Real;
+         Saves      : Boolean;
+         Speed      : Real := 0.0)
+         return Boolean
+      is
+         Distance : constant := 150.0;
+         Folder : constant String :=
+                    (if Ada.Directories.Exists ("ships") then "ships/"
+                     else "../ships/");
+         Habits : constant Flock.Worlds.Fighter_Type :=
+                    (Saves_Fuel => Saves, others => <>);
+         World  : Flock.Worlds.World_Type := Empty_World;
+         Teams  : Flock.Behaviours.Team_Behaviours;
+         Ship   : Flock.Boids.Boid_Type :=
+                    New_Boid (2, (Distance, 0.0, 0.0), (Speed, 0.0, 0.0));
+      begin
+         World.Add_Boid (New_Boid (1, Zero));
+         World.Set_Ship
+           (1, Flock.Builds.Modular.Files.Read (Folder & "carrier.ship"),
+            Flock.Boids.Newtonian);
+         World.Add_Boid (New_Boid (3, (2_000.0, 0.0, 0.0), Team => 2));
+         --  Too far away to fire
+         World.Set_Ship (2, Trader, Flock.Boids.Newtonian);
+         declare
+            Build : constant Modular_Build :=
+                      Design (Kind_Light_Fighter).With_Fuel
+                        (Speed_Left / Design (Kind_Light_Fighter).Speed_Left);
+         begin
+            Flock.Boids.Board (Ship, Build, Flock.Boids.Newtonian);
+            Ship.Home := 1;
+            World.Add_Boid (Ship, Build);
+         end;
+         World.Set_Fighters (1, Habits);
+         World.Set_Fighters (2);
+         for Step in 1 .. 2 loop
+            Flock.Simulation.Step (World, Teams, Time_Step => 0.1);
+         end loop;
+         return World.Boid (World.Find (2)).Returning;
+      end Turns_Back;
+
+   begin
+      declare
+         Burning : Modular_Build := Trader.With_Fuel (0.01);
+         Before  : constant Real := Burning.Speed_Left;
+      begin
+         Burning.Use_Engine (2.0, 5.0);
+         Check ("saving fuel: a ship knows by how much its speed can change",
+                abs (Before - Burning.Speed_Left - 10.0) < 0.1
+                and then Trader.With_Fuel (0.0).Speed_Left = 0.0
+                and then Elite.Viper.Speed_Left = Real'Last);
+      end;
+
+      declare
+         Little : constant Trip_Type := Delivery (0.006, Saves => True);
+         Usual  : constant Trip_Type := Delivery (0.006, Saves => False);
+         More   : constant Trip_Type := Delivery (0.015, Saves => True);
+         Usual2 : constant Trip_Type := Delivery (0.015, Saves => False);
+      begin
+         Ada.Text_IO.Put_Line
+           ("  with little fuel" & Little.Arrived'Image & " savers and"
+            & Usual.Arrived'Image & " others arrived; with more, they used"
+            & Integer (More.Used)'Image & " and" & Integer (Usual2.Used)'Image
+            & " m/s, and coasted" & Integer (100.0 * More.Coasted)'Image
+            & " and" & Integer (100.0 * Usual2.Coasted)'Image
+            & "% of the time");
+         Check ("saving fuel: ships arrive with fuel that is too little for"
+                & " others",
+                Little.Arrived = 6 and then Usual.Arrived = 0
+                and then Usual.Lost = 6);
+         Check ("saving fuel: with enough for all, they use less than half",
+                More.Arrived = 6 and then Usual2.Arrived = 6
+                and then More.Used < 0.5 * Usual2.Used);
+         Check ("saving fuel: they coast most of the time",
+                More.Coasted > 0.6 and then Usual2.Coasted < 0.3);
+         Check ("saving fuel: gravity makes them faster than others",
+                More.Fastest > Usual2.Fastest + 3.0
+                and then More.Finish < Usual2.Finish);
+      end;
+
+      declare
+         Full  : constant Trip_Type := Delivery (1.0, Saves => True);
+         Usual : constant Trip_Type := Delivery (1.0, Saves => False);
+      begin
+         Check ("saving fuel: ships with full tanks do not bother",
+                Full.Arrived = 6
+                and then Full.Finish = Usual.Finish
+                and then Full.Used = Usual.Used);
+      end;
+
+      declare
+         Starts   : constant Vector_Array :=
+                      [(-100.0, -300.0, 0.0), (0.0, -400.0, 0.0),
+                       (-100.0, -700.0, 0.0), (-200.0, -500.0, 0.0)];
+         Air      : Real := 0.0;
+         Without  : Real := 0.0;
+         Arrivals : Natural := 0;
+      begin
+         for Start of Starts loop
+            declare
+               First  : constant Trip_Type := Lone_Trip (True, Start);
+               Second : constant Trip_Type := Lone_Trip (False, Start);
+            begin
+               Arrivals := @ + First.Arrived + Second.Arrived;
+               Air := @ + First.Used / 4.0;
+               Without := @ + Second.Used / 4.0;
+            end;
+         end loop;
+         Ada.Text_IO.Put_Line
+           ("  ships use" & Integer (Air)'Image & " m/s with air and"
+            & Integer (Without)'Image & " without it;" & Arrivals'Image
+            & " of 8 arrived");
+         Check ("saving fuel: air slows ships down for free",
+                Arrivals = 8 and then Air < 0.85 * Without);
+      end;
+
+      declare
+         Free  : constant Trip_Type := Convoy_Trip (Rock => False);
+         Rocky : constant Trip_Type := Convoy_Trip (Rock => True);
+         Aimed : constant Trip_Type :=
+                   Convoy_Trip (Rock => False, Velocity => (5.0, 0.0, 0.0));
+      begin
+         Check ("saving fuel: they also coast without gravity",
+                Free.Arrived = 1 and then Free.Coasted > 0.7);
+         Check ("saving fuel: past a rock that is in the way",
+                Rocky.Arrived = 1 and then Rocky.Lost = 0);
+         Check ("saving fuel: they do nothing if they get there anyway",
+                Aimed.Arrived = 1 and then Aimed.Used < 0.5);
+         --  They only have a plan after the first step
+      end;
+
+      declare
+         World : Flock.Worlds.World_Type := Empty_World;
+         Route : Flock.Routes.Route_Type;
+      begin
+         Route.Waypoints.Append
+           (Flock.Routes.Waypoint_Type'((20.0, 0.0, 0.0), 5.0, 8.0));
+         World.Add_Boid (New_Boid (1, Zero, (9.0, 0.0, 0.0)));
+         World.Add_Boid (New_Boid (2, Zero, (7.0, 0.0, 0.0)));
+         World.Set_Route (1, Route);
+         World.Set_Haven (1);
+         for Step in 1 .. 40 loop
+            World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+         end loop;
+         Check ("saving fuel: ships that are too fast cannot stop at a port",
+                World.Arrived.Last_Index = 1
+                and then World.Arrived.First_Element = 2);
+      end;
+
+      Check ("saving fuel: fighters with small tanks stay with the enemy",
+             not Turns_Back (100.0, Saves => True)
+             and then Turns_Back (100.0, Saves => False));
+      Check ("saving fuel: until they need what is left to go home",
+             Turns_Back (40.0, Saves => True));
+      Check ("saving fuel: which is sooner if they fly away from it",
+             Turns_Back (100.0, Saves => True, Speed => 40.0));
+      Check ("saving fuel: the tanks of fighters in a hangar can be small",
+             Flock.Builds.Modular.Files.Read
+               ((if Ada.Directories.Exists ("ships") then "ships/"
+                 else "../ships/") & "carrier.ship")
+               .With_Fuel (0.05).Fighter.Fuel_Share < 0.051);
+   end Test_Saving_Fuel;
+
    ------------------
    -- Test_Shields --
    ------------------
@@ -8545,7 +8889,8 @@ procedure Flock_Tests is
       begin
          Route.Repeats := Repeats;
          for X of Vector_Array'[(5.0, 0.0, 0.0), (10.0, 0.0, 0.0)] loop
-            Route.Waypoints.Append (Flock.Routes.Waypoint_Type'(X, 0.5));
+            Route.Waypoints.Append (Flock.Routes.Waypoint_Type'
+                 (X, 0.5, others => <>));
          end loop;
          return World : Flock.Worlds.World_Type := Empty_World do
             World.Set_Route (1, Route);
@@ -9822,6 +10167,9 @@ begin
    end if;
    if Chosen ("breaking_off") then
       Test_Breaking_Off;
+   end if;
+   if Chosen ("saving_fuel") then
+      Test_Saving_Fuel;
    end if;
    if Chosen ("shields") then
       Test_Shields;

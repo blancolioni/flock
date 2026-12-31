@@ -72,9 +72,11 @@ package Flock.Behaviours is
       Behaviour : Behaviour_Interface'Class;
       Weight    : Real;
       Priority  : Positive := Positive'Last;
-      Tactical  : Boolean  := False);
+      Tactical  : Boolean  := False;
+      Coasts    : Boolean  := False);
    --  Priority 1 comes first. By default, a behaviour comes last. A boid
-   --  whose computer steers it leaves out the ones that are Tactical.
+   --  whose computer steers it leaves out the ones that are Tactical. One
+   --  that coasts to save fuel leaves out all but those with Coasts.
 
    function Total_Force
      (List    : Behaviour_List;
@@ -135,6 +137,7 @@ private
          Weight    : Real;
          Priority  : Positive;
          Tactical  : Boolean;
+         Coasts    : Boolean;
       end record;
 
    package Weighted_Behaviour_Vectors is

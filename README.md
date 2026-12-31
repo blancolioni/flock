@@ -35,6 +35,7 @@ Then build flock and run it:
     bin/flock-driver --scenario=battle --ships=ships/computer-scout.ship,scout --boids=10,10
     bin/flock-driver --scenario=convoy
     bin/flock-driver --scenario=convoy --boids=6,12 --tactics=alone,flock
+    bin/flock-driver --scenario=delivery --save-fuel=on,off
     bin/flock-driver --scenario=planet
     bin/flock-driver --scenario=planet --flight=newtonian
     bin/flock-driver --scenario=orbit
@@ -63,6 +64,8 @@ back to the normal one.
   or around the planet of `planet` with `--planet`.
 - `convoy`: traders fly to a safe place 1.5 km away, past fighters that lie in wait
   for them. See [Convoys](#convoys).
+- `delivery`: traders with little fuel fly to a port on the far side of the miniature planet.
+  See [Saving fuel](#saving-fuel).
 - `planet`: a flock flies through moving rocks, straight at a miniature planet
   with an atmosphere. Add `--no-avoidance` to see what happens when boids do
   not steer around obstacles.
@@ -300,6 +303,40 @@ near the traders, and attack enemies that come within 150 m of one. A
   The trip takes less than 1% of a trader's tank, so it needs very little to matter.
 
 Ships fly with Newtonian flight unless `--flight` says otherwise.
+
+## Saving fuel
+
+Usually pilots do not know that their fuel can run out. With `--save-fuel=on`, or `on,off` for
+only team 1, they do. It makes no difference as long as they have more than enough.
+
+`delivery` shows this best. Two teams of 4 traders start high above the miniature planet, at
+opposite sides, and each has a port nearly halfway round it. The port is low in the atmosphere,
+and a ship can only stop there if it is no faster than 8 m/s. Their tanks are filled to only 0.8%:
+
+    bin/flock-driver --scenario=delivery --save-fuel=on,off
+
+A trader that does not save fuel pushes against gravity all the way, runs out of fuel and falls.
+One that does looks where it would go with its engine off. Gravity bends that path, and air
+slows the ship down.
+
+- As long as the path ends at the port, the pilot does nothing.
+- If not, it looks for a small change of speed after which it does, without coming too close
+  to the planet or a rock. The less fuel it has left, the more time it is willing to take.
+- If it would arrive too fast, it brakes just before the port, when air has already done
+  what it can.
+- If there is no such path, it flies on as usual and looks again 2 seconds later.
+
+At the end the driver says for each team how many ships arrived, and with how much of their
+fuel. `--boids`, `--teams`, `--ships` and `--fuel` work as in a battle. Ships have to be made
+from parts to use any fuel, and need Newtonian flight.
+
+In a `convoy`, traders with little fuel do the same on their way to the safe place. Without
+gravity, flying straight on is nearly free, so it only matters with a tank that is almost empty.
+
+In a battle, only the fighters of a [carrier](#capital-ships) have a place to go to. Usually they
+go back when their tanks are a fifth full. With `--save-fuel=on` they go back when they have
+twice the fuel left that this takes. That depends on how far away they are, and how fast they fly
+in the wrong direction. `--fuel` also sets how full the tanks of these fighters are.
 
 ## Ships made from parts
 

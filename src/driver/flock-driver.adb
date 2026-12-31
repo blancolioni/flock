@@ -54,6 +54,7 @@ procedure Flock.Driver is
    Describe    : aliased Boolean := False;
    Best_Side   : aliased GNAT.Strings.String_Access;
    Break_Off   : aliased GNAT.Strings.String_Access;
+   Save_Fuel   : aliased GNAT.Strings.String_Access;
    Close_In    : aliased GNAT.Strings.String_Access;
    Concentrate : aliased GNAT.Strings.String_Access;
    Evade       : aliased GNAT.Strings.String_Access;
@@ -91,7 +92,9 @@ procedure Flock.Driver is
       return Positive_Real;
 
    function Chosen_Boid_Count return Positive
-   is (To_Integer ("--boids", Boid_Count.all, 100, 1));
+   is (To_Integer
+         ("--boids", Boid_Count.all,
+          (if Scenario.all = "delivery" then 8 else 100), 1));
 
    function Chosen_Team_Count return Positive
    is (To_Integer ("--teams", Team_Count.all, 1, 1));
@@ -111,6 +114,10 @@ procedure Flock.Driver is
      (Label : String;
       World : Flock.Worlds.World_Type);
 
+   procedure Report_Arrivals (World : Flock.Worlds.World_Type);
+   --  Say for each team in a delivery how many ships arrived, and how much of
+   --  the fuel that they started with they had left
+
    function Chosen_Senses
      (Default : Flock.Boids.Senses_Type)
       return Flock.Boids.Senses_Type;
@@ -127,9 +134,14 @@ procedure Flock.Driver is
    function Is_Convoy return Boolean
    is (Scenario.all = "convoy");
 
+   function Is_Delivery return Boolean
+   is (Scenario.all = "delivery");
+
    function Ship_List return String
-   is (if Ships.all = "" and then Is_Convoy
-       then "trader,light-fighter,scout" else Ships.all);
+   is (if Ships.all /= "" then Ships.all
+       elsif Is_Convoy then "trader,light-fighter,scout"
+       elsif Is_Delivery then "trader"
+       else "");
 
    function Chosen_Sizes return Flock.Scenarios.Team_Sizes;
    --  The number of boids in each team, for a battle or convoy
@@ -209,6 +221,11 @@ procedure Flock.Driver is
          (Avoid_Obstacles => not No_Avoid,
           Prioritise      => not No_Priority,
           Character       => Chosen_Character (Team)));
+
+   function Delivery_Behaviours
+     (Team : Team_Id)
+      return Flock.Behaviours.Behaviour_List
+   is (Flock.Scenarios.Delivery_Behaviours (Chosen_Character (Team)));
 
    function Hunt_Behaviours
      (Team : Team_Id)
@@ -372,6 +389,7 @@ procedure Flock.Driver is
        Concentrates => Concentrates (Team),
        Closes_In => Is_On ("--close-in", Close_In.all, Team, False),
        Breaks_Off => Is_On ("--break-off", Break_Off.all, Team, False),
+       Saves_Fuel => Is_On ("--save-fuel", Save_Fuel.all, Team, False),
        Mothership_Cost =>
          (if Chosen_Tactics (Team) = Motherships then 0.3 else 1.0),
        others => <>);
@@ -413,7 +431,7 @@ procedure Flock.Driver is
       Choice      : constant String := Item (Flight.all, Positive (Team));
    begin
       if Choice = "" then
-         return (if Planet or else Is_Convoy
+         return (if Planet or else Is_Convoy or else Is_Delivery
                    or else Flies_Modular_Ship (Team)
                  then Flock.Boids.Newtonian
                  elsif Has_Gravity then Flock.Boids.Free
@@ -795,7 +813,9 @@ procedure Flock.Driver is
       return Flock.Builds.Modular.Modular_Build
    is
       Percentage : constant Positive_Real :=
-                     To_Positive_Real ("--fuel", Fuel.all, Default => 100.0);
+                     To_Positive_Real
+                       ("--fuel", Fuel.all,
+                        Default => (if Is_Delivery then 0.8 else 100.0));
    begin
       if Percentage > 100.0 then
          raise Usage_Error with "--fuel must be at most 100";
@@ -862,8 +882,8 @@ procedure Flock.Driver is
         (Config, Scenario'Access,
          Long_Switch => "--scenario=",
          Help        =>
-           "flock (default), tour, rock, hunt, battle, convoy, planet or"
-           & " orbit",
+           "flock (default), tour, rock, hunt, battle, convoy, delivery,"
+           & " planet or orbit",
          Argument    => "NAME");
       Define_Switch
         (Config, Output_Path'Access,
@@ -956,7 +976,8 @@ procedure Flock.Driver is
         (Config, Fuel'Access,
          Long_Switch => "--fuel=",
          Help        =>
-           "How full the tanks of ships made from parts are (default 100)",
+           "How full the tanks of ships made from parts are (default 100, or"
+           & " 0.8 for delivery)",
          Argument    => "PERCENT");
       Define_Switch
         (Config, Best_Side'Access,
@@ -973,6 +994,14 @@ procedure Flock.Driver is
            "on or off (default): whether a team that is losing leaves the"
            & " battle for good, for battle. A,B gives each team its own.",
          Argument    => "LEAVE");
+      Define_Switch
+        (Config, Save_Fuel'Access,
+         Long_Switch => "--save-fuel=",
+         Help        =>
+           "on or off (default): whether pilots with little fuel coast, use"
+           & " gravity and air to steer and slow down, and turn back in time,"
+           & " for battle, convoy and delivery. A,B gives each team its own.",
+         Argument    => "SAVE");
       Define_Switch
         (Config, Close_In'Access,
          Long_Switch => "--close-in=",
@@ -1146,6 +1175,9 @@ procedure Flock.Driver is
                & " destroyed before they were launched");
          end if;
       end if;
+      if Is_Delivery and then Label = "End" then
+         Report_Arrivals (World);
+      end if;
       for Team in Team_Id range 1 .. World.Last_Team loop
          if World.Has_Broken_Off (Team) then
             Ada.Text_IO.Put ("Team" & Team'Image & " broke off after ");
@@ -1170,6 +1202,40 @@ procedure Flock.Driver is
          end;
       end if;
    end Report;
+
+   ---------------------
+   -- Report_Arrivals --
+   ---------------------
+
+   procedure Report_Arrivals (World : Flock.Worlds.World_Type) is
+      package Real_IO is new Ada.Text_IO.Float_IO (Real);
+      Percentage : constant Positive_Real :=
+                     To_Positive_Real ("--fuel", Fuel.all, Default => 0.8);
+   begin
+      for Team in Team_Id range 1 .. World.Last_Team loop
+         declare
+            Count : Natural := 0;
+            Used  : Real := 0.0;
+            Last  : Real := 0.0;
+         begin
+            for Arrival of World.Arrivals when Arrival.Team = Team loop
+               Count := @ + 1;
+               Used := @ + 1.0 - Arrival.Fuel / (Percentage / 100.0);
+               Last := Arrival.Time;
+            end loop;
+            Ada.Text_IO.Put
+              ("Team" & Team'Image & ":" & Count'Image & " arrived");
+            if Count > 0 then
+               Ada.Text_IO.Put (", with ");
+               Real_IO.Put (100.0 * (1.0 - Used / Real (Count)), 1, 0, 0);
+               Ada.Text_IO.Put ("% of their fuel left, the last after ");
+               Real_IO.Put (Last, 1, 0, 0);
+               Ada.Text_IO.Put (" s");
+            end if;
+            Ada.Text_IO.New_Line;
+         end;
+      end loop;
+   end Report_Arrivals;
 
    ---------
    -- Run --
@@ -1282,11 +1348,19 @@ begin
    elsif Break_Off.all /= "" and then Scenario.all /= "battle" then
       raise Usage_Error with "--break-off is only for battle";
    elsif Scenario.all not in "battle" | "convoy" then
-      if Ships.all /= "" then
-         raise Usage_Error with "--ships is only for battle and convoy";
+      if Is_Delivery then
+         null;
+      elsif Ships.all /= "" then
+         raise Usage_Error
+           with "--ships is only for battle, convoy and delivery";
       elsif Fuel.all /= "" then
-         raise Usage_Error with "--fuel is only for battle and convoy";
-      elsif Shields.all /= "" then
+         raise Usage_Error
+           with "--fuel is only for battle, convoy and delivery";
+      elsif Save_Fuel.all /= "" then
+         raise Usage_Error
+           with "--save-fuel is only for battle, convoy and delivery";
+      end if;
+      if Shields.all /= "" then
          raise Usage_Error with "--shields is only for battle and convoy";
       elsif Best_Side.all /= "" then
          raise Usage_Error with "--best-side is only for battle and convoy";
@@ -1393,6 +1467,27 @@ begin
                                       else 1_800),
               Default_Frame_Every => 10);
       end;
+   elsif Is_Delivery then
+      declare
+         Sizes : constant Flock.Scenarios.Team_Sizes := Chosen_Sizes;
+         World : Flock.Worlds.World_Type :=
+                   Flock.Scenarios.Delivery (Sizes, Chosen_Seed);
+      begin
+         Check_Names (Sizes'Last);
+         for Team in Sizes'Range loop
+            if Chosen_Flight (Team) /= Flock.Boids.Newtonian then
+               raise Usage_Error with
+                 "delivery is only for ships with --flight=newtonian";
+            end if;
+            World.Set_Fighters
+              (Team, Flock.Scenarios.Delivery_Habits (Chosen_Habits (Team)));
+         end loop;
+         Run (World,
+              Delivery_Behaviours'Access,
+              Default_Time_Step   => 0.1,
+              Default_Step_Count  => 3_000,
+              Default_Frame_Every => 10);
+      end;
    elsif Scenario.all = "planet" then
       declare
          World : Flock.Worlds.World_Type :=
@@ -1416,8 +1511,8 @@ begin
       end;
    else
       raise Usage_Error with
-        "--scenario must be flock, tour, rock, hunt, battle, convoy, planet"
-        & " or orbit";
+        "--scenario must be flock, tour, rock, hunt, battle, convoy,"
+        & " delivery, planet or orbit";
    end if;
 
 exception

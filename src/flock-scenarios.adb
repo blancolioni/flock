@@ -17,6 +17,7 @@ with Flock.Behaviours.Hunting;
 with Flock.Behaviours.In_Line;
 with Flock.Behaviours.Landing;
 with Flock.Behaviours.Passing;
+with Flock.Behaviours.Saving_Fuel;
 with Flock.Behaviours.Separation;
 with Flock.Behaviours.Steering;
 with Flock.Gravity;
@@ -46,7 +47,8 @@ package body Flock.Scenarios is
       Velocity   : Flock.Vectors.Vector_3;
       Max_Speed  : Positive_Real;
       First_Id   : Boid_Id := 1;
-      First_Team : Team_Id := 1);
+      First_Team : Team_Id := 1;
+      Drag_Area  : Non_Negative_Real := 0.01);
    --  Add boids within 50 m of Centre. Each has a random velocity of up to
    --  Max_Speed added to Velocity. They are numbered from First_Id, and
    --  divided over Team_Count teams from First_Team.
@@ -77,6 +79,10 @@ package body Flock.Scenarios is
    procedure Add_Tour_Rocks (World : in out Flock.Worlds.World_Type);
    --  Add a rock halfway along each leg
 
+   procedure Append_Saving (List : in out Flock.Behaviours.Behaviour_List);
+   --  Let boids fly to their haven with little fuel. This does nothing for
+   --  those that have not planned to.
+
    ----------------------
    -- Add_Random_Boids --
    ----------------------
@@ -90,7 +96,8 @@ package body Flock.Scenarios is
       Velocity   : Flock.Vectors.Vector_3;
       Max_Speed  : Positive_Real;
       First_Id   : Boid_Id := 1;
-      First_Team : Team_Id := 1)
+      First_Team : Team_Id := 1;
+      Drag_Area  : Non_Negative_Real := 0.01)
    is
       use Flock.Vectors;
       Start_Radius : constant := 50.0;
@@ -109,7 +116,7 @@ package body Flock.Scenarios is
                 Mass       => 1.0,
                 Max_Thrust => 5.0,
                 Radius     => 0.25,
-                Drag_Area  => 0.01,
+                Drag_Area  => Drag_Area,
                 Senses     => <>,
                 Position   => Centre + Offset,
                 Velocity   => Velocity + Extra,
@@ -135,6 +142,19 @@ package body Flock.Scenarios is
              others   => <>));
       end loop;
    end Add_Tour_Rocks;
+
+   -------------------
+   -- Append_Saving --
+   -------------------
+
+   procedure Append_Saving (List : in out Flock.Behaviours.Behaviour_List) is
+   begin
+      List.Append
+        (Flock.Behaviours.Saving_Fuel.Saving_Fuel_Behaviour'
+           (Response_Time => 1.0),
+         Weight => 1.0,
+         Coasts => True);
+   end Append_Saving;
 
    ------------
    -- Battle --
@@ -194,7 +214,8 @@ package body Flock.Scenarios is
       Meeting.Waypoints.Append
         (Flock.Routes.Waypoint_Type'
            (Position => (0.0, 0.0, (if Planet then Meeting_Height else 0.0)),
-            Radius   => 40.0));
+            Radius   => 40.0,
+            others   => <>));
 
       return World : Flock.Worlds.World_Type := Empty_World do
          if Planet then
@@ -322,7 +343,8 @@ package body Flock.Scenarios is
       begin
          return Route : Flock.Routes.Route_Type do
             Route.Waypoints.Append
-              (Flock.Routes.Waypoint_Type'(Position, Radius => 40.0));
+              (Flock.Routes.Waypoint_Type'
+                 (Position, Radius => 40.0, others => <>));
          end return;
       end To;
 
@@ -395,6 +417,7 @@ package body Flock.Scenarios is
             Weight   => 1.0,
             Priority => 5);
          --  In the place of all that is tactical
+         Append_Saving (List);
       end return;
    end Convoy_Behaviours;
 
@@ -435,6 +458,93 @@ package body Flock.Scenarios is
             Weight => 1.0);
       end return;
    end Cruising_Behaviours;
+
+   --------------
+   -- Delivery --
+   --------------
+
+   function Delivery
+     (Sizes : Team_Sizes;
+      Seed  : Integer)
+      return Flock.Worlds.World_Type
+   is
+      Start_Height : constant := 150.0;
+      Way_Round    : constant := 150.0;
+      --  Degrees from the start to the port
+      Blunt        : constant := 0.03;
+      --  The drag area of ships that have to slow down in air
+
+      Generator : Ada.Numerics.Float_Random.Generator;
+      Next_Id   : Boid_Id := 1;
+
+      function Above
+        (Degrees : Real;
+         Height  : Real)
+         return Flock.Vectors.Vector_3
+      is (Real_Functions.Cos (Degrees, 360.0) * (Planet_Radius + Height),
+          Real_Functions.Sin (Degrees, 360.0) * (Planet_Radius + Height),
+          0.0);
+
+   begin
+      Ada.Numerics.Float_Random.Reset (Generator, Seed);
+      return World : Flock.Worlds.World_Type :=
+        Flock.Worlds.Create (Flock.Gravity.Point_Mass_Gravity'(null record))
+      do
+         World.Add_Obstacle (Miniature_Planet);
+         for Team in Sizes'Range loop
+            if Sizes (Team) > 0 then
+               declare
+                  Start : constant Real :=
+                            180.0 + 360.0 * Real (Team - 1)
+                                    / Real (Sizes'Last);
+                  Route : Flock.Routes.Route_Type;
+               begin
+                  Add_Random_Boids
+                    (World, Generator, Sizes (Team), 1,
+                     Centre     => Above (Start, Start_Height),
+                     Velocity   => Flock.Vectors.Zero,
+                     Max_Speed  => 1.0,
+                     First_Id   => Next_Id,
+                     First_Team => Team,
+                     Drag_Area  => Blunt);
+                  Route.Waypoints.Append
+                    (Flock.Routes.Waypoint_Type'
+                       (Position  => Above (Start + Way_Round, Port_Height),
+                        Radius    => 25.0,
+                        Max_Speed => Port_Speed));
+                  World.Set_Route (Team, Route);
+                  World.Set_Haven (Team);
+                  Next_Id := Next_Id + Boid_Id'Base (Sizes (Team));
+               end;
+            end if;
+         end loop;
+         World.Set_Senses (Natural_Senses);
+      end return;
+   end Delivery;
+
+   -------------------------
+   -- Delivery_Behaviours --
+   -------------------------
+
+   function Delivery_Behaviours
+     (Character : Character_Type := (Plain with delta Real_Size => True))
+      return Flock.Behaviours.Behaviour_List
+   is
+   begin
+      return List : Flock.Behaviours.Behaviour_List :=
+        Planet_Behaviours (Avoid_Obstacles => True, Character => Character)
+      do
+         List.Append
+           (Flock.Behaviours.Goals.Goal_Behaviour'
+              (Speed            => Convoy_Speed,
+               Slowing_Distance => 20.0,
+               Response_Time    => 5.0,
+               Goes_Round       => True,
+               Clearance        => 20.0),
+            Weight => 1.0);
+         Append_Saving (List);
+      end return;
+   end Delivery_Behaviours;
 
    -----------------------
    -- Escort_Behaviours --
@@ -575,7 +685,8 @@ package body Flock.Scenarios is
                   Clearance  => Character.Clearance,
                   Max_Range  => 100.0),
                Weight   => 1.0,
-               Priority => 2);
+               Priority => 2,
+               Coasts   => True);
          end if;
       end return;
    end Flocking_Behaviours;
@@ -637,7 +748,7 @@ package body Flock.Scenarios is
    begin
       Ada.Numerics.Float_Random.Reset (Generator, Seed);
       Lair.Waypoints.Append
-        (Flock.Routes.Waypoint_Type'(Zero, Radius => 40.0));
+        (Flock.Routes.Waypoint_Type'(Zero, Radius => 40.0, others => <>));
 
       return World : Flock.Worlds.World_Type :=
         Flock.Worlds.Create (Gravity)
@@ -884,7 +995,9 @@ package body Flock.Scenarios is
       Ada.Numerics.Float_Random.Reset (Generator, Seed);
       Route.Waypoints.Append
         (Flock.Routes.Waypoint_Type'
-           (Position => (500.0, 0.0, 0.0), Radius => 40.0));
+           (Position => (500.0, 0.0, 0.0),
+            Radius   => 40.0,
+            others   => <>));
 
       return World : Flock.Worlds.World_Type :=
         Flock.Worlds.Create (Gravity)
@@ -1014,7 +1127,8 @@ package body Flock.Scenarios is
            (Flock.Behaviours.Goals.Goal_Behaviour'
               (Speed            => Character.Speed,
                Slowing_Distance => 20.0,
-               Response_Time    => 5.0),
+               Response_Time    => 5.0,
+               others           => <>),
             Weight   => 1.0,
             Tactical => True);
          List.Append
@@ -1036,7 +1150,8 @@ package body Flock.Scenarios is
          Route.Repeats := True;
          for Corner of Tour_Corners loop
             Route.Waypoints.Append
-              (Flock.Routes.Waypoint_Type'(Corner, Radius => 40.0));
+              (Flock.Routes.Waypoint_Type'
+                 (Corner, Radius => 40.0, others => <>));
          end loop;
       end return;
    end Tour_Route;

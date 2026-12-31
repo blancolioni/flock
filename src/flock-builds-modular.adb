@@ -309,7 +309,7 @@ package body Flock.Builds.Modular is
    begin
       for Part of Build.Parts loop
          if Part.Kind = Hangar then
-            return Design (Part.Carries);
+            return Design (Part.Carries).With_Fuel (Build.Fighter_Fuel);
          end if;
       end loop;
       return Build;
@@ -975,6 +975,7 @@ package body Flock.Builds.Modular is
    is
    begin
       return Result : Modular_Build := Build do
+         Result.Fighter_Fuel := Share;
          for Part of Result.Parts loop
             if Part.Kind = Fuel_Tank then
                Part.Fuel := Part.Capacity * Share;

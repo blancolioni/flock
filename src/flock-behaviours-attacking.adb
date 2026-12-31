@@ -70,7 +70,8 @@ package body Flock.Behaviours.Attacking is
          return Flock.Behaviours.Goals.Goal_Behaviour'
            (Speed            => Behaviour.Patrol_Speed,
             Slowing_Distance => 20.0,
-            Response_Time    => 5.0).Force (Boid, Gravity, World);
+            Response_Time    => 5.0,
+            others           => <>).Force (Boid, Gravity, World);
       elsif World.Is_Let_Go (World.Boid (Index)) then
          return -Boid.Velocity * (Boid.Mass / Behaviour.Steady_Time);
       end if;
