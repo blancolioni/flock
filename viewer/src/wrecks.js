@@ -20,7 +20,9 @@ export class Wrecks {
       const design = recording.designs.get(ship);
       const size = reachOf(design);
       const pieces = piecesOf(design).map((piece, index) => {
-        const { geometry, colour, place } = buildPiece(design[piece.part], piece.from, piece.to);
+        const { geometry, colour, place } = buildPiece(
+          design[piece.part], design, piece.from, piece.to,
+        );
         const mesh = new THREE.InstancedMesh(
           geometry, new THREE.MeshStandardMaterial({ color: colour, roughness: 0.6 }), boids.length,
         );
