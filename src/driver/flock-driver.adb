@@ -882,8 +882,8 @@ procedure Flock.Driver is
         (Config, Scenario'Access,
          Long_Switch => "--scenario=",
          Help        =>
-           "flock (default), tour, rock, hunt, battle, convoy, delivery,"
-           & " planet or orbit",
+           "flock (default), wander, tour, rock, hunt, battle, convoy,"
+           & " delivery, planet or orbit",
          Argument    => "NAME");
       Define_Switch
         (Config, Output_Path'Access,
@@ -1405,6 +1405,18 @@ begin
               Default_Step_Count  => 3_000,
               Default_Frame_Every => 10);
       end;
+   elsif Scenario.all = "wander" then
+      declare
+         World : Flock.Worlds.World_Type :=
+                   Flock.Scenarios.Wander
+                     (Chosen_Boid_Count, Chosen_Team_Count, Chosen_Seed);
+      begin
+         Run (World,
+              Tour_Behaviours'Access,
+              Default_Time_Step   => 0.1,
+              Default_Step_Count  => 3_000,
+              Default_Frame_Every => 10);
+      end;
    elsif Scenario.all = "rock" then
       declare
          World : Flock.Worlds.World_Type :=
@@ -1511,8 +1523,8 @@ begin
       end;
    else
       raise Usage_Error with
-        "--scenario must be flock, tour, rock, hunt, battle, convoy,"
-        & " delivery, planet or orbit";
+        "--scenario must be flock, wander, tour, rock, hunt, battle,"
+        & " convoy, delivery, planet or orbit";
    end if;
 
 exception

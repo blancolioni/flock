@@ -1156,4 +1156,56 @@ package body Flock.Scenarios is
       end return;
    end Tour_Route;
 
+   ------------
+   -- Wander --
+   ------------
+
+   function Wander
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type
+   is
+      use Flock.Vectors;
+
+      Place_Count  : constant := 100;
+      --  Enough that no run of a normal length sees them all
+      Range_Radius : constant := 200.0;
+      Shortest_Leg : constant := 150.0;
+
+      Gravity   : Flock.Gravity.Uniform_Gravity;
+      Generator : Ada.Numerics.Float_Random.Generator;
+      Route     : Flock.Routes.Route_Type;
+      Place     : Vector_3 := Zero;
+      Next      : Vector_3;
+   begin
+      Ada.Numerics.Float_Random.Reset (Generator, Seed);
+
+      return World : Flock.Worlds.World_Type :=
+        Flock.Worlds.Create (Gravity)
+      do
+         --  Boids come first, so that they start as in Random_Flock
+         Add_Random_Boids
+           (World, Generator, Boid_Count, Team_Count,
+            Centre    => Zero,
+            Velocity  => Zero,
+            Max_Speed => 5.0);
+
+         Route.Repeats := True;
+         for I in 1 .. Place_Count loop
+            loop
+               Next := Random_In_Sphere (Generator, Range_Radius);
+               exit when Norm (Next - Place) >= Shortest_Leg;
+            end loop;
+            Place := Next;
+            Route.Waypoints.Append
+              (Flock.Routes.Waypoint_Type'
+                 (Place, Radius => 15.0, others => <>));
+         end loop;
+         for Team in 1 .. Team_Count loop
+            World.Set_Route (Team_Id (Team), Route, First => 1);
+         end loop;
+      end return;
+   end Wander;
+
 end Flock.Scenarios;

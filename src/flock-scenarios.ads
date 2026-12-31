@@ -128,6 +128,15 @@ package Flock.Scenarios is
    --  Flocking_Behaviours, following a route and avoiding obstacles.
    --  Avoiding obstacles comes first if Prioritise is True.
 
+   function Wander
+     (Boid_Count : Positive;
+      Team_Count : Positive;
+      Seed       : Integer)
+      return Flock.Worlds.World_Type;
+   --  The world of Random_Flock, with a waypoint that moves to another random
+   --  place whenever a team reaches it. Each team has its own waypoint, but
+   --  they all move to the same places in the same order.
+
    Hunter_Team     : constant Team_Id := 4;
    Max_Prey_Teams  : constant := 3;
 

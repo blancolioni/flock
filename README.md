@@ -17,6 +17,7 @@ Then build flock and run it:
     bin/flock-driver --output=flock.json
     bin/flock-driver --boids=200 --teams=2 --seed=42
     bin/flock-driver --cruise-speed=5
+    bin/flock-driver --scenario=wander --seed=42
     bin/flock-driver --scenario=tour --teams=2
     bin/flock-driver --scenario=rock --field-of-view=200 --neighbours=5
     bin/flock-driver --scenario=tour --teams=4 --teams-alike
@@ -54,6 +55,8 @@ back to the normal one.
 - `flock` (default): boids start with random positions and velocities in empty
   space, and form a flock. The same seed always gives the same run. Add
   `--cruise-speed` to keep the flock moving.
+- `wander`: starts like `flock`, with a waypoint that moves to another random place
+  whenever the flock reaches it.
 - `tour`: each team flies laps of a route with four waypoints, with a rock
   halfway along each leg.
 - `rock`: a flock with a goal has to split around a large rock and join up

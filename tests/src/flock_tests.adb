@@ -152,6 +152,7 @@ procedure Flock_Tests is
    procedure Test_Ship_Flock;
    procedure Test_Ship_Rock;
    procedure Test_Ship_Tour;
+   procedure Test_Wander;
 
    Hunt_Runs : constant := 4;
 
@@ -9286,6 +9287,42 @@ procedure Flock_Tests is
              World.Reached_Count (4) > World.Reached_Count (1));
    end Test_Ship_Tour;
 
+   -----------------
+   -- Test_Wander --
+   -----------------
+
+   procedure Test_Wander is
+      Behaviours : constant Flock.Behaviours.Behaviour_List :=
+                     Flock.Scenarios.Tour_Behaviours
+                       (Character => Flock.Scenarios.Team_Character (1));
+   begin
+      for Seed in 1 .. 3 loop
+         declare
+            World : Flock.Worlds.World_Type :=
+                      Flock.Scenarios.Wander (30, 1, Seed);
+            Goal  : Flock.Vectors.Vector_3 := World.Goal (1).Position;
+            Moves : Natural := 0;
+            Fair  : Boolean := True;
+         begin
+            Flock.Scenarios.Set_All_Ships (World);
+            for Step in 1 .. 3_000 loop
+               Flock.Simulation.Step (World, Behaviours, 0.1);
+               if World.Goal (1).Position /= Goal then
+                  Moves := @ + 1;
+                  Fair := @ and then World.Reached_Count (1) = Moves;
+                  Goal := World.Goal (1).Position;
+               end if;
+            end loop;
+            Check ("Cobras reach waypoints that move, seed" & Seed'Image,
+                   Moves >= 5);
+            Check ("waypoints move only when reached, seed" & Seed'Image,
+                   Fair and then World.Reached_Count (1) = Moves);
+            Check ("no wandering ships are lost, seed" & Seed'Image,
+                   World.Lost_Count = 0);
+         end;
+      end loop;
+   end Test_Wander;
+
    ----------------
    -- Test_Ships --
    ----------------
@@ -10245,6 +10282,9 @@ begin
    end if;
    if Chosen ("ship_tour") then
       Test_Ship_Tour;
+   end if;
+   if Chosen ("wander") then
+      Test_Wander;
    end if;
 
    if Failures = 0 then
