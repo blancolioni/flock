@@ -45,6 +45,42 @@ jobs:
         working-directory: tests
         run: ./bin/flock_tests
 
+  shipyard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get pdp11
+        uses: actions/checkout@v4
+        with:
+          repository: blancolioni/pdp11
+          path: pdp11
+
+      - uses: alire-project/setup-alire@v6.0.0
+        with:
+          toolchain: gnat_native=15.2.1 gprbuild=25.0.1
+
+      #  The tests pin shipyard, and that pins flock, so this builds them all
+      - name: Build
+        working-directory: shipyard/tests
+        timeout-minutes: 8
+        run: alr --non-interactive build
+
+      #  With alr, because that says where the programs of shipyard are
+      - name: Test
+        working-directory: shipyard/tests
+        run: alr --non-interactive exec -- ./bin/shipyard_tests
+
+      #  Without alr: the driver finds the programs from where it is itself
+      - name: Run
+        working-directory: shipyard
+        run: >-
+          ./bin/shipyard-driver --seed=7 --output=fight.json
+          share/shipyard/ships/corvette.design:2
+          share/shipyard/ships/interceptor.design:4
+
   #  Flock without its tests, by the newest compiler that Alire has
   newest-compiler:
     runs-on: ubuntu-latest
