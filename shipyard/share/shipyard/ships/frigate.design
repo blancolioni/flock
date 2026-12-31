@@ -1,0 +1,116 @@
+# Two hulls: weapons and sensors in the first, and machinery in the second.
+# One computer flies the ship, one replaces it if it breaks, one aims all guns at
+# the same target and uses the ECM, and one flies when there is no enemy.
+
+ship Frigate
+
+hull          # the bow
+  mass      50
+
+armour
+  mass      30
+
+sensors
+  model     military
+  position  8.2 0 0
+  size      auto 5.59 7.84
+
+missile-rack
+  missiles  8
+  position  4.65 0 0
+  size      auto 5.59 7.84
+
+ecm
+  position  1.04 0 0
+  size      auto 5.59 7.84
+
+bridge
+  model     standard-bridge
+  position  -3.2 0 0
+  size      auto 5.59 7.84
+
+computer
+  mass      1
+  program   pilot.bin
+  position  -7.79 0 -1.96
+
+computer
+  mass      0.5
+  program   gunner.bin
+  position  -7.79 0 1.96
+
+weapon
+  model     barbette
+  mount     up
+  position  0 0 0
+
+weapon
+  model     barbette
+  mount     down
+  position  0 0 0
+
+hull          # the stern
+  mass      70
+
+armour
+  mass      30
+
+shield-generator
+  mass      12
+  position  8.78 0 0
+  size      auto 6.26 8.78
+
+fuel-tank
+  mass      10
+  position  5.14 0 -2.2
+  size      5.1 6.26 auto
+
+fuel-tank
+  mass      10
+  position  5.14 0 2.2
+  size      5.1 6.26 auto
+
+thrusters
+  mass      14
+  position  1.52 0 0
+  size      auto 6.26 8.78
+
+power-plant
+  mass      42
+  position  -1.46 0 0
+  size      auto 6.26 8.78
+
+computer      # far from the other two
+  mass      1
+  program   pilot.bin
+  position  -4.44 0 0
+
+computer      # flies when there is no enemy
+  mass      0.2
+  program   patrol.bin
+  position  -4.44 0 2
+
+drive
+  mass      36
+  position  -7.47 0 0
+  size      auto 6.26 8.78
+
+weapon
+  model     turret-laser
+  mount     up
+  position  0 0 0
+
+weapon
+  model     turret-laser
+  mount     down
+  position  0 0 0
+
+weapon
+  model     point-defence
+  mount     left
+  position  0 0 0
+
+weapon
+  model     point-defence
+  mount     right
+  position  0 0 0

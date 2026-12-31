@@ -1,0 +1,67 @@
+# A light framework around a large cargo. It is slow, and has two turrets.
+
+ship Freighter
+
+hull
+  mass      45
+  shape     dispersed
+
+sensors
+  model     civilian
+  position  9.6 0 0
+  size      auto 7.22 9.63
+
+bridge
+  model     standard-bridge
+  position  8.13 0 0
+  size      auto 7.22 9.63
+
+cargo
+  mass      60
+  position  4.99 0 0
+  size      auto 7.22 9.63
+
+computer      # between the two holds
+  mass      0.5
+  program   pilot.bin
+  position  2.22 0 0
+
+computer      # flies when there is no enemy
+  mass      0.2
+  program   patrol.bin
+  position  2.22 0 1.5
+
+cargo
+  mass      60
+  position  -0.55 0 0
+  size      auto 7.22 9.63
+
+fuel-tank
+  mass      10
+  position  -3.83 0 0
+  size      auto 7.22 9.63
+
+thrusters
+  mass      8
+  position  -5.67 0 0
+  size      auto 7.22 9.63
+
+power-plant
+  mass      17
+  position  -7.12 0 0
+  size      auto 7.22 9.63
+
+drive
+  mass      16
+  position  -8.96 0 0
+  size      auto 7.22 9.63
+
+weapon
+  model     turret-laser
+  mount     up
+  position  0 0 0
+
+weapon
+  model     turret-laser
+  mount     down
+  position  0 0 0

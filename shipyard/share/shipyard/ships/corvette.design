@@ -1,0 +1,80 @@
+# Two turrets, shields, armour all around and a few missiles. If the first
+# computer breaks, the second takes over.
+
+ship Corvette
+
+hull
+  mass      45
+
+armour
+  mass      20
+
+sensors
+  model     military
+  position  7.89 0 0
+  size      auto 5.4 7.57
+
+missile-rack
+  missiles  4
+  position  6.92 0 0
+  size      auto 5.4 7.57
+
+bridge
+  model     standard-bridge
+  position  4.71 0 0
+  size      auto 5.4 7.57
+
+computer      # all in the middle, side by side
+  mass      1
+  program   pilot.bin
+  position  2.27 0 -1.89
+
+computer
+  mass      0.5
+  program   pilot.bin
+  position  2.27 0 1.89
+
+computer      # flies when there is no enemy
+  mass      0.2
+  program   patrol.bin
+  position  2.27 0 0
+
+fuel-tank     # one on each side
+  mass      3
+  position  0.28 0 -1.9
+  size      2.06 5.4 auto
+
+fuel-tank
+  mass      3
+  position  0.28 0 1.9
+  size      2.06 5.4 auto
+
+shield-generator
+  mass      5
+  position  -1.46 0 0
+  size      auto 5.4 7.57
+
+thrusters
+  mass      6
+  position  -2.54 0 0
+  size      auto 5.4 7.57
+
+power-plant
+  mass      18
+  position  -4.35 0 0
+  size      auto 5.4 7.57
+
+drive
+  mass      16
+  position  -6.96 0 0
+  size      auto 5.4 7.57
+
+weapon        # one above and one below
+  model     turret-laser
+  mount     up
+  position  1.68 0 0
+
+weapon
+  model     turret-laser
+  mount     down
+  position  1.68 0 0
