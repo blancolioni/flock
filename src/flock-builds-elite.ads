@@ -78,6 +78,11 @@ package Flock.Builds.Elite is
    overriding procedure Take_Damage
      (Build : in out Elite_Build;
       Hits  : Hit_Array);
+
+   overriding function Explosions
+     (Build : Elite_Build)
+      return Explosion_Array
+   is ([]);
    --  It only matters for the shields where they come from
 
    overriding procedure Recover

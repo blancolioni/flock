@@ -8,6 +8,8 @@ with Flock.Vectors;
 private with Ada.Containers.Vectors;
 private with Ada.Strings.Unbounded;
 
+private with Flock.Chances;
+
 package Flock.Builds.Modular is
 
    --  Ships made from parts, inspired by Traveller. What a ship can do
@@ -175,6 +177,23 @@ package Flock.Builds.Modular is
    --  mass and needs power that the ship was not designed for, so it gets a
    --  little slower.
 
+   type Explodium_Array is array (Positive range <>) of Non_Negative_Real;
+   --  How much explodium each part contains, as the damage that it does if
+   --  it explodes
+
+   function With_Explodium
+     (Build   : Modular_Build;
+      Amounts : Explodium_Array)
+      return Modular_Build
+   with Pre => Amounts'First = 1
+     and then Amounts'Length = Build.Parts'Length;
+   --  The same ship with explodium in its parts. The amount in a fuel tank
+   --  is for a full one: it gets less as the fuel is used. Ships have none
+   --  unless this gives them some.
+
+   function Explodium (Build : Modular_Build) return Explodium_Array;
+   --  What each part has now
+
    function Power (Build : Modular_Build) return Share_Type;
    --  The share of the power that its parts need that the ship can give
    --  them. Broken parts do not need any. With less, drives and thrusters
@@ -244,6 +263,16 @@ package Flock.Builds.Modular is
    --  all of it. Armour takes its share first, but only of what meets it
    --  before the hull.
    --  A fuel tank that breaks loses its fuel.
+   --  Each time that a part with explodium is damaged, it can explode. One
+   --  that is damaged until it breaks does so in about 4 of 10 cases, with
+   --  one hit or many. That does as much damage to the part itself and to
+   --  the hull as it has explodium, and less to other parts the further away
+   --  they are. Those can then explode too. Armour is outside the hull,
+   --  which protects it. Nothing explodes twice.
+
+   overriding function Explosions
+     (Build : Modular_Build)
+      return Explosion_Array;
 
    overriding procedure Recover
      (Build     : in out Modular_Build;
@@ -317,6 +346,11 @@ private
 
    package Part_Vectors is new Ada.Containers.Vectors (Positive, Part_Type);
 
+   package Real_Vectors is new Ada.Containers.Vectors (Positive, Real);
+
+   package Explosion_Vectors is
+     new Ada.Containers.Vectors (Positive, Explosion_Type);
+
    type Modular_Build is new Build_Interface with
       record
          Kind    : Flock.Ships.Ship_Kind := Flock.Ships.Kind_Scout;
@@ -327,12 +361,23 @@ private
          --  See Flock.Ships.Performance_Type
          Fighter_Fuel : Share_Type := 1.0;
          --  How full the tanks of the fighters in its hangars are
+         Contents     : Real_Vectors.Vector;
+         --  Of each part, for a full tank. Empty if the ship has none, and
+         --  parts that were added later have none either.
+         Exploded     : Explosion_Vectors.Vector;
+         Hit_Count    : Flock.Chances.Hash := 0;
+         --  So that two hits in the same place can do different things
       end record;
 
    function Cockpit
      (Build : Modular_Build)
       return Flock.Cockpits.Cockpit_Type
    is (Build.Cockpit);
+
+   overriding function Explosions
+     (Build : Modular_Build)
+      return Explosion_Array
+   is ([for I in 1 .. Build.Exploded.Last_Index => Build.Exploded (I)]);
 
    function Parts (Build : Modular_Build) return Part_Array
    is ([for I in 1 .. Build.Parts.Last_Index => Build.Parts (I)]);

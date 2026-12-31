@@ -10,6 +10,7 @@ package body Flock.Worlds.Combat is
 
    use Flock.Vectors;
    use type Flock.Boids.Flight_Model;
+   use type Flock.Chances.Hash;
    use type Flock.Ships.Weapon_Index;
 
    package Real_Functions is
@@ -322,23 +323,6 @@ package body Flock.Worlds.Combat is
               (Offset + (Target.Velocity - Boid.Velocity) * Time_Step));
       end;
    end Aim;
-
-   ------------
-   -- Chance --
-   ------------
-
-   function Chance
-     (Seed : Hash)
-      return Real
-   is
-      --  The "splitmix64" generator
-      Mixed : Hash := Seed * 16#9E37_79B9_7F4A_7C15#;
-   begin
-      Mixed := (@ xor (@ / 2 ** 30)) * 16#BF58_476D_1CE4_E5B9#;
-      Mixed := (@ xor (@ / 2 ** 27)) * 16#94D0_49BB_1331_11EB#;
-      Mixed := @ xor (@ / 2 ** 31);
-      return Real (Mixed / 2 ** 12) / 2.0 ** 52;
-   end Chance;
 
    ---------------
    -- Break_Off --
@@ -685,6 +669,12 @@ package body Flock.Worlds.Combat is
       Damage : Missile_Combat.Damage_Array (1 .. World.Boids.Last_Index) :=
                  [others => <>];
 
+      procedure Show_Explosions
+        (Boid  : Flock.Boids.Boid_Type;
+         Build : Flock.Builds.Build_Interface'Class;
+         Since : Natural);
+      --  Leave a blast for each explosion inside Boid after the first Since
+
       function Survives (Index : Positive) return Boolean;
       --  Damage a boid, and see whether that leaves anything of it. If so,
       --  armed ships recover a little.
@@ -731,6 +721,34 @@ package body Flock.Worlds.Combat is
          return (if Share = 0.0 then Boid.Threat else Total / Share);
       end Middle_Of_Enemies;
 
+      ---------------------
+      -- Show_Explosions --
+      ---------------------
+
+      procedure Show_Explosions
+        (Boid  : Flock.Boids.Boid_Type;
+         Build : Flock.Builds.Build_Interface'Class;
+         Since : Natural)
+      is
+         Explosions : constant Flock.Builds.Explosion_Array :=
+                        Build.Explosions;
+      begin
+         for Explosion of Explosions (Since + 1 .. Explosions'Last) loop
+            World.Blasts.Append
+              (Blast_Type'
+                 (Kind     => Part_Exploded,
+                  Time     => World.Time,
+                  Position =>
+                    Boid.Position
+                    + Flock.Ships.From_Ship
+                        (Boid.Attitude, Explosion.Position),
+                  Radius   => Explosion.Reach,
+                  Aboard   => Boid.Id,
+                  Part     => Explosion.Part,
+                  others   => <>));
+         end loop;
+      end Show_Explosions;
+
       --------------
       -- Survives --
       --------------
@@ -745,12 +763,14 @@ package body Flock.Worlds.Combat is
          declare
             Build : Flock.Builds.Build_Interface'Class :=
                       World.Builds.Element (Boid.Id);
+            Before : constant Natural := Build.Explosions'Length;
          begin
             if not Damage (Index).Is_Empty then
                Build.Take_Damage
                  ([for I in 1 .. Damage (Index).Last_Index =>
                      Damage (Index) (I)]);
                if Build.Is_Destroyed then
+                  Show_Explosions (Boid, Build, Before);
                   return False;
                end if;
             end if;
@@ -758,6 +778,7 @@ package body Flock.Worlds.Combat is
             --  Damage to ships that do not fight only counts if it destroys
             --  them at once
             if Is_Armed (World, Boid) then
+               Show_Explosions (Boid, Build, Before);
                Build.Recover (Time_Step);
                World.Builds.Replace (Boid.Id, Build);
                Flock.Boids.Update_Ship (Boid, Build);

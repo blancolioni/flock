@@ -80,21 +80,23 @@ package body Shipyard.Builds is
       Arm   : constant Flock.Non_Negative_Real :=
                 Shipyard.Layouts.Size (Design).X / 2.0;
    begin
-      return Modular.Create
-        (Kind  => Flown_Like (Design),
-         Parts =>
-           [for I in Items'Range =>
-              To_Part
-                (Items (I).Component,
-                 Position =>
-                   Shipyard.Layouts.Hull_Centre (Design, Items (I).Hull)
-                   + Boxes (I).Centre,
-                 Size     => Boxes (I).Size,
-                 Covers   =>
-                   Surface
-                     (Shipyard.Layouts.Outside (Design, Items (I).Hull)),
-                 Arm      => Arm)],
-         Name  => Design.Name);
+      return Modular.With_Explodium
+        (Modular.Create
+           (Kind  => Flown_Like (Design),
+            Parts =>
+              [for I in Items'Range =>
+                 To_Part
+                   (Items (I).Component,
+                    Position =>
+                      Shipyard.Layouts.Hull_Centre (Design, Items (I).Hull)
+                      + Boxes (I).Centre,
+                    Size     => Boxes (I).Size,
+                    Covers   =>
+                      Surface
+                        (Shipyard.Layouts.Outside (Design, Items (I).Hull)),
+                    Arm      => Arm)],
+            Name  => Design.Name),
+         [for I in Items'Range => Explodium (Items (I).Component)]);
    end To_Build;
 
    -------------

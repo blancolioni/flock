@@ -96,6 +96,14 @@ package Shipyard.Components is
    function Strength (Component : Component_Type) return Flock.Positive_Real;
    --  Damage that it can take before it is broken
 
+   function Explodium
+     (Component : Component_Type)
+      return Flock.Non_Negative_Real;
+   --  How much damage it does to what is next to it if it explodes. Fuel is
+   --  full of explodium, power plants have a lot, drives and thrusters a bit,
+   --  and others very little. Hulls and armour are only plates, and have
+   --  none.
+
    function Description (Component : Component_Type) return String;
    --  Such as "turret laser (top)"
 

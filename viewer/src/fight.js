@@ -28,6 +28,7 @@ const CORE = new THREE.Color(0.25, 0.25, 0.25); // added to the colour of the te
 const EXPLOSION_TIME = 1.5; // seconds
 const MIN_EXPLOSION_PIXELS = 30;
 const BLAST_SIZES = { explosion: 2, puff: 0.4, pod: 3.5 }; // compared with a ship that explodes
+const EXPLODIUM_SIZE = 7; // the same, for each metre that it reaches: a fuel tank is about as bright as a small ship
 const PULSE_TIME = 1; // seconds that ECM takes to spread
 
 const boltMaterial = () =>
@@ -149,8 +150,8 @@ export class Fight {
     this.boids = new Map(recording.boids.map((boid) => [boid.id, boid]));
     this.explosions = findExplosions(recording).map((e) => ({ ...e, pixels: MIN_EXPLOSION_PIXELS }));
     for (const blast of recording.blasts) {
-      const { kind, time, position } = blast;
-      const size = BLAST_SIZES[kind];
+      const { kind, time, position, radius } = blast;
+      const size = kind === 'explodium' ? Math.min(1, EXPLODIUM_SIZE * radius) : BLAST_SIZES[kind];
       if (!size) continue;
       const stopper = this.boids.get(blast.stopped_by);
       const sheet = stopper && blastOnBand(stopper, recording.times, blast);

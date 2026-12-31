@@ -56,6 +56,11 @@ package Fragile_Builds is
      (Build : in out Fragile_Build;
       Hits  : Flock.Builds.Hit_Array);
 
+   overriding function Explosions
+     (Build : Fragile_Build)
+      return Flock.Builds.Explosion_Array
+   is ([]);
+
    overriding procedure Recover
      (Build     : in out Fragile_Build;
       Time_Step : Positive_Real) is null;

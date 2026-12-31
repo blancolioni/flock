@@ -1,10 +1,23 @@
 with Ada.Characters.Handling;
+with Ada.Numerics.Generic_Elementary_Functions;
 with Ada.Strings.Fixed;
 with Ada.Strings.Maps;
 
 package body Flock.Builds.Modular is
 
    use Flock.Vectors;
+   use type Flock.Chances.Hash;
+
+   package Real_Functions is
+     new Ada.Numerics.Generic_Elementary_Functions (Real);
+
+   Volatility : constant := 0.5;
+   --  The chance that damage does not make a part explode is Exp of minus
+   --  this, times the share of its strength that the damage takes
+
+   Explodium_Reach : constant := 0.85 / Flock.Ships.Scale;
+   --  How far the blast of one unit of explodium reaches. At full size that
+   --  is 85 cm. Eight times as much reaches twice as far.
 
    Nose_Laser   : constant Flock.Ships.Laser_Type :=
                     (Reach    => 150.0,
@@ -128,6 +141,23 @@ package body Flock.Builds.Modular is
      (Part  : in out Part_Type;
       Taken : Non_Negative_Real)
    with Pre => Works (Part);
+
+   function Gap (Part, Other : Part_Type) return Non_Negative_Real;
+   --  The distance between their boxes
+
+   function Seed_Of
+     (Build : Modular_Build;
+      Hit   : Hit_Type)
+      return Flock.Chances.Hash;
+   --  Where a hit goes through the ship is chance, so this is too
+
+   procedure Set_Off
+     (Build     : in out Modular_Build;
+      Explodium : Explodium_Array;
+      Worn      : Explodium_Array;
+      Seed      : Flock.Chances.Hash);
+   --  Let parts explode that a hit has damaged, and those that they damage.
+   --  Explodium and Worn are what the parts had before the hit.
 
    procedure Pass_Through
      (Build     : in out Modular_Build;
@@ -298,6 +328,18 @@ package body Flock.Builds.Modular is
       return (if First <= Last then First else Real'Last);
    end Entry_Point;
 
+   ---------------
+   -- Explodium --
+   ---------------
+
+   function Explodium (Build : Modular_Build) return Explodium_Array
+   is ([for I in 1 .. Build.Parts.Last_Index =>
+          (if I > Build.Contents.Last_Index then 0.0
+           elsif Build.Parts (I).Kind /= Fuel_Tank then Build.Contents (I)
+           elsif Build.Parts (I).Capacity = 0.0 then 0.0
+           else Build.Contents (I)
+                * Build.Parts (I).Fuel / Build.Parts (I).Capacity)]);
+
    -------------
    -- Fighter --
    -------------
@@ -363,6 +405,19 @@ package body Flock.Builds.Modular is
       return (if Capacity = 0.0 then 0.0
               else Real'Min (1.0, Build.Fuel / Capacity));
    end Fuel_Share;
+
+   ---------
+   -- Gap --
+   ---------
+
+   function Gap (Part, Other : Part_Type) return Non_Negative_Real is
+      Offset : constant Vector_3 := Part.Position - Other.Position;
+      Reach  : constant Vector_3 := Part.Extent + Other.Extent;
+   begin
+      return Norm ((Real'Max (0.0, abs Offset.X - Reach.X),
+                    Real'Max (0.0, abs Offset.Y - Reach.Y),
+                    Real'Max (0.0, abs Offset.Z - Reach.Z)));
+   end Gap;
 
    ---------------
    -- Has_Bands --
@@ -786,6 +841,108 @@ package body Flock.Builds.Modular is
       end loop;
    end Recover;
 
+   -------------
+   -- Seed_Of --
+   -------------
+
+   function Seed_Of
+     (Build : Modular_Build;
+      Hit   : Hit_Type)
+      return Flock.Chances.Hash
+   is
+      function Bits (Value : Real) return Flock.Chances.Hash
+      is (Flock.Chances.Hash'Mod (Long_Long_Integer (Value * 2.0 ** 52)));
+      --  Of places and directions, which are never far from zero
+
+   begin
+      return Build.Hit_Count * 16#D6E8_FEB8_6659_FD93#
+        + Bits (Hit.Place.X) * 16#A076_1D64_78BD_642F#
+        + Bits (Hit.Place.Y) * 16#E703_7ED1_A0B4_28DB#
+        + Bits (Hit.Place.Z) * 16#8EBC_6AF0_9C88_C6E3#
+        + Bits (Hit.Direction.X) * 16#5899_65CC_7537_4CC3#
+        + Bits (Hit.Direction.Y) * 16#1D8E_4E27_C47D_124F#
+        + Bits (Hit.Direction.Z) * 16#EB44_ACCA_B455_D165#;
+   end Seed_Of;
+
+   -------------
+   -- Set_Off --
+   -------------
+
+   procedure Set_Off
+     (Build     : in out Modular_Build;
+      Explodium : Explodium_Array;
+      Worn      : Explodium_Array;
+      Seed      : Flock.Chances.Hash)
+   is
+      Left    : Explodium_Array := Explodium;
+      Seen    : Explodium_Array := Worn;
+      --  The damage of each part that has had its chance
+      Tries   : Flock.Chances.Hash := 0;
+      Changed : Boolean := True;
+
+      procedure Explode (Index : Positive);
+
+      -------------
+      -- Explode --
+      -------------
+
+      procedure Explode (Index : Positive) is
+         Force : constant Positive_Real := Left (Index);
+         Reach : constant Positive_Real :=
+                   Explodium_Reach * Real_Functions."**" (Force, 1.0 / 3.0);
+      begin
+         Left (Index) := 0.0;
+         Build.Contents (Index) := 0.0;
+         Build.Exploded.Append
+           (Explosion_Type'
+              (Part     => Index,
+               Position => Build.Parts (Index).Position,
+               Reach    => Reach));
+         for I in 1 .. Build.Parts.Last_Index loop
+            if Works (Build.Parts (I)) and then Build.Parts (I).Kind /= Armour
+            then
+               declare
+                  Part  : Part_Type renames Build.Parts (I);
+                  Share : constant Real :=
+                            (if I = Index or else Part.Kind = Hull then 1.0
+                             else 1.0 - Gap (Build.Parts (Index), Part)
+                                        / Reach);
+               begin
+                  if Share > 0.0 then
+                     Damage_Part (Part, Force * Share);
+                  end if;
+               end;
+            end if;
+         end loop;
+         if Build.Parts (Index).Kind = Fuel_Tank then
+            Build.Parts (Index).Fuel := 0.0;
+         end if;
+      end Explode;
+
+   begin
+      while Changed loop
+         Changed := False;
+         for I in Left'Range loop
+            if Left (I) > 0.0 and then Build.Parts (I).Worn > Seen (I) then
+               declare
+                  Taken : constant Share_Type :=
+                            Real'Min (1.0, (Build.Parts (I).Worn - Seen (I))
+                                           / Build.Parts (I).Strength);
+               begin
+                  Seen (I) := Build.Parts (I).Worn;
+                  Tries := @ + 1;
+                  if Flock.Chances.Chance (Seed + Tries)
+                    < 1.0 - Real_Functions.Exp (-Volatility * Taken)
+                  then
+                     Explode (I);
+                     Changed := True;
+                  end if;
+               end;
+            end if;
+         end loop;
+      end loop;
+   end Set_Off;
+
    -----------------------
    -- Shield_Conditions --
    -----------------------
@@ -844,6 +1001,31 @@ package body Flock.Builds.Modular is
            Fraction (Real (Ray) * 0.671_043_606_7),
            Fraction (Real (Ray) * 0.549_700_477_9)));
       --  Places that are spread evenly over what the blast covers
+
+      procedure Go_Through (Hit : Hit_Type);
+      --  Damage the parts that it meets
+
+      ----------------
+      -- Go_Through --
+      ----------------
+
+      procedure Go_Through (Hit : Hit_Type) is
+      begin
+         case Hit.Kind is
+            when Beam  =>
+               Pass_Through
+                 (Build, Beam, Hit.Damage, Hit.Direction, Hit.Place);
+            when Blast =>
+               for Ray in 1 .. Rays loop
+                  Pass_Through
+                    (Build, Blast, Hit.Damage / Real (Rays),
+                     Hit.Direction, Spread (Hit, Ray));
+               end loop;
+            when Lance =>
+               null;
+         end case;
+      end Go_Through;
+
    begin
       for Original of Hits loop
          declare
@@ -865,20 +1047,19 @@ package body Flock.Builds.Modular is
                end if;
             end loop;
 
-            if Hit.Damage > 0.0 then
-               case Hit.Kind is
-                  when Beam  =>
-                     Pass_Through
-                       (Build, Beam, Hit.Damage, Hit.Direction, Hit.Place);
-                  when Blast =>
-                     for Ray in 1 .. Rays loop
-                        Pass_Through
-                          (Build, Blast, Hit.Damage / Real (Rays),
-                           Hit.Direction, Spread (Hit, Ray));
-                     end loop;
-                  when Lance =>
-                     null;
-               end case;
+            if Hit.Damage > 0.0 and then Build.Contents.Is_Empty then
+               Go_Through (Hit);
+            elsif Hit.Damage > 0.0 then
+               declare
+                  Explodium : constant Explodium_Array := Build.Explodium;
+                  Worn      : constant Explodium_Array :=
+                                [for I in Explodium'Range =>
+                                   Build.Parts (I).Worn];
+               begin
+                  Build.Hit_Count := @ + 1;
+                  Go_Through (Hit);
+                  Set_Off (Build, Explodium, Worn, Seed_Of (Build, Hit));
+               end;
             end if;
          end;
       end loop;
@@ -963,6 +1144,24 @@ package body Flock.Builds.Modular is
          end if;
       end loop;
    end Use_Engine;
+
+   --------------------
+   -- With_Explodium --
+   --------------------
+
+   function With_Explodium
+     (Build   : Modular_Build;
+      Amounts : Explodium_Array)
+      return Modular_Build
+   is
+   begin
+      return Result : Modular_Build := Build do
+         Result.Contents.Clear;
+         for Amount of Amounts loop
+            Result.Contents.Append (Amount);
+         end loop;
+      end return;
+   end With_Explodium;
 
    ---------------
    -- With_Fuel --

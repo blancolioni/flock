@@ -51,6 +51,13 @@ package body Shipyard.Components is
    Computer_Power      : constant := 2.0;
    --  Flock wants at least 1 for each 20 of speed
 
+   Fuel_Explodium   : constant := 40.0;
+   Plant_Explodium  : constant := 12.0;
+   Engine_Explodium : constant := 3.0;
+   Other_Explodium  : constant := 0.2;
+   --  In each tonne, as the damage that it does. If all of it in a small ship
+   --  explodes, that is enough to destroy the ship.
+
    Usual_Armour : constant := 0.06;
    --  Tonnes on each square metre that let about a third of a hit through
 
@@ -195,6 +202,20 @@ package body Shipyard.Components is
 
    function ECM return Component_Type
    is (Kind => ECM);
+
+   ---------------
+   -- Explodium --
+   ---------------
+
+   function Explodium
+     (Component : Component_Type)
+      return Flock.Non_Negative_Real
+   is (case Component.Kind is
+          when Hull | Armour     => 0.0,
+          when Fuel_Tank         => Fuel_Explodium * Fuel (Component),
+          when Power_Plant       => Plant_Explodium * Mass (Component),
+          when Drive | Thrusters => Engine_Explodium * Mass (Component),
+          when others            => Other_Explodium * Mass (Component));
 
    ----------
    -- Fuel --

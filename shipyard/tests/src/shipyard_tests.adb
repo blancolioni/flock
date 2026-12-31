@@ -228,6 +228,7 @@ procedure Shipyard_Tests is
                     and then not Battle.World.Is_Steered (Boid)
                     and then Modular.Modular_Build
                                (Battle.World.Build (Boid.Id)).Power > 0.0
+                    and then not Boid.Inert
                   then
                      Always_Steered := False;
                   end if;
@@ -246,7 +247,8 @@ procedure Shipyard_Tests is
 
       First : constant Result_Type := Fight;
    begin
-      Check ("computers steer all ships that have power", Always_Steered);
+      Check ("computers steer all ships that have power and computers",
+             Always_Steered);
       Check ("no program fails", Failures = 0);
       Check ("ships are destroyed in a battle",
              First.Left_1 + First.Left_2 < 9);
@@ -659,6 +661,21 @@ procedure Shipyard_Tests is
       Check ("a bigger shield generator is stronger",
              Shield_Strength (Shield_Generator (4.0))
              > Shield_Strength (Shield_Generator (2.0)));
+      Check ("fuel has most explodium, then power plants, then engines",
+             Explodium (Fuel_Tank (5.0)) > Explodium (Power_Plant (5.0))
+             and then Explodium (Power_Plant (5.0)) > Explodium (Drive (5.0))
+             and then Close (Explodium (Drive (5.0)),
+                             Explodium (Thrusters (5.0)))
+             and then Explodium (Drive (5.0)) > Explodium (Cargo (5.0))
+             and then Explodium (Cargo (5.0)) > 0.0
+             and then Explodium (Hull (5.0)) = 0.0);
+      Check ("ships in flock have the explodium of their components",
+             (declare
+                Design : constant Ship_Design := Fighter;
+              begin
+                (for all I in Design.Components'Range =>
+                   Close (Shipyard.Builds.To_Build (Design).Explodium (I),
+                          Explodium (Design.Components (I))))));
       Check ("fuel is bulky, and armour is not",
              Volume (Fuel_Tank (1.0)) > 50.0 * Volume (Armour (1.0)));
       Check ("armour is thinner on a large ship",

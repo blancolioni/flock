@@ -30,7 +30,8 @@ package body Shipyard.Reports is
    procedure Put_Row
      (Name                : String;
       Mass, Volume, Power : String;
-      Centre, Size        : String := "");
+      Centre, Size        : String := "";
+      Explodium           : String := "");
 
    function Image (V : Flock.Vectors.Vector_3) return String
    is (Right (Image (V.X, 2), 8) & Right (Image (V.Y, 2), 7)
@@ -66,7 +67,7 @@ package body Shipyard.Reports is
    begin
       Put_Line (Design.Name);
       Put_Row ("", "tonnes", "m3", "power",
-               "centre in hull", "    length height  width");
+               "centre in hull", "    length height  width", "explodium");
       for I in Items'Range loop
          declare
             Component : Component_Type renames Items (I).Component;
@@ -88,7 +89,9 @@ package body Shipyard.Reports is
                    else Image (-Power_Needed (Component))),
                   (if Component.Kind = Armour then "outside"
                    else Image (Boxes (I).Centre)),
-                  Image (Boxes (I).Size));
+                  Image (Boxes (I).Size),
+                  (if Explodium (Component) = 0.0 then ""
+                   else Image (Explodium (Component))));
             end if;
          end;
       end loop;
@@ -156,12 +159,14 @@ package body Shipyard.Reports is
    procedure Put_Row
      (Name                : String;
       Mass, Volume, Power : String;
-      Centre, Size        : String := "")
+      Centre, Size        : String := "";
+      Explodium           : String := "")
    is
    begin
       Put_Line ("  " & Ada.Strings.Fixed.Head (Name, 28)
                 & Right (Mass) & Right (Volume) & Right (Power)
-                & (if Size = "" then "" else Right (Centre, 24) & Size));
+                & (if Size = "" then "" else Right (Centre, 24) & Size)
+                & (if Explodium = "" then "" else Right (Explodium, 11)));
    end Put_Row;
 
 end Shipyard.Reports;

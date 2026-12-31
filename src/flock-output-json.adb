@@ -217,10 +217,11 @@ package body Flock.Output.Json is
    function To_Json (Blast : Flock.Worlds.Blast_Type) return String
    is ("{""kind"": """
        & (case Blast.Kind is
-             when Flock.Worlds.Explosion => "explosion",
-             when Flock.Worlds.Pod_Lost  => "pod",
-             when Flock.Worlds.Puff      => "puff",
-             when Flock.Worlds.Pulse     => "ecm")
+             when Flock.Worlds.Explosion     => "explosion",
+             when Flock.Worlds.Part_Exploded => "explodium",
+             when Flock.Worlds.Pod_Lost      => "pod",
+             when Flock.Worlds.Puff          => "puff",
+             when Flock.Worlds.Pulse         => "ecm")
        & """, ""time"": " & To_Json (Blast.Time)
        & ", ""position"": " & To_Json (Blast.Position)
        & ", ""radius"": " & To_Json (Blast.Radius)
@@ -231,6 +232,10 @@ package body Flock.Output.Json is
        & (if Blast.Pod > 0
           then ", ""ship"": " & Trim (Blast.Towed_By'Image)
                & ", ""pod"": " & Trim (Blast.Pod'Image)
+          else "")
+       & (if Blast.Part > 0
+          then ", ""ship"": " & Trim (Blast.Aboard'Image)
+               & ", ""part"": " & Trim (Blast.Part'Image)
           else "")
        & "}");
 
@@ -620,6 +625,7 @@ package body Flock.Output.Json is
          & (if World.Can_Break_Off
             then ", ""escaped"": " & To_Json (World.Escaped) else "")
          & (if World.Missile_Counts.Launched > 0
+              or else not World.Blasts.Is_Empty
             then Missiles_To_Json (World, Writer.Last_Time) else "")
          & ", ""contacts"": " & Trim (World.Contact_Count'Image)
          & ", ""obstacles"": [");

@@ -22,6 +22,7 @@ procedure Shipyard.Driver is
    use Ada.Strings.Unbounded;
    use Ada.Text_IO;
    use type Flock.Team_Id;
+   use type Flock.Worlds.Blast_Kind;
 
    Usage_Error : exception;
 
@@ -66,6 +67,8 @@ procedure Shipyard.Driver is
                    (Sizes (1 .. Last), Ship'Access, Seed);
       Writer : Flock.Output.Json.Json_Writer;
       Left   : Flock.Scenarios.Team_Sizes (1 .. Last) := [others => 0];
+      Adrift : Flock.Scenarios.Team_Sizes (1 .. Last) := [others => 0];
+      --  Those of Left that nobody flies any more
    begin
       Writer.Create (To_String (Path));
       Flock.Simulation.Run
@@ -73,13 +76,32 @@ procedure Shipyard.Driver is
          Steps, Frame_Every);
       for Boid of Battle.World.Boids loop
          Left (Boid.Team) := @ + 1;
+         if Boid.Inert then
+            Adrift (Boid.Team) := @ + 1;
+         end if;
       end loop;
       for Team in Left'Range loop
          Put_Line
            ("Team" & Team'Image & ":" & Left (Team)'Image & " of"
             & Sizes (Team)'Image & " "
-            & Designs (Team).Name & " left");
+            & Designs (Team).Name & " left"
+            & (if Adrift (Team) = 0 then ""
+               else "," & Adrift (Team)'Image & " adrift"));
       end loop;
+      declare
+         Exploded : Natural := 0;
+      begin
+         for Blast of Battle.World.Blasts loop
+            if Blast.Kind = Flock.Worlds.Part_Exploded then
+               Exploded := @ + 1;
+            end if;
+         end loop;
+         if Exploded > 0 then
+            Put_Line ("Explodium:" & Exploded'Image
+                      & (if Exploded = 1 then " component" else " components")
+                      & " exploded");
+         end if;
+      end;
       declare
          Failures : constant
            Flock.Worlds.Computer_Failure_Vectors.Vector :=

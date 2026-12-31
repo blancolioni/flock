@@ -160,6 +160,30 @@ All weapons but the pulse laser are turrets, and need a `mount`: `up`, `down`, `
 
 All these numbers are at the top of `src/shipyard-components.adb`.
 
+## Explodium
+
+Components contain explodium, and one that is damaged can explode:
+
+| Component | Explodium in each tonne |
+|---|---|
+| `fuel-tank` | 40 for each tonne of fuel that is left |
+| `power-plant` | 12 |
+| `drive`, `thrusters` | 3 |
+| `hull`, `armour` | None |
+| All others | 0.2 |
+
+- The more damage a component takes, the greater the chance. One that is damaged until it breaks explodes in
+  about 4 of 10 cases, whether that takes one shot or many.
+- The explosion does as much damage as there is explodium, to the component itself, to all hulls and to what touches it.
+  Others take less the further away they are, and none beyond 0.85 m times the cube root of the explodium: 5 m
+  for a power plant of 18 t.
+- What it damages can explode too, so one shot can start a chain reaction. Armour does not help against this, but it
+  stops the shot that would start it.
+- One explosion seldom destroys a ship, but a chain reaction often does. A ship that survives can be adrift, because its
+  computers are gone. Nobody attacks it any more, and the driver counts it separately.
+- So keep power plants and fuel tanks apart, with something harmless in between, and computers away from both.
+  `shipyard-driver` shows how much explodium each component has.
+
 ## Scale
 
 Designs are full size, and flock flies ships at 1 to 25. `To_Build` divides lengths and forces by 25,

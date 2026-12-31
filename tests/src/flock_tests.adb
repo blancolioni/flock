@@ -128,6 +128,7 @@ procedure Flock_Tests is
    procedure Test_Fighter_Behaviours;
    procedure Test_Pace;
    procedure Test_Part_Damage;
+   procedure Test_Explodium;
    procedure Test_Shields;
    procedure Test_Best_Side;
    procedure Test_Breaking_Off;
@@ -8538,6 +8539,136 @@ procedure Flock_Tests is
       end loop;
    end Test_Shields;
 
+   --------------------
+   -- Test_Explodium --
+   --------------------
+
+   procedure Test_Explodium is
+      use Flock.Builds.Modular;
+
+      Shots : constant := 1_000;
+      Small : constant Vector_3 := (0.2, 0.2, 0.2);
+
+      --  A power plant in the middle, a tank close to it, and cargo that is
+      --  a little further away and far away
+
+      Plant : constant := 2;
+      Tank  : constant := 3;
+      Near  : constant := 4;
+      Far   : constant := 5;
+
+      Parts : constant Part_Array :=
+                [(Kind => Hull, Mass => 6.0, Extent => (2.0, 1.0, 1.0),
+                  Strength => 1_000.0, others => <>),
+                 (Kind => Power_Plant, Mass => 1.0, Extent => Small,
+                  Strength => 20.0, Output => 2.0, others => <>),
+                 (Kind => Fuel_Tank, Mass => 1.0,
+                  Position => (0.0, 0.0, 0.42), Extent => Small,
+                  Strength => 20.0, Capacity => 1.0, Fuel => 1.0,
+                  others => <>),
+                 (Kind => Cargo, Mass => 1.0,
+                  Position => (0.45, 0.0, 0.0), Extent => Small,
+                  Strength => 100.0, others => <>),
+                 (Kind => Cargo, Mass => 1.0,
+                  Position => (1.5, 0.0, 0.0), Extent => Small,
+                  Strength => 100.0, others => <>)];
+
+      Plain  : constant Modular_Build :=
+                 Create (Flock.Ships.Kind_Scout, Parts);
+      Loaded : constant Modular_Build :=
+                 Plain.With_Explodium ([0.0, 40.0, 60.0, 0.0, 0.0]);
+
+      function Shot
+        (Build  : Modular_Build;
+         Number : Positive;
+         Damage : Real := 40.0)
+         return Modular_Build;
+      --  After a beam from below through the plant, which gets half of the
+      --  damage. Number only changes what chance does.
+
+      ----------
+      -- Shot --
+      ----------
+
+      function Shot
+        (Build  : Modular_Build;
+         Number : Positive;
+         Damage : Real := 40.0)
+         return Modular_Build
+      is
+      begin
+         return Hit : Modular_Build := Build do
+            Hit.Take_Damage
+              ([(Damage    => Damage,
+                 Direction => (0.0, 1.0, 0.0),
+                 Place     => (0.5, Real (Number) / Real (Shots), 0.5),
+                 others    => <>)]);
+         end return;
+      end Shot;
+
+      Exploded, Chains, In_Steps : Natural := 0;
+      Right_Damage, Once, Same, Never : Boolean := True;
+   begin
+      for I in 1 .. Shots loop
+         declare
+            use type Flock.Builds.Explosion_Array;
+            Hit   : constant Modular_Build := Shot (Loaded, I);
+            Count : constant Natural := Hit.Explosions'Length;
+            Left  : constant Flock.Builds.Condition_Array :=
+                      Hit.Part_Conditions;
+            Worn  : Modular_Build := Loaded;
+         begin
+            Never := @ and then Shot (Plain, I).Explosions'Length = 0;
+            Same := @ and then Shot (Loaded, I).Explosions = Hit.Explosions;
+            if Count > 0 then
+               Exploded := @ + 1;
+               Once := @ and then Count <= 2
+                 and then Hit.Explosions (1).Part = Plant;
+               Right_Damage := @
+                 and then Left (Plant) = 0.0
+                 and then Left (Near) < 1.0
+                 and then Left (Tank) < Left (Near)
+                 and then Left (Far) = 1.0
+                 and then Close (Left (1),
+                                 (if Count = 1 then 0.94 else 0.88));
+            end if;
+            if Count = 2 then
+               Chains := @ + 1;
+               Once := @ and then Hit.Explosions (2).Part = Tank
+                 and then Hit.Fuel = 0.0;
+            end if;
+
+            for Step in 1 .. 4 loop
+               Worn := Shot (Worn, I, Damage => 10.0);
+            end loop;
+            if (for some E of Worn.Explosions => E.Part = Plant) then
+               In_Steps := @ + 1;
+            end if;
+         end;
+      end loop;
+      Ada.Text_IO.Put_Line
+        ("     explodium: of" & Shots'Image & " broken plants,"
+         & Exploded'Image & " exploded," & Chains'Image
+         & " with the tank, and" & In_Steps'Image & " after four hits");
+      Check ("explodium: nothing explodes without it", Never);
+      Check ("explodium: 4 of 10 parts explode when they break",
+             Exploded in 330 .. 460);
+      Check ("explodium: as many do after several small hits",
+             In_Steps in 330 .. 460);
+      Check ("explodium: near parts and the hull are damaged, far ones not",
+             Right_Damage);
+      Check ("explodium: some explosions set off another",
+             Chains in Exploded / 4 .. Exploded / 2);
+      Check ("explodium: but nothing explodes twice", Once);
+      Check ("explodium: the same hit always does the same", Same);
+      Check ("explodium: an empty tank has none",
+             Loaded.Explodium (Tank) = 60.0
+             and then Close (Loaded.With_Fuel (0.5).Explodium (Tank), 30.0)
+             and then (for all I in 1 .. Shots =>
+                         Shot (Loaded.With_Fuel (0.0), I).Explosions'Length
+                         <= 1));
+   end Test_Explodium;
+
    ----------------------
    -- Test_Part_Damage --
    ----------------------
@@ -10198,6 +10329,9 @@ begin
    end if;
    if Chosen ("part_damage") then
       Test_Part_Damage;
+   end if;
+   if Chosen ("explodium") then
+      Test_Explodium;
    end if;
    if Chosen ("best_side") then
       Test_Best_Side;

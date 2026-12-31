@@ -582,10 +582,11 @@ package Flock.Worlds is
 
    function Missile_Counts (World : World_Type) return Missile_Counts_Type;
 
-   type Blast_Kind is (Explosion, Puff, Pulse, Pod_Lost);
+   type Blast_Kind is (Explosion, Puff, Pulse, Pod_Lost, Part_Exploded);
    --  A missile that explodes next to a ship or on its bands, one that is
-   --  destroyed without hurting anyone, ECM, and a missile pod that is
-   --  destroyed while a ship tows it
+   --  destroyed without hurting anyone, ECM, a missile pod that is
+   --  destroyed while a ship tows it, and a part of a ship whose explodium
+   --  explodes
 
    type Blast_Type is
       record
@@ -600,6 +601,9 @@ package Flock.Worlds is
          Towed_By   : Boid_Id'Base := 0;
          Pod        : Natural := 0;
          --  For a pod, the ship that towed it and which one it was
+         Aboard     : Boid_Id'Base := 0;
+         Part       : Natural := 0;
+         --  For a part, its ship and which one it was
       end record;
 
    package Blast_Vectors is

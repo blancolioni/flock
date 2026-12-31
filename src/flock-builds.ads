@@ -40,6 +40,17 @@ package Flock.Builds is
    type Condition_Array is
      array (Positive range <>) of Flock.Ships.Condition_Type;
 
+   type Explosion_Type is
+      record
+         Part     : Positive;
+         Position : Flock.Vectors.Vector_3;
+         --  In the directions of the ship, from its centre
+         Reach    : Positive_Real;
+         --  How far from the part it did any damage
+      end record;
+
+   type Explosion_Array is array (Positive range <>) of Explosion_Type;
+
    type Build_Interface is interface;
 
    function Name (Build : Build_Interface) return String is abstract;
@@ -87,6 +98,10 @@ package Flock.Builds is
       Hits  : Hit_Array)
       is abstract;
    --  Take all hits of one time step
+
+   function Explosions (Build : Build_Interface) return Explosion_Array
+      is abstract;
+   --  The parts that have exploded so far, in order. The first has index 1.
 
    procedure Recover
      (Build     : in out Build_Interface;

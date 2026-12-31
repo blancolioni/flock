@@ -370,7 +370,8 @@ Damaged drives, thrusters, power plants, armour and [computers](#damage-to-compu
 break. Without enough power everything gets slower, a broken tank loses its fuel, a broken
 rack loses its missiles, and without sensors a pilot sees only 50 m. A ship is destroyed
 when its hull is gone, and flees when it has less than 25% of it left or nothing to fight
-with. Nothing is repaired during a battle. These ships only have ECM with an `ecm` part.
+with. Nothing is repaired during a battle. Parts of ships from [shipyard](shipyard/README.md#explodium) can
+also explode, but not those of the ships here. These ships only have ECM with an `ecm` part.
 
 A turret covers its own half of the sky, above or below the ship, and 10 degrees more. If
 it cannot fire at the ship's target, it fires at the nearest enemy that it can hit. If no
@@ -1005,9 +1006,10 @@ position of the pilot, and `frame` what is around the windows, if the design say
 
 `missiles` has those in flight, with the id of their `target`, and `blasts` what happened since the previous
 frame: an `explosion` next to a ship, a `puff` for a missile that was destroyed or
-gave up, an `ecm` pulse, or a `pod` that was destroyed while a ship towed it. `ship` and `pod` say which
-one that was. `missile` is the id of the missile that it was, and
-`stopped_by` that of the ship whose band or wall it exploded on, if any. Both are left out until the first launch.
+gave up, an `ecm` pulse, a `pod` that was destroyed while a ship towed it, or the `explodium` in a part of a
+ship. `ship` and `pod` say which pod that was, and `ship` and `part` which part, from 1 in the order of the design.
+`missile` is the id of the missile that it was, and
+`stopped_by` that of the ship whose band or wall it exploded on, if any. Both are left out until the first launch or explosion.
 
 ## Viewer
 
