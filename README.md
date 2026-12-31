@@ -657,6 +657,8 @@ what you list. Otherwise you get the default, which has all of these:
 | `pods` | A light for each missile pod: bright while the ship tows it, dark once it is launched, and red if it was destroyed |
 | `computer` | Whether each [computer](#ship-computers) runs, has stopped or is broken, and the target that they order |
 | `damage` | A small bar for each part, for ships made from parts: green as new, yellow down to 50%, orange down to 25%, and red below that. A broken part is an empty red box |
+| `diagram` | Where the parts are, from above and from the side with the bow at the top, in the colours of `damage`. A broken part has a cross |
+| `report` | The last messages about parts that are damaged, break or explode, and how much of the hull is left |
 | `warnings` | Missiles that come in, a hull that is nearly gone, little fuel, no missiles left, lost bands or sensors, computers that do not run, and a ship that nobody flies |
 
 `ships/ship-of-the-wall.ship` and `ships/missile-ship.ship` have a cockpit of their own.
@@ -1026,8 +1028,8 @@ Trader 1 and Light fighter 1, and boids without a ship are Boid 1 and so on. Hol
 name to see its id in the file. Next to the time is the step of the
 simulator, to point at an exact moment.
 
-While you follow a ship, the view shows the condition of each of its parts, if it is made from them, and a damage report
-that scrolls by. Ships that are not made from parts only report their energy.
+While you follow a ship, the view shows the condition of each of its parts, if it is made from them, a drawing of
+where they are, and a damage report that scrolls by. Ships that are not made from parts only report their energy.
 
 ### Cockpit
 
@@ -1038,7 +1040,7 @@ target that is out of view. The scanner picks its range from how far away the ta
 the nearest enemy, and its two lines show what is in view. It shows every ship in
 range, also those that the pilot has not seen, but only up to 50 metres when all sensors are broken.
 Missiles are only marked in recordings made since the viewer got its cockpit. A design can have
-[a cockpit of its own](#your-own-designs), but that cannot have the damage report yet.
+[a cockpit of its own](#your-own-designs).
 
 ### Ships
 

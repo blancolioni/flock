@@ -12,7 +12,7 @@ export const COCKPIT_FOV = 60; // degrees from the bottom of the view to the top
 export const DEFAULT_LAYOUT = {
   top_left: ['target', 'computer'],
   top: ['warnings'],
-  top_right: ['damage'],
+  top_right: ['damage', 'diagram'],
   left: ['report'],
   centre: ['crosshair', 'markers'],
   bottom_left: ['speed', 'engine', 'fuel'],
@@ -80,7 +80,7 @@ export function readings(recording, boid, time) {
   const frame = frameAt(times, time);
   const gone = absence(recording, boid, frame);
   const report = latestMessages(recording, boid, time, REPORT_LINES);
-  if (gone) return { gone, report, contacts: [], missiles: [], damage: [], warnings: [{ text: gone }] };
+  if (gone) return { gone, report, contacts: [], missiles: [], damage: [], diagram: null, warnings: [{ text: gone }] };
 
   const own = newState();
   sampleTrack(boid, times, time, own);
@@ -120,6 +120,9 @@ export function readings(recording, boid, time) {
   const hull = boid.energies?.[frame];
   const fuel = boid.fuels?.[frame];
   const stock = boid.stocks && { left: boid.stocks[frame], most: mostOf(boid.stocks) };
+
+  const design = recording.designs.get(shipOf(recording, boid));
+  const conditions = design && conditionsOf(recording, boid, design, frame, time);
 
   const warnings = [];
   if (incoming.length > 0) {
@@ -161,24 +164,31 @@ export function readings(recording, boid, time) {
     range,
     contacts: contacts.filter((c) => c.distance <= range).slice(0, MOST_CONTACTS).map(place),
     missiles: incoming.map(place),
-    damage: partsByKind(recording, boid, frame, time),
+    damage: design ? partsByKind(design, conditions) : [],
+    diagram: design ? { design, conditions } : null,
     warnings,
   };
 }
 
-// The condition of each part of a ship that is made from them, such as
-// { kind: 'fuel tank', conditions: [1, 0.4] }, in the order of the design.
-function partsByKind(recording, boid, frame, time) {
-  const kinds = new Map();
+// The condition of each part of a ship that is made from them, from 0 to 1.
+function conditionsOf({ blasts }, boid, design, frame, time) {
   // The file only has conditions in each frame, but says exactly when a part exploded
-  const exploded = new Set(recording.blasts
+  const exploded = new Set(blasts
     .filter((blast) => blast.kind === 'explodium' && blast.ship === boid.id && blast.time <= time)
     .map(({ part }) => part - 1));
-  (recording.designs.get(shipOf(recording, boid)) ?? []).forEach(({ kind }, i) => {
+  // It leaves them out if all are as new
+  return design.map((_, i) => (exploded.has(i) ? 0 : boid.parts?.[frame]?.[i] ?? 1));
+}
+
+// The same for each kind of part, such as { kind: 'fuel tank', conditions: [1, 0.4] }, in the order
+// of the design.
+function partsByKind(design, conditions) {
+  const kinds = new Map();
+  design.forEach(({ kind }, i) => {
     if (!kinds.has(kind)) kinds.set(kind, []);
-    kinds.get(kind).push(exploded.has(i) ? 0 : boid.parts?.[frame]?.[i] ?? 1); // the file leaves them out if all are as new
+    kinds.get(kind).push(conditions[i]);
   });
-  return [...kinds].map(([kind, conditions]) => ({ kind: kind.replaceAll('_', ' '), conditions }));
+  return [...kinds].map(([kind, all]) => ({ kind: kind.replaceAll('_', ' '), conditions: all }));
 }
 
 // The colour of the gauge of a part: only green if it is as good as new.

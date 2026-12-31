@@ -144,6 +144,15 @@ button:hover, .button:hover { background: #283145; }
 .parts .orange { --part: #ff9436; }
 .parts .red { --part: #ff4b3a; }
 .parts .broken-part { background: none; box-shadow: inset 0 0 0 1px var(--part); }
+.diagram { display: block; margin: 4px auto 0; width: auto; max-width: 100%; max-height: clamp(90px, 100cqh - 440px, 220px); }
+.diagram rect { fill: color-mix(in srgb, var(--part) 45%, #0c1a1a); stroke: var(--part); stroke-width: 0.8; }
+.diagram .hull rect { fill: color-mix(in srgb, var(--part) 12%, #0c1a1a); }
+.diagram .armour rect { fill: none; stroke-width: 2; }
+.diagram .broken-part { box-shadow: none; }
+.diagram .broken-part:not(.hull, .armour) rect { fill: #0c1a1a; }
+.diagram path { stroke: var(--part); stroke-width: 0.8; }
+.diagram text { fill: #fff; font-size: 7px; text-anchor: middle; dominant-baseline: central; text-shadow: none; }
+.diagram .caption { fill: #6fae93; font-size: 9px; dominant-baseline: auto; }
 .report { width: 270px; max-width: 100%; margin: 2px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 19px; }
 .report li { margin: 0; font-size: inherit; overflow: hidden; color: var(--said); transition: opacity 1s; animation: say 0.35s ease-out; }
 .report .old { opacity: 0.5; }

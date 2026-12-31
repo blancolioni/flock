@@ -416,6 +416,8 @@ cockpit                     # a bridge on top. Its guns fire to the sides, so no
   centre       markers
   top          warnings
   top-left     damage
+  top-right    diagram
+  left         report
   bottom-left  hull walls missiles pods
   bottom       scanner
   bottom-right target computer speed engine fuel

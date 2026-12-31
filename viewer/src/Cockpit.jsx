@@ -2,6 +2,7 @@ import {
   COCKPIT_FOV, distanceText, frameOf, gaugeColour, layoutOf, LOOKS, project, readings,
 } from './cockpit.js';
 import { CockpitFrame } from './CockpitFrame.jsx';
+import { drawShip, inFront } from './diagram.js';
 
 // The display of a cockpit, drawn over the view of the scene.
 export function Cockpit({ recording, boid, time, look, eyes, colours }) {
@@ -33,7 +34,10 @@ export function FollowDisplay({ recording, boid, time }) {
   return (
     <div className="cockpit">
       <div className="place bottom_left"><COMPONENTS.report now={now} time={time} /></div>
-      <div className="place top_right"><COMPONENTS.damage now={now} /></div>
+      <div className="place top_right">
+        <COMPONENTS.damage now={now} />
+        <COMPONENTS.diagram now={now} />
+      </div>
     </div>
   );
 }
@@ -131,6 +135,7 @@ const COMPONENTS = {
       </dl>
     </Instrument>
   ),
+  diagram: ({ now: { diagram } }) => diagram && <Diagram {...diagram} />,
   report: ({ now: { report }, time }) => report.length > 0 && (
     <Instrument name="Damage report">
       <ol className="report" role="log">
@@ -144,6 +149,40 @@ const COMPONENTS = {
     <p className={urgent ? 'warning urgent' : 'warning'} key={text}>{text}</p>
   )),
 };
+
+// Where each part is, in the colour of its gauge. A broken part is an empty red box with a cross.
+function Diagram({ design, conditions }) {
+  const { width, height, views } = drawShip(design);
+  const colour = (index) => (conditions[index] > 0 ? gaugeColour(conditions[index]) : 'red broken-part');
+  const caption = 12;
+  return (
+    <Instrument name="Layout">
+      <svg
+        className="parts diagram"
+        viewBox={`-2 -2 ${width + 4} ${height + caption + 4}`}
+        width={width + 4}
+        height={height + caption + 4}
+        role="img"
+        aria-label="Where the parts are, from above and from the side"
+      >
+        {views.map(({ name, middle, parts }) => (
+          <g key={name}>
+            {inFront(parts, conditions).map(({ index, kind, x, y, width: w, height: h, label }) => (
+              <g className={`${kind} ${colour(index)}`} key={index}>
+                <rect x={x} y={y} width={w} height={h} />
+                {conditions[index] === 0 && kind !== 'hull' && kind !== 'armour' && (
+                  <path d={`M${x} ${y}l${w} ${h}M${x + w} ${y}l${-w} ${h}`} />
+                )}
+                {label && <text x={x + w / 2} y={y + h / 2}>{label}</text>}
+              </g>
+            ))}
+            <text className="caption" x={middle} y={height + caption - 2}>{name}</text>
+          </g>
+        ))}
+      </svg>
+    </Instrument>
+  );
+}
 
 const podsText = (pods) => ['towed', 'launched', 'destroyed']
   .map((state) => `${pods.filter((pod) => pod === state).length} ${state}`).join(', ');

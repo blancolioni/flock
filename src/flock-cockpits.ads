@@ -23,6 +23,10 @@ package Flock.Cockpits is
       --  Whether it works, and what it orders
       Damage,
       --  How well each part is
+      Diagram,
+      --  The same, in a drawing of the ship
+      Report,
+      --  What happens to the parts
       Warnings);
 
    subtype Overlay_Type is Component_Type range Crosshair .. Markers;

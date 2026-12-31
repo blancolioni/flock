@@ -152,6 +152,7 @@ test('shows an explosion inside the ship at once', () => {
     readings(r, boid, time).damage.find(({ kind }) => kind === 'weapon').conditions;
   assert.deepEqual([weaponAt(0.3), weaponAt(0.5), weaponAt(0.5, r.boids[1])], [[1], [0], [1]]);
   assert.equal(readings(r, r.boids[0], 0.5).report.length, 1);
+  assert.deepEqual(readings(r, r.boids[0], 0.5).diagram, { design: r.designs.get('gunboat'), conditions: [1, 1, 0] });
 });
 
 test('says why a ship is gone', () => {
