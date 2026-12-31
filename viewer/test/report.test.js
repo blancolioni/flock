@@ -61,7 +61,7 @@ test('notices a chain reaction', () => {
   // Both tanks have one line
   assert.deepEqual(levels(messages), [...Array(4).fill([0.4, 'exploded']), [1, 'exploded']]);
   assert.match(messages[3].text, /Chain reaction/);
-  assert.match(messages[4].text, /destroyed/);
+  assert.match(messages[4].text, /Structural failure/);
 });
 
 test('reports how much of the hull is left, once', () => {

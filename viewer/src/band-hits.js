@@ -1,4 +1,5 @@
 import { BACK_HEIGHT, FRONT_HEIGHT, LENGTH, WALL_PLACE, WIDTH } from './bands.js';
+import { wreckAt } from './breakup.js';
 import { sampleTrack } from './recording.js';
 
 // Where shots and missiles meet the bands and walls of a ship. Missiles explode there, but the
@@ -92,12 +93,18 @@ export function blastOnBand(boid, times, { time, position }) {
   return nearestOn(place, sheet, length);
 }
 
-// Where the middle of a part of a ship is at this time, or null if the ship is not there. The parts
-// are counted from 1.
-export function partPosition({ designs, ships, times }, boid, part, time) {
+// Where the middle of a part of a ship is at this time, or null if there is no ship and no
+// wreck. The parts are counted from 1.
+export function partPosition(recording, boid, part, time) {
+  const { designs, ships, times } = recording;
   const place = designs.get(boid.ship ?? ships.get(boid.team))?.[part - 1]?.position;
   const state = { position: [0, 0, 0], velocity: [0, 0, 0], forward: [0, 0, 1], up: [0, 1, 0], thrust: 0, alarm: 0 };
-  if (!place || !sampleTrack(boid, times, time, state)) return null;
+  if (!place) return null;
+  if (!sampleTrack(boid, times, time, state)) {
+    const wreck = wreckAt(recording, boid, time);
+    if (!wreck) return null;
+    Object.assign(state, wreck);
+  }
   const { position, forward: f, up: u } = state;
   const right = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
   return position.map((x, i) => x + place[0] * f[i] + place[1] * u[i] + place[2] * right[i]);

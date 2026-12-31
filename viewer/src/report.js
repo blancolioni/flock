@@ -1,5 +1,6 @@
 // The damage report of a ship: what happens to its parts and its hull, worked out from the
 // recording. Does not depend on React or three.js.
+import { breaksUp } from './breakup.js';
 
 // [one of them, all of them]. Those with one name are not counted.
 const NAMES = {
@@ -29,6 +30,7 @@ const LINES = {
 const CHAIN = 'Chain reaction!';
 const ADRIFT = 'No working computers: ship adrift';
 const DESTROYED = 'Ship destroyed';
+const BREAK_UP = 'Structural failure: the hull breaks up';
 
 // What to say when this share of the hull or energy is left.
 const STRENGTH = {
@@ -118,7 +120,7 @@ function findMessages(recording, boid) {
     if (frame === boid.deadFrom) say(times[frame], 'broken', ADRIFT);
   }
   if (boid.last + 1 < times.length && destroyed.at(-1)?.includes(boid.id)) {
-    say(times[boid.last + 1], 'exploded', DESTROYED);
+    say(times[boid.last + 1], 'exploded', breaksUp(recording, boid) ? BREAK_UP : DESTROYED);
   }
   return messages.sort((a, b) => a.time - b.time); // stable, so those at one time stay in order
 }

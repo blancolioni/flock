@@ -658,7 +658,7 @@ what you list. Otherwise you get the default, which has all of these:
 | `computer` | Whether each [computer](#ship-computers) runs, has stopped or is broken, and the target that they order |
 | `damage` | A small bar for each part, for ships made from parts: green as new, yellow down to 50%, orange down to 25%, and red below that. A broken part is an empty red box |
 | `diagram` | Where the parts are, from above and from the side with the bow at the top, in the colours of `damage`. A broken part has a cross |
-| `report` | The last messages about parts that are damaged, break or explode, and how much of the hull is left |
+| `report` | The last messages about parts that are damaged, break or explode, how much of the hull is left, and when it breaks up |
 | `warnings` | Missiles that come in, a hull that is nearly gone, little fuel, no missiles left, lost bands or sensors, computers that do not run, and a ship that nobody flies |
 
 `ships/ship-of-the-wall.ship` and `ships/missile-ship.ship` have a cockpit of their own.
@@ -1058,8 +1058,9 @@ the hull of those made from parts. Energy comes back, and a hull does not. Tharg
 when they go dead. The ships are from [Oolite](https://oolite.space),
 used under the GPL. See [the credits](viewer/src/assets/oolite/README.md). Ships made
 from parts are drawn from the parts in the file. Damaged parts get darker, and broken ones
-are black. The panel lists what the ship that you follow has lost, and shows its shields
-or walls. Bands are drawn as grey sheets above and below a ship, and walls as blue ones that get
+are black. When the hull of such a ship is gone, it does not explode but breaks up: its parts drift apart for 20
+seconds, and the camera that follows it stays with them. The ships from Oolite do explode. The panel lists what the ship
+that you follow has lost, and shows its shields or walls. Bands are drawn as grey sheets above and below a ship, and walls as blue ones that get
 fainter as they get weaker. Lasers and missiles that they stop hit them there, with a blue ring that
 spreads over the sheet. In files from before missiles exploded there, they fly on to the hull.
 Fighters that are back in their carrier are listed as aboard. Waypoints are only shown if nobody

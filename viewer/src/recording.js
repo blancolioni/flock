@@ -332,10 +332,12 @@ export function brokenParts({ designs, ships }, boid, frame) {
 
 // The boids that were destroyed, where, and when: at the first frame without them.
 // Fighters in a hangar go down with their carrier, and do not explode themselves.
-export function findExplosions({ boids, times, destroyed, aboard }) {
+// Ships made from parts break up instead: see breakup.js.
+export function findExplosions({ boids, times, destroyed, aboard, designs, ships }) {
   const ids = new Set(destroyed.at(-1) ?? []);
   return boids
-    .filter((boid) => ids.has(boid.id) && !aboard[boid.last + 1]?.includes(boid.id))
+    .filter((boid) => ids.has(boid.id) && !aboard[boid.last + 1]?.includes(boid.id)
+      && !designs.has(boid.ship ?? ships.get(boid.team)))
     .map((boid) => {
       const time = times[Math.min(boid.last + 1, times.length - 1)];
       const elapsed = time - times[boid.last];

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Bands } from './bands.js';
+import { wreckAt } from './breakup.js';
 import { Pods } from './pods.js';
 import { COCKPIT_FOV, LOOKS } from './cockpit.js';
 import { Exhausts } from './exhaust.js';
@@ -9,6 +10,7 @@ import { Fight } from './fight.js';
 import { pickBoid } from './pick.js';
 import { frameAt, sampleTrack } from './recording.js';
 import { createShip, enlargement, FREE_SIZE, packConditions } from './ships.js';
+import { Wrecks } from './wrecks.js';
 
 const FOV = 50; // degrees
 const CLICK_MOVE = 4; // a pointer that moves further than this turns the view, in pixels
@@ -65,7 +67,8 @@ export class FlockScene {
     this.fight = new Fight(recording);
     this.bands = new Bands(recording.boids);
     this.pods = new Pods(recording);
-    this.scene.add(...this.fight.meshes, ...this.bands.meshes, ...this.pods.meshes);
+    this.wrecks = new Wrecks(recording);
+    this.scene.add(...this.wrecks.meshes, ...this.fight.meshes, ...this.bands.meshes, ...this.pods.meshes);
 
     this.onWheel = (event) => {
       if (this.attached === null || this.look) return;
@@ -309,6 +312,7 @@ export class FlockScene {
     this.updateGoals();
     this.updateBoids();
     this.fight.update(this.time, this.camera, this.metresPerPixel());
+    this.wrecks.update(this.time, this.camera, this.metresPerPixel());
     const frame = frameAt(this.recording.times, this.time);
     for (const extra of [this.bands, this.pods]) {
       extra.update(this.time, frame, (boid) => this.place(boid));
@@ -323,7 +327,8 @@ export class FlockScene {
     }
     const { times, boids } = this.recording;
     sampleTrack(boids[this.attached], times, this.time, this.state);
-    const position = new THREE.Vector3(...this.state.position);
+    const wreck = wreckAt(this.recording, boids[this.attached], this.time);
+    const position = new THREE.Vector3(...(wreck ?? this.state).position);
     const distance = this.chaseLengths * this.sizes.get(boids[this.attached]);
     this.findAxes();
     if (this.look) {
@@ -467,6 +472,7 @@ export class FlockScene {
     this.fight.dispose();
     this.bands.dispose();
     this.pods.dispose();
+    this.wrecks.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

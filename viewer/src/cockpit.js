@@ -171,7 +171,7 @@ export function readings(recording, boid, time) {
 }
 
 // The condition of each part of a ship that is made from them, from 0 to 1.
-function conditionsOf({ blasts }, boid, design, frame, time) {
+export function conditionsOf({ blasts }, boid, design, frame, time) {
   // The file only has conditions in each frame, but says exactly when a part exploded
   const exploded = new Set(blasts
     .filter((blast) => blast.kind === 'explodium' && blast.ship === boid.id && blast.time <= time)

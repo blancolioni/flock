@@ -20,14 +20,18 @@ const COLOURS = {
   computer: '#4a6b4f',
 };
 
+const colourOf = ({ kind }) => COLOURS[kind] ?? '#808080';
+
 // The shape of a part in the ship's own directions, where x is left, y is up and
-// z is forward. The simulator has forward, up and right.
-function shapeOf({ kind, extent: [length, height, width] }) {
+// z is forward. The simulator has forward, up and right. Of a hull or armour it can also be the
+// piece between two places, from -1 at its stern to 1 at its bow.
+function shapeOf({ kind, extent: [length, height, width] }, from = -1, to = 1) {
   const size = [2 * width, 2 * height, 2 * length];
   switch (kind) {
     case 'hull':
     case 'armour': { // narrower towards the nose
-      const box = new THREE.BoxGeometry(...size, 1, 1, 4);
+      const box = new THREE.BoxGeometry(2 * width, 2 * height, (to - from) * length, 1, 1, 4)
+        .translate(0, 0, ((from + to) / 2) * length);
       const at = box.getAttribute('position');
       for (let i = 0; i < at.count; i++) {
         const nose = Math.max(at.getZ(i) / length, 0) ** 2;
@@ -53,6 +57,20 @@ function shapeOf({ kind, extent: [length, height, width] }) {
   }
 }
 
+// A piece of a part, as for shapeOf, around its own middle: its shape, its colour, and the
+// place [forward, up, right] of that middle in the ship.
+export function buildPiece(part, from, to) {
+  const [forward, up, right] = part.position;
+  const middle = ((from + to) / 2) * part.extent[0];
+  const geometry = shapeOf(part, from, to).toNonIndexed().translate(0, 0, -middle);
+  geometry.computeVertexNormals(); // flat faces
+  return { geometry, colour: colourOf(part), place: [forward + middle, up, right] };
+}
+
+// The distance from the centre of a ship to its furthest corner.
+export const reachOf = (parts) => Math.max(...parts.map(({ position, extent }) =>
+  Math.hypot(...position.map((value, i) => Math.abs(value) + extent[i]))));
+
 // A ship made from parts, facing +z, with the distance from its centre to its
 // furthest corner, and the nozzles of its drives. All in metres. The attribute
 // `part` says which part each corner belongs to.
@@ -62,7 +80,7 @@ export function buildModularShip(parts) {
     const shape = shapeOf(part).toNonIndexed().translate(-right, up, forward);
     shape.deleteAttribute('uv');
     shape.computeVertexNormals(); // flat faces
-    const { r, g, b } = new THREE.Color(COLOURS[part.kind] ?? '#808080');
+    const { r, g, b } = new THREE.Color(colourOf(part));
     const count = shape.getAttribute('position').count;
     const colours = Float32Array.from({ length: 3 * count }, (_, i) => [r, g, b][i % 3]);
     shape.setAttribute('color', new THREE.BufferAttribute(colours, 3));
@@ -71,8 +89,7 @@ export function buildModularShip(parts) {
   });
   return {
     geometry: mergeGeometries(shapes),
-    reach: Math.max(...parts.map(({ position, extent }) =>
-      Math.hypot(...position.map((value, i) => Math.abs(value) + extent[i])))),
+    reach: reachOf(parts),
     exhausts: parts.flatMap(
       ({ kind, position: [forward, up, right], extent: [length, height, width] }, part) =>
         (kind === 'drive' ? [{

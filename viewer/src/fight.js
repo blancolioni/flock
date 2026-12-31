@@ -446,7 +446,7 @@ export class Fight {
       const age = (time - start) / EXPLOSION_TIME;
       if (age < 0 || age >= 1) continue;
       const at = part && ship ? partPosition(this.recording, ship, part, time) : position;
-      if (!at) continue; // the ship is gone, with an explosion of its own
+      if (!at) continue; // the ship is gone, and did not leave a wreck
       const spread = (time - start) / BLAST_RIPPLE_TIME;
       const centre = (band && this.ripple(
         band.boid, band, time, Math.min(spread, 1), BLAST_RIPPLE_SIZE, camera, metresPerPixel,
