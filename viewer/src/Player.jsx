@@ -8,7 +8,8 @@ import { shipName } from './ships.js';
 
 const SPEEDS = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 
-export default function Player({ recording, name }) {
+// `sides` can give teams, by number, a name and a colour to start with: { 1: { name, colour } }.
+export default function Player({ recording, name, sides = {} }) {
   const { times, teams, boids, bounds } = recording;
   const container = useRef(null);
   const scene = useRef(null);
@@ -17,7 +18,10 @@ export default function Player({ recording, name }) {
   const [speed, setSpeed] = useState(1);
   const [attached, setAttached] = useState(null);
   const [look, setLook] = useState(null); // out of the cockpit, or null to see the ship
-  const [colours, setColours] = useState(() => teamColours(teams, recording.ships));
+  const [colours, setColours] = useState(() => ({
+    ...teamColours(teams, recording.ships),
+    ...Object.fromEntries(Object.entries(sides).map(([team, { colour }]) => [team, colour])),
+  }));
 
   useEffect(() => {
     scene.current = new FlockScene(
@@ -101,7 +105,7 @@ export default function Player({ recording, name }) {
               onChange={(e) => setColours({ ...colours, [team]: e.target.value })}
             />
             <span>
-              Team {team}
+              {sides[team]?.name ?? `Team ${team}`}
               <small>{shipName(team, recording.ships.get(team))}</small>
             </span>
             {destroyed ? (
