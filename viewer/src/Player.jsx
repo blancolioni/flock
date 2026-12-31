@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Cockpit } from './Cockpit.jsx';
+import { Cockpit, FollowDisplay } from './Cockpit.jsx';
 import { LOOKS } from './cockpit.js';
 import { teamColours } from './colours.js';
 import { brokenParts, frameAt, stepAt, strengthName } from './recording.js';
@@ -74,6 +74,7 @@ export default function Player({ recording, name }) {
             colours={colours}
           />
         )}
+        {followed && !look && <FollowDisplay recording={recording} boid={followed} time={time} />}
       </div>
 
       <aside className="panel">

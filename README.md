@@ -1026,6 +1026,9 @@ Trader 1 and Light fighter 1, and boids without a ship are Boid 1 and so on. Hol
 name to see its id in the file. Next to the time is the step of the
 simulator, to point at an exact moment.
 
+While you follow a ship, the view shows the condition of each of its parts, if it is made from them, and a damage report
+that scrolls by. Ships that are not made from parts only report their energy.
+
 ### Cockpit
 
 While you follow a ship, choose Cockpit in the panel to see what its pilot sees. You can look ahead,
@@ -1035,7 +1038,7 @@ target that is out of view. The scanner picks its range from how far away the ta
 the nearest enemy, and its two lines show what is in view. It shows every ship in
 range, also those that the pilot has not seen, but only up to 50 metres when all sensors are broken.
 Missiles are only marked in recordings made since the viewer got its cockpit. A design can have
-[a cockpit of its own](#your-own-designs).
+[a cockpit of its own](#your-own-designs), but that cannot have the damage report yet.
 
 ### Ships
 

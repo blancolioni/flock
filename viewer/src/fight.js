@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { blastOnBand, onShip, shotOnBand } from './band-hits.js';
+import { blastOnBand, onShip, partPosition, shotOnBand } from './band-hits.js';
 import { findBolts, findExplosions, isLarge, sampleTrack } from './recording.js';
 import { enlargement } from './ships.js';
 
@@ -28,7 +28,8 @@ const CORE = new THREE.Color(0.25, 0.25, 0.25); // added to the colour of the te
 const EXPLOSION_TIME = 1.5; // seconds
 const MIN_EXPLOSION_PIXELS = 30;
 const BLAST_SIZES = { explosion: 2, puff: 0.4, pod: 3.5 }; // compared with a ship that explodes
-const EXPLODIUM_SIZE = 7; // the same, for each metre that it reaches: a fuel tank is about as bright as a small ship
+const EXPLODIUM_SIZE = 0.7; // the same, for each metre that it reaches: its fireball is twice as wide
+const EXPLODIUM_PIXELS = 100; // from far away, for each metre: 13 for the fuel tank of a small ship
 const PULSE_TIME = 1; // seconds that ECM takes to spread
 
 const boltMaterial = () =>
@@ -151,13 +152,16 @@ export class Fight {
     this.explosions = findExplosions(recording).map((e) => ({ ...e, pixels: MIN_EXPLOSION_PIXELS }));
     for (const blast of recording.blasts) {
       const { kind, time, position, radius } = blast;
-      const size = kind === 'explodium' ? Math.min(1, EXPLODIUM_SIZE * radius) : BLAST_SIZES[kind];
+      const size = kind === 'explodium' ? EXPLODIUM_SIZE * radius : BLAST_SIZES[kind];
       if (!size) continue;
       const stopper = this.boids.get(blast.stopped_by);
       const sheet = stopper && blastOnBand(stopper, recording.times, blast);
       const band = sheet && { boid: stopper, ...sheet };
       this.explosions.push({
-        time, position, size, pixels: MIN_EXPLOSION_PIXELS * size / 2, band,
+        time, position, size, band,
+        part: kind === 'explodium' ? blast.part : null, // these stay with the ship
+        ship: this.boids.get(blast.ship),
+        pixels: kind === 'explodium' ? EXPLODIUM_PIXELS * radius : MIN_EXPLOSION_PIXELS * size / 2,
       });
     }
     this.pulses = recording.blasts.filter((blast) => blast.kind === 'ecm');
@@ -438,13 +442,15 @@ export class Fight {
     const matrix = new THREE.Matrix4();
     const colour = new THREE.Color();
     let count = 0;
-    for (const { time: start, position, size, pixels, band } of this.explosions) {
+    for (const { time: start, position, size, pixels, band, ship, part } of this.explosions) {
       const age = (time - start) / EXPLOSION_TIME;
       if (age < 0 || age >= 1) continue;
+      const at = part && ship ? partPosition(this.recording, ship, part, time) : position;
+      if (!at) continue; // the ship is gone, with an explosion of its own
       const spread = (time - start) / BLAST_RIPPLE_TIME;
       const centre = (band && this.ripple(
         band.boid, band, time, Math.min(spread, 1), BLAST_RIPPLE_SIZE, camera, metresPerPixel,
-      )) ?? new THREE.Vector3(...position);
+      )) ?? new THREE.Vector3(...at);
       const full = Math.max(
         3 * size,
         (pixels / 2) * metresPerPixel * centre.distanceTo(camera.position),

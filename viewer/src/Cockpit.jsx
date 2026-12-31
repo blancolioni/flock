@@ -11,13 +11,13 @@ export function Cockpit({ recording, boid, time, look, eyes, colours }) {
     <div className="cockpit">
       <CockpitFrame frame={frameOf(recording, boid)} look={look} />
       {Object.entries(layout).map(([place, names]) => {
-        const shown = now.gone ? names.filter((name) => name === 'warnings') : names;
+        const shown = now.gone ? names.filter((name) => LAST_WORDS.includes(name)) : names;
         return (
           <div className={`place ${place}`} key={place}>
             {shown.map((name) => {
               const Component = COMPONENTS[name];
               return Component && (
-                <Component key={name} now={now} look={look} eyes={eyes} colours={colours} />
+                <Component key={name} now={now} time={time} look={look} eyes={eyes} colours={colours} />
               );
             })}
           </div>
@@ -26,6 +26,20 @@ export function Cockpit({ recording, boid, time, look, eyes, colours }) {
     </div>
   );
 }
+
+// What to show around a ship that the camera follows from outside.
+export function FollowDisplay({ recording, boid, time }) {
+  const now = readings(recording, boid, time);
+  return (
+    <div className="cockpit">
+      <div className="place bottom_left"><COMPONENTS.report now={now} time={time} /></div>
+      <div className="place top_right"><COMPONENTS.damage now={now} /></div>
+    </div>
+  );
+}
+
+const LAST_WORDS = ['warnings', 'report']; // of a ship that is gone
+const FRESH = 4; // seconds that a message stays bright
 
 const COMPONENTS = {
   crosshair: ({ look }) => look === 'ahead' && (
@@ -115,6 +129,15 @@ const COMPONENTS = {
           </div>
         ))}
       </dl>
+    </Instrument>
+  ),
+  report: ({ now: { report }, time }) => report.length > 0 && (
+    <Instrument name="Damage report">
+      <ol className="report" role="log">
+        {report.map(({ index, text, level, time: said }) => (
+          <li className={time - said > FRESH ? `${level} old` : level} key={index}>{text}</li>
+        ))}
+      </ol>
     </Instrument>
   ),
   warnings: ({ now: { warnings } }) => warnings.map(({ text, urgent }) => (

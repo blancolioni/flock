@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blastOnBand, onShip, sheetToward, shotOnBand } from '../src/band-hits.js';
+import { blastOnBand, onShip, partPosition, sheetToward, shotOnBand } from '../src/band-hits.js';
 import { WALL_PLACE } from '../src/bands.js';
 import { parseRecording } from '../src/recording.js';
 
@@ -55,4 +55,20 @@ test('finds the sheet that a missile exploded on', () => {
   assert.ok(at([0, -5.4, 0]).normal[1] < -0.9);
   const lost = recording({ gone: true });
   assert.equal(blastOnBand(lost.boids[0], lost.times, { time: 1, position: [0, 5, 0] }), null);
+});
+
+test('finds where a part is while the ship flies on', () => {
+  const at = (time, z) => ({
+    step: time, time, lost: 0, contacts: 0, obstacles: [], destroyed: [],
+    boids: [{ id: 1, team: 1, position: [0, 0, z], velocity: [0, 0, 5], forward: [0, 0, 1], up: [0, 1, 0], radius: 2 }],
+  });
+  const r = parseRecording(JSON.stringify({
+    format: 'flock-2', obstacles: [], teams: [{ team: 1, ship: 'gunboat' }],
+    designs: [{ ship: 'gunboat', parts: [{ kind: 'drive', position: [3, 2, 1], extent: [1, 1, 1] }] }],
+    frames: [at(0, 0), at(1, 5)],
+  }));
+  // Ahead is +z and right is -x
+  assert.deepEqual(partPosition(r, r.boids[0], 1, 0).map(Math.round), [-1, 2, 3]);
+  assert.deepEqual(partPosition(r, r.boids[0], 1, 1).map(Math.round), [-1, 2, 8]);
+  assert.equal(partPosition(r, r.boids[0], 2, 0), null);
 });

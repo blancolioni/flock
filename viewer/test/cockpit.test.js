@@ -145,6 +145,15 @@ test('compares the engine with what it can still do', () => {
   assert.deepEqual(engineAt(1, [undefined, undefined]), { thrust: 1, share: 1, lost: 0 });
 });
 
+test('shows an explosion inside the ship at once', () => {
+  const r = recording([ship(1, 1, [0, 0, 0]), ship(2, 1, [0, 0, 9])]);
+  r.blasts.push({ kind: 'explodium', time: 0.4, position: [0, 0, 0], radius: 0.1, ship: 1, part: 3 });
+  const weaponAt = (time, boid = r.boids[0]) =>
+    readings(r, boid, time).damage.find(({ kind }) => kind === 'weapon').conditions;
+  assert.deepEqual([weaponAt(0.3), weaponAt(0.5), weaponAt(0.5, r.boids[1])], [[1], [0], [1]]);
+  assert.equal(readings(r, r.boids[0], 0.5).report.length, 1);
+});
+
 test('says why a ship is gone', () => {
   const r = recording([ship(1, 1, [0, 0, 0])]);
   r.boids[0].last = 0;
