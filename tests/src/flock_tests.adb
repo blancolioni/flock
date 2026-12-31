@@ -111,6 +111,8 @@ procedure Flock_Tests is
    procedure Test_Rock_Without_Priorities;
    procedure Test_Priorities;
    procedure Test_Ships;
+
+   procedure Test_Siege;
    procedure Test_Ships_In_World;
    procedure Test_Neighbours;
    procedure Test_Newtonian;
@@ -9624,6 +9626,48 @@ procedure Flock_Tests is
       end;
    end Test_Ships;
 
+   ----------------
+   -- Test_Siege --
+   ----------------
+
+   procedure Test_Siege is
+      World : Flock.Worlds.World_Type :=
+                Flock.Scenarios.Siege ([4, 3, 5], [0, 1, 1], Seed => 3);
+      Idle  : Flock.Behaviours.Behaviour_List;
+      --  Empty
+
+      function Height (Boid : Flock.Boids.Boid_Type) return Real
+      is (Norm (Boid.Position) - Flock.Scenarios.Siege_Planet_Radius);
+
+      Centre : array (Team_Id range 1 .. 3) of Vector_3 := [others => Zero];
+      Sizes  : constant array (Team_Id range 1 .. 3) of Real :=
+                 [4.0, 3.0, 5.0];
+      Lowest : Real := Real'Last;
+      Top    : Real := 0.0;
+   begin
+      for Boid of World.Boids loop
+         Centre (Boid.Team) := @ + Boid.Position / Sizes (Boid.Team);
+      end loop;
+      Check ("siege: teams of a group start together",
+             Norm (Centre (2) - Centre (3)) < 100.0);
+      Check ("siege: attackers start further away",
+             Norm (Centre (2)) > Norm (Centre (1)) + 200.0);
+
+      --  A whole orbit without engines
+      for Step in 1 .. 2_900 loop
+         Flock.Simulation.Step (World, Idle, Time_Step => 0.1);
+         for Boid of World.Boids loop
+            if Boid.Team = 1 then
+               Lowest := Real'Min (@, Height (Boid));
+               Top := Real'Max (@, Height (Boid));
+            end if;
+         end loop;
+      end loop;
+      Check ("siege: defenders are in orbit above the air",
+             Lowest > 60.0 and then Top < 350.0
+             and then (for some Boid of World.Boids => Boid.Team = 1));
+   end Test_Siege;
+
    -------------------------
    -- Test_Ships_In_World --
    -------------------------
@@ -10269,6 +10313,7 @@ begin
    end if;
    if Chosen ("ships") then
       Test_Ships;
+      Test_Siege;
    end if;
    if Chosen ("ships_in_world") then
       Test_Ships_In_World;

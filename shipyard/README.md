@@ -13,7 +13,8 @@ This is an Alire crate of its own. It needs the same clone of pdp11 as flock (se
     bin/shipyard-driver --seed=7 --output=fight.json share/shipyard/ships/frigate.design:2 share/shipyard/ships/corvette.design:5
 
 With numbers behind the designs, teams of them fight. The fight is recorded in `battle.json`, or the
-file that `--output` names, for the viewer of flock. Run the tests with `cd tests && alr run`.
+file that `--output` names, for the viewer of flock. With `--planet` they fight around a big planet:
+the first team starts in orbit, and the others come from space to attack it. Run the tests with `cd tests && alr run`.
 
 ## Designing a ship
 

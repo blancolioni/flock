@@ -183,6 +183,27 @@ package Flock.Scenarios is
    --  planet of Planet_Encounter takes the place of the rocks. The teams
    --  start around it, and head for a point high above one of its poles.
 
+   Siege_Planet_Radius : constant := 400.0;
+   Siege_Planet_Mu     : constant := 0.5 * Siege_Planet_Radius ** 2;
+   Siege_Orbit_Radius  : constant := 550.0;
+   --  A bigger planet than that of Planet_Encounter, with half the gravity at
+   --  its surface. An orbit there takes nearly five minutes, at 12 m/s.
+
+   type Team_Groups is array (Team_Id range <>) of Natural;
+
+   function Siege
+     (Sizes  : Team_Sizes;
+      Groups : Team_Groups;
+      Seed   : Integer)
+      return Flock.Worlds.World_Type
+   with Pre => Sizes'First = 1 and then Sizes'Last >= 2
+     and then Groups'First = 1 and then Groups'Last = Sizes'Last;
+   --  A battle around a big planet. Teams of group 0 start together in a low
+   --  orbit. Those of other groups come from further away, and each group
+   --  starts in its own place. Those in orbit fly laps around the planet. All
+   --  others go to the same place on that orbit, so that everyone meets. Boids
+   --  have Natural_Senses.
+
    Convoy_Team    : constant Team_Id := 1;
    Raider_Team    : constant Team_Id := 2;
    Escort_Team    : constant Team_Id := 3;

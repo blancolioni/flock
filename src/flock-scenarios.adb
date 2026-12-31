@@ -1110,6 +1110,115 @@ package body Flock.Scenarios is
             (Real_Size => True, Gap => 25.0, Speed => 5.0,
              Look_Ahead => 15.0, Clearance => 5.0, others => <>));
 
+   -----------
+   -- Siege --
+   -----------
+
+   function Siege
+     (Sizes  : Team_Sizes;
+      Groups : Team_Groups;
+      Seed   : Integer)
+      return Flock.Worlds.World_Type
+   is
+      use Flock.Vectors;
+
+      Arrival_Distance : constant := 850.0;
+      Arrival_Speed    : constant := 10.0;
+      Corner_Count     : constant := 12;
+      --  Of a route around the planet
+      Head_Start       : constant := 2;
+      --  How many corners the defenders are from where group 1 arrives
+
+      Orbit_Speed : constant Positive_Real :=
+                      Real_Functions.Sqrt
+                        (Siege_Planet_Mu / Siege_Orbit_Radius);
+
+      Last_Group  : constant Positive :=
+                      Integer'Max (1, [for Group of Groups => Group]
+                                        'Reduce (Integer'Max, 0));
+      Group_Gap   : constant Real := Real'Min (3.0, 9.0 / Real (Last_Group));
+      --  How many corners there are between groups. They do not start behind
+      --  the planet, unless there are many.
+      Generator   : Ada.Numerics.Float_Random.Generator;
+      Next_Id     : Boid_Id := 1;
+
+      function Direction (Corner : Real) return Vector_3
+      is (Real_Functions.Cos (Corner, Real (Corner_Count)),
+          Real_Functions.Sin (Corner, Real (Corner_Count)),
+          0.0);
+      --  From the centre of the planet to a corner
+
+      function Corner (Index : Integer) return Flock.Routes.Waypoint_Type
+      is (Position => Direction (Real (Index)) * Siege_Orbit_Radius,
+          Radius   => 80.0,
+          others   => <>);
+
+      function Approach (Start : Real) return Flock.Routes.Route_Type;
+      --  Around the planet from Start to corner 0
+
+      function Laps return Flock.Routes.Route_Type
+      is (Waypoints =>
+            [for I in 1 .. Corner_Count => Corner (I - Head_Start)],
+          Repeats   => True);
+
+      --------------
+      -- Approach --
+      --------------
+
+      function Approach (Start : Real) return Flock.Routes.Route_Type is
+      begin
+         return Route : Flock.Routes.Route_Type do
+            for I in reverse 0 .. Integer (Real'Floor (Start)) loop
+               Route.Waypoints.Append (Corner (I));
+            end loop;
+         end return;
+      end Approach;
+
+   begin
+      Ada.Numerics.Float_Random.Reset (Generator, Seed);
+      return World : Flock.Worlds.World_Type :=
+        Flock.Worlds.Create
+          (Flock.Gravity.Point_Mass_Gravity'(null record))
+      do
+         World.Add_Obstacle
+           ((Id         => 1,
+             Radius     => Siege_Planet_Radius,
+             Mu         => Siege_Planet_Mu,
+             Atmosphere => Miniature_Planet.Atmosphere,
+             others     => <>));
+
+         for Team in Sizes'Range loop
+            if Sizes (Team) > 0 then
+               declare
+                  In_Orbit : constant Boolean := Groups (Team) = 0;
+                  Start    : constant Real :=
+                               (if In_Orbit then Real (-Head_Start)
+                                else Real (Groups (Team) - 1) * Group_Gap);
+                  Up       : constant Vector_3 := Direction (Start);
+               begin
+                  Add_Random_Boids
+                    (World, Generator, Sizes (Team), 1,
+                     Centre     =>
+                       Up * (if In_Orbit then Siege_Orbit_Radius
+                             else Arrival_Distance),
+                     Velocity   =>
+                       (if In_Orbit
+                        then (-Up.Y, Up.X, 0.0) * Orbit_Speed
+                        else Up * (-Arrival_Speed)),
+                     Max_Speed  => (if In_Orbit then 1.0 else 5.0),
+                     First_Id   => Next_Id,
+                     First_Team => Team);
+                  World.Set_Route
+                    (Team,
+                     (if In_Orbit then Laps else Approach (Start)));
+                  Next_Id := Next_Id + Boid_Id'Base (Sizes (Team));
+               end;
+            end if;
+         end loop;
+         World.Set_Senses (Natural_Senses);
+      end return;
+   end Siege;
+
    ---------------------
    -- Tour_Behaviours --
    ---------------------

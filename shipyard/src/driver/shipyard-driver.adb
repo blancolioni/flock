@@ -27,6 +27,7 @@ procedure Shipyard.Driver is
    Usage_Error : exception;
 
    Steps       : constant := 1_800;
+   Planet_Steps : constant := 3_000;
    Frame_Every : constant := 10;
 
    type Design_Array is
@@ -39,6 +40,7 @@ procedure Shipyard.Driver is
    Sizes     : Flock.Scenarios.Team_Sizes (1 .. Max_Teams);
    Last      : Flock.Team_Id'Base := 0;
    Seed      : Integer := 1;
+   Planet    : Boolean := False;
    Path      : Unbounded_String := To_Unbounded_String ("battle.json");
 
    function Starts_With (Text, Prefix : String) return Boolean
@@ -62,9 +64,15 @@ procedure Shipyard.Driver is
          return Flock.Builds.Build_Interface'Class
       is (Shipyard.Builds.To_Build (Designs (Team)));
 
+      function Own_Side (Team : Flock.Team_Id) return Natural
+      is (Positive (Team));
+
       Battle : Shipyard.Battles.Battle_Type :=
                  Shipyard.Battles.Create
-                   (Sizes (1 .. Last), Ship'Access, Seed);
+                   (Sizes (1 .. Last), Ship'Access, Seed, Own_Side'Access,
+                    Place => (if Planet then Shipyard.Battles.Around_Planet
+                              else Shipyard.Battles.Among_Rocks),
+                    Home  => 1);
       Writer : Flock.Output.Json.Json_Writer;
       Left   : Flock.Scenarios.Team_Sizes (1 .. Last) := [others => 0];
       Adrift : Flock.Scenarios.Team_Sizes (1 .. Last) := [others => 0];
@@ -73,7 +81,7 @@ procedure Shipyard.Driver is
       Writer.Create (To_String (Path));
       Flock.Simulation.Run
         (Battle.World, Battle.Teams, Writer, Shipyard.Battles.Time_Step,
-         Steps, Frame_Every);
+         (if Planet then Planet_Steps else Steps), Frame_Every);
       for Boid of Battle.World.Boids loop
          Left (Boid.Team) := @ + 1;
          if Boid.Inert then
@@ -124,9 +132,12 @@ procedure Shipyard.Driver is
    begin
       Put_Line ("Usage: shipyard-driver DESIGN...");
       Put_Line ("       shipyard-driver [--seed=N] [--output=FILE] "
-                & "DESIGN:COUNT DESIGN:COUNT...");
+                & "[--planet]");
+      Put_Line ("                       DESIGN:COUNT DESIGN:COUNT...");
       Put_Line ("Describe ships, or let teams of them fight and record it "
                 & "for the viewer of flock.");
+      Put_Line ("With --planet, team 1 starts in orbit around one, and the "
+                & "others attack it.");
       Put_Line ("A DESIGN is a file, such as "
                 & "share/shipyard/ships/corvette.design");
    end Put_Usage;
@@ -151,6 +162,8 @@ procedure Shipyard.Driver is
          Seed := To_Integer (Text (Equals + 1 .. Text'Last), "--seed");
       elsif Starts_With (Text, "--output=") and then Equals < Text'Last then
          Path := To_Unbounded_String (Text (Equals + 1 .. Text'Last));
+      elsif Text = "--planet" then
+         Planet := True;
       elsif Starts_With (Text, "-") then
          raise Usage_Error with "unknown option " & Text;
       elsif Last = Max_Teams then

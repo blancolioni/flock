@@ -208,8 +208,16 @@ procedure Shipyard_Tests is
          return Flock.Builds.Build_Interface'Class
       is (Shipyard.Builds.To_Build (Designs (Team)));
 
+      function Own_Side (Team : Flock.Team_Id) return Natural
+      is (Positive (Team));
+
       function Same_Side (Unused_Team : Flock.Team_Id) return Natural
       is (1);
+
+      Planet : constant Shipyard.Battles.Battle_Type :=
+                 Shipyard.Battles.Create
+                   ([3, 6], Ship'Access, Seed => 7, Side => Own_Side'Access,
+                    Place => Shipyard.Battles.Around_Planet, Home => 2);
 
       function Fight return Result_Type;
 
@@ -262,6 +270,10 @@ procedure Shipyard_Tests is
              and then not Shipyard.Battles.Create
                ([1, 1], Ship'Access, Seed => 7, Side => Same_Side'Access)
                .World.Is_Undecided);
+      Check ("the team at home starts closest to the planet",
+             (for all Boid of Planet.World.Boids =>
+                (Flock.Vectors.Norm (Boid.Position) < 700.0)
+                  = (Boid.Team = 2)));
    end Test_Battle;
 
    -----------------
