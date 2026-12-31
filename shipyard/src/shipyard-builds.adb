@@ -1,3 +1,5 @@
+with Ada.Numerics.Generic_Elementary_Functions;
+
 with Flock.Builds.Shields;
 with Flock.Ships;
 with Flock.Vectors;
@@ -14,6 +16,9 @@ package body Shipyard.Builds is
    use Flock.Vectors;
    use Shipyard.Components;
 
+   package Functions is
+     new Ada.Numerics.Generic_Elementary_Functions (Flock.Real);
+
    Scale : constant := Flock.Ships.Scale;
 
    ECM_Store : constant := 100.0;
@@ -23,12 +28,26 @@ package body Shipyard.Builds is
    function Surface (Size : Vector_3) return Flock.Positive_Real
    is (2.0 * (Size.X * Size.Y + Size.Y * Size.Z + Size.Z * Size.X));
 
+   function Improved
+     (Protection : Share_Type;
+      Defence    : Flock.Positive_Real)
+      return Share_Type
+   is (1.0 - Functions."**" (1.0 - Protection, Defence));
+   --  As if the armour were so many times as thick
+
+   function Improved
+     (Laser   : Flock.Ships.Laser_Type;
+      Weapons : Flock.Positive_Real)
+      return Flock.Ships.Laser_Type
+   is ((Laser with delta Damage => Laser.Damage * Weapons));
+
    function To_Part
-     (Component : Component_Type;
-      Position  : Vector_3;
-      Size      : Vector_3;
-      Covers    : Flock.Positive_Real;
-      Arm       : Flock.Non_Negative_Real)
+     (Component  : Component_Type;
+      Technology : Technology_Type;
+      Position   : Vector_3;
+      Size       : Vector_3;
+      Covers     : Flock.Positive_Real;
+      Arm        : Flock.Non_Negative_Real)
       return Modular.Part_Type;
    --  Component as a part of a ship in flock. Position and Size are full
    --  size. Covers is the surface of its hull, for armour. Arm is the
@@ -71,7 +90,8 @@ package body Shipyard.Builds is
    --------------
 
    function To_Build
-     (Design : Shipyard.Designs.Ship_Design)
+     (Design     : Shipyard.Designs.Ship_Design;
+      Technology : Technology_Type := Standard_Technology)
       return Flock.Builds.Modular.Modular_Build
    is
       Items : constant Shipyard.Designs.Item_Array := Design.Items;
@@ -87,6 +107,7 @@ package body Shipyard.Builds is
               [for I in Items'Range =>
                  To_Part
                    (Items (I).Component,
+                    Technology,
                     Position =>
                       Shipyard.Layouts.Hull_Centre (Design, Items (I).Hull)
                       + Boxes (I).Centre,
@@ -104,11 +125,12 @@ package body Shipyard.Builds is
    -------------
 
    function To_Part
-     (Component : Component_Type;
-      Position  : Vector_3;
-      Size      : Vector_3;
-      Covers    : Flock.Positive_Real;
-      Arm       : Flock.Non_Negative_Real)
+     (Component  : Component_Type;
+      Technology : Technology_Type;
+      Position   : Vector_3;
+      Size       : Vector_3;
+      Covers     : Flock.Positive_Real;
+      Arm        : Flock.Non_Negative_Real)
       return Modular.Part_Type
    is
       Place    : constant Vector_3 := Position / Scale;
@@ -124,7 +146,9 @@ package body Shipyard.Builds is
               (Modular.Hull, Mass, Place, Extent, Needs, Strength, 0.0),
             when Armour           =>
               (Modular.Armour, Mass, Place, Extent, Needs, Strength, 0.0,
-               Protection => Protection (Component, Covers)),
+               Protection =>
+                 Improved
+                   (Protection (Component, Covers), Technology.Defence)),
             when Drive            =>
               (Modular.Drive, Mass, Place, Extent, Needs, Strength, 0.0,
                Thrust => Thrust (Component) / Scale),
@@ -142,10 +166,11 @@ package body Shipyard.Builds is
               (Modular.Shield_Generator, Mass, Place, Extent, Needs, Strength,
                0.0,
                Shield => Flock.Builds.Shields.Full
-                 (Shield_Strength (Component), Shield_Recharge (Component))),
+                 (Shield_Strength (Component) * Technology.Defence,
+                  Shield_Recharge (Component) * Technology.Defence)),
             when Computer         =>
               (Modular.Computer, Mass, Place, Extent, Needs, Strength, 0.0,
-               Speed   => Speed (Component),
+               Speed   => Speed (Component) * Technology.Computers,
                Program => Program (Component),
                Copies  => Copies (Component)),
             when Cargo            =>
@@ -157,7 +182,7 @@ package body Shipyard.Builds is
                Sight => Sight (Component)),
             when Weapon           =>
               (Modular.Weapon, Mass, Place, Extent, Needs, Strength, 0.0,
-               Laser => Laser (Component)),
+               Laser => Improved (Laser (Component), Technology.Weapons)),
             when Missile_Rack     =>
               (Modular.Missile_Rack, Mass, Place, Extent, Needs, Strength,
                0.0, Missiles => Missiles (Component)),

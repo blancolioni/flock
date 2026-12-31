@@ -341,6 +341,37 @@ procedure Shipyard_Tests is
              and then Whole.Missiles = 3
              and then Whole.Has_ECM (1)
              and then Whole.Can_Spend (50.0));
+      declare
+         Better  : constant Modular.Modular_Build :=
+                     Shipyard.Builds.To_Build
+                       (Shielded,
+                        (Weapons => 1.5, Defence => 2.0, Computers => 3.0));
+
+         function Protection (Build : Modular.Modular_Build) return Real
+         is ([for Part of Build.Parts =>
+                (if Part.Kind = Modular.Armour then Part.Protection
+                 else 0.0)]'Reduce ("+", 0.0));
+
+         function Shield (Build : Modular.Modular_Build) return Real
+         is ([for Part of Build.Parts =>
+                (if Part.Kind = Modular.Shield_Generator
+                 then Part.Shield.Strength else 0.0)]
+             'Reduce ("+", 0.0));
+      begin
+         Check ("better weapons do more damage",
+                Close (Better.Performance.Weapons (1).Damage,
+                       1.5 * Whole.Performance.Weapons (1).Damage));
+         Check ("better armour is like thicker armour",
+                Close (1.0 - Protection (Better),
+                       (1.0 - Protection (Whole)) ** 2));
+         Check ("better shields take more",
+                Shield (Whole) > 0.0
+                and then Close (Shield (Better), 2.0 * Shield (Whole)));
+         Check ("better computers are faster",
+                Close (Better.Computers (1).Speed,
+                       3.0 * Whole.Computers (1).Speed));
+         Check ("technology weighs nothing", Close (Better.Mass, Whole.Mass));
+      end;
       Check ("the best sensors count",
              Close (Whole.Performance.Sight, 250.0)
              and then Close (Build.Performance.Sight, 120.0));

@@ -14,7 +14,8 @@ This is an Alire crate of its own. It needs the same clone of pdp11 as flock (se
 
 With numbers behind the designs, teams of them fight. The fight is recorded in `battle.json`, or the
 file that `--output` names, for the viewer of flock. With `--planet` they fight around a big planet:
-the first team starts in orbit, and the others come from space to attack it. Run the tests with `cd tests && alr run`.
+the first team starts in orbit, and the others come from space to attack it. `--weapons=1.5`, `--defence=1.5`
+and `--computers=1.5` make components of the designs after them so many times as good, see [Technology](#technology). Run the tests with `cd tests && alr run`.
 
 ## Designing a ship
 
@@ -188,6 +189,16 @@ Components contain explodium, and one that is damaged can explode:
   computers are gone. Nobody attacks it any more, and the driver counts it separately.
 - So keep power plants and fuel tanks apart, with something harmless in between, and computers away from both.
   `shipyard-driver` shows how much explodium each component has.
+
+## Technology
+
+A game can have better components than those above. `To_Build` takes a factor for each of these, and 1 is as usual:
+
+- `Weapons`: the damage of lasers, but not that of missiles.
+- `Defence`: what shields can take and how fast they recharge, and how thick armour is for its mass.
+- `Computers`: their speed.
+
+Nothing gets heavier or larger, or needs more power, so a design stays the same.
 
 ## Scale
 

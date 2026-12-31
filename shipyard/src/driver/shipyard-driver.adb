@@ -39,6 +39,10 @@ procedure Shipyard.Driver is
    Paths     : array (Flock.Team_Id range 1 .. Max_Teams) of Unbounded_String;
    Sizes     : Flock.Scenarios.Team_Sizes (1 .. Max_Teams);
    Last      : Flock.Team_Id'Base := 0;
+   Technologies : array (Flock.Team_Id range 1 .. Max_Teams)
+     of Shipyard.Builds.Technology_Type;
+   Technology : Shipyard.Builds.Technology_Type;
+   --  For the designs that follow
    Seed      : Integer := 1;
    Planet    : Boolean := False;
    Path      : Unbounded_String := To_Unbounded_String ("battle.json");
@@ -51,6 +55,7 @@ procedure Shipyard.Driver is
    procedure Read_Argument (Text : String);
    procedure Fight;
 
+   function To_Factor (Image, What : String) return Flock.Positive_Real;
    function To_Integer (Image, What : String) return Integer;
 
    -----------
@@ -62,7 +67,7 @@ procedure Shipyard.Driver is
       function Ship
         (Team : Flock.Team_Id)
          return Flock.Builds.Build_Interface'Class
-      is (Shipyard.Builds.To_Build (Designs (Team)));
+      is (Shipyard.Builds.To_Build (Designs (Team), Technologies (Team)));
 
       function Own_Side (Team : Flock.Team_Id) return Natural
       is (Positive (Team));
@@ -136,6 +141,9 @@ procedure Shipyard.Driver is
       Put_Line ("                       DESIGN:COUNT DESIGN:COUNT...");
       Put_Line ("Describe ships, or let teams of them fight and record it "
                 & "for the viewer of flock.");
+      Put_Line ("Before a DESIGN, --weapons=1.5, --defence=1.5 or "
+                & "--computers=1.5 make that technology");
+      Put_Line ("of it and all that follow so many times as good as usual.");
       Put_Line ("With --planet, team 1 starts in orbit around one, and the "
                 & "others attack it.");
       Put_Line ("A DESIGN is a file, such as "
@@ -162,6 +170,15 @@ procedure Shipyard.Driver is
          Seed := To_Integer (Text (Equals + 1 .. Text'Last), "--seed");
       elsif Starts_With (Text, "--output=") and then Equals < Text'Last then
          Path := To_Unbounded_String (Text (Equals + 1 .. Text'Last));
+      elsif Starts_With (Text, "--weapons=") then
+         Technology.Weapons :=
+           To_Factor (Text (Equals + 1 .. Text'Last), "--weapons");
+      elsif Starts_With (Text, "--defence=") then
+         Technology.Defence :=
+           To_Factor (Text (Equals + 1 .. Text'Last), "--defence");
+      elsif Starts_With (Text, "--computers=") then
+         Technology.Computers :=
+           To_Factor (Text (Equals + 1 .. Text'Last), "--computers");
       elsif Text = "--planet" then
          Planet := True;
       elsif Starts_With (Text, "-") then
@@ -170,6 +187,7 @@ procedure Shipyard.Driver is
          raise Usage_Error with "too many ships";
       else
          Last := @ + 1;
+         Technologies (Last) := Technology;
          Designs (Last) :=
            Shipyard.Files.Read
              (if Has_Count then Text (Text'First .. Colon - 1) else Text);
@@ -191,6 +209,18 @@ procedure Shipyard.Driver is
          end if;
       end if;
    end Read_Argument;
+
+   ---------------
+   -- To_Factor --
+   ---------------
+
+   function To_Factor (Image, What : String) return Flock.Positive_Real is
+   begin
+      return Flock.Positive_Real'Value (Image);
+   exception
+      when Constraint_Error =>
+         raise Usage_Error with What & " needs a number above zero";
+   end To_Factor;
 
    ----------------
    -- To_Integer --
