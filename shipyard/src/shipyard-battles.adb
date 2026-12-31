@@ -11,7 +11,8 @@ package body Shipyard.Battles is
       Ship  : not null access
         function (Team : Flock.Team_Id)
            return Flock.Builds.Build_Interface'Class;
-      Seed  : Integer)
+      Seed  : Integer;
+      Side  : access function (Team : Flock.Team_Id) return Natural := null)
       return Battle_Type
    is
       function Newtonian
@@ -30,6 +31,7 @@ package body Shipyard.Battles is
                 Missiles        => Flock.Worlds.Fire_Early,
                 ECM             => True,
                 Shows_Best_Side => True,
+                Side            => (if Side = null then 0 else Side (Team)),
                 others          => <>));
             Battle.Teams.Set_Team
               (Team,

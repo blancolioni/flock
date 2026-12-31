@@ -208,6 +208,9 @@ procedure Shipyard_Tests is
          return Flock.Builds.Build_Interface'Class
       is (Shipyard.Builds.To_Build (Designs (Team)));
 
+      function Same_Side (Unused_Team : Flock.Team_Id) return Natural
+      is (1);
+
       function Fight return Result_Type;
 
       -----------
@@ -253,6 +256,12 @@ procedure Shipyard_Tests is
       Check ("ships are destroyed in a battle",
              First.Left_1 + First.Left_2 < 9);
       Check ("a battle goes the same way each time", Fight = First);
+      Check ("teams only fight if they are on different sides",
+             Shipyard.Battles.Create ([1, 1], Ship'Access, Seed => 7)
+               .World.Is_Undecided
+             and then not Shipyard.Battles.Create
+               ([1, 1], Ship'Access, Seed => 7, Side => Same_Side'Access)
+               .World.Is_Undecided);
    end Test_Battle;
 
    -----------------

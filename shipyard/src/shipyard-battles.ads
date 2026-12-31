@@ -20,13 +20,15 @@ package Shipyard.Battles is
       Ship  : not null access
         function (Team : Flock.Team_Id)
            return Flock.Builds.Build_Interface'Class;
-      Seed  : Integer)
+      Seed  : Integer;
+      Side  : access function (Team : Flock.Team_Id) return Natural := null)
       return Battle_Type
    with Pre => Sizes'First = 1 and then Sizes'Last >= 2
      and then (for all Size of Sizes => Size > 0);
    --  Every team flies the ship that Ship gives it, with Newtonian flight,
    --  which is the one where mass matters most. Give World and Teams to
-   --  Flock.Simulation.
+   --  Flock.Simulation. Teams on the same Side do not fight each other. Zero,
+   --  or no function, is a side of its own for each team.
 
    Time_Step : constant := 0.1;
 
