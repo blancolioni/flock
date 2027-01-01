@@ -171,12 +171,16 @@ package body Flock.Ships is
          end return;
       end Bearing;
 
-      Turrets : constant Natural :=
-                  [for I in 1 .. Ship.Weapon_Count =>
-                     (if Ship.Weapons (I).Turret then 1 else 0)]
-                  'Reduce ("+", 0);
+      Turrets : Natural := 0;
       Most    : Natural := Bearing (0.0);
    begin
+      --  GNAT 16.1 does not compile a 'Reduce over these
+      for I in 1 .. Ship.Weapon_Count loop
+         if Ship.Weapons (I).Turret then
+            Turrets := Turrets + 1;
+         end if;
+      end loop;
+
       return Best : Real := 0.0 do
          for I in 1 .. 36 loop
             --  It cannot get better than this
