@@ -57,6 +57,15 @@ package Flock.Worlds is
    --  ship does not start out falling, because it takes too long to turn
    --  around and stop.
 
+   procedure Change_Ship
+     (World : in out World_Type;
+      Id    : Boid_Id;
+      Build : Flock.Builds.Build_Interface'Class)
+   with Pre'Class => World.Has_Build (Id);
+   --  Give one boid another ship than the rest of its team, such as one that
+   --  is damaged. It should be of much the same size, as the boid stays where
+   --  it is.
+
    type Hunter_Type is
       record
          Reach     : Non_Negative_Real;

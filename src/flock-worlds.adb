@@ -264,6 +264,27 @@ package body Flock.Worlds is
       end loop;
    end Catch_Prey;
 
+   -----------------
+   -- Change_Ship --
+   -----------------
+
+   procedure Change_Ship
+     (World : in out World_Type;
+      Id    : Boid_Id;
+      Build : Flock.Builds.Build_Interface'Class)
+   is
+   begin
+      for Boid of World.Boids loop
+         if Boid.Id = Id then
+            Flock.Boids.Board (Boid, Build, Boid.Flight);
+            World.Builds.Include (Id, Build);
+            Fill_Decks (World, Id, Build);
+            Fit_Computers (World, Id, Build);
+            World.Largest := Real'Max (@, Boid.Radius);
+         end if;
+      end loop;
+   end Change_Ship;
+
    ---------------------
    -- Computer_States --
    ---------------------

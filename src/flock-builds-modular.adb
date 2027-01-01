@@ -1204,6 +1204,26 @@ package body Flock.Builds.Modular is
       end return;
    end With_Explodium;
 
+   ---------------------
+   -- With_Conditions --
+   ---------------------
+
+   function With_Conditions
+     (Build      : Modular_Build;
+      Conditions : Condition_Array)
+      return Modular_Build
+   is
+   begin
+      return Result : Modular_Build := Build do
+         for I in Conditions'Range loop
+            Result.Parts (I).Worn := 0.0;
+            Damage_Part
+              (Result.Parts (I),
+               (1.0 - Conditions (I)) * Result.Parts (I).Strength);
+         end loop;
+      end return;
+   end With_Conditions;
+
    ---------------
    -- With_Fuel --
    ---------------

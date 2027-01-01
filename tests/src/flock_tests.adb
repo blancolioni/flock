@@ -767,6 +767,25 @@ procedure Flock_Tests is
              World.Boid_Count = 2
              and then World.Destroyed.Last_Index = 1
              and then World.Destroyed.First_Element = 2);
+      declare
+         use type Flock.Boids.Flight_Model;
+         use type Flock.Builds.Condition_Array;
+         Other : Flock.Worlds.World_Type := Empty_World;
+         Worn  : constant Flock.Builds.Modular.Modular_Build :=
+                   Flock.Builds.Modular.Design (Flock.Ships.Kind_Scout);
+         Parts : constant Flock.Builds.Condition_Array
+                   (1 .. Worn.Parts'Length) := [others => 0.5];
+      begin
+         Other.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+         Other.Add_Boid (New_Boid (2, (50.0, 0.0, 0.0), (1.0, 0.0, 0.0)));
+         Other.Set_Ship (1, Worn, Flock.Boids.Newtonian);
+         Other.Change_Ship (2, Worn.With_Conditions (Parts));
+         Check ("builds: one ship of a team can be damaged",
+                Other.Boid (1).Condition = 1.0
+                and then Other.Boid (2).Condition = 0.5
+                and then Other.Part_Conditions (2) = Parts
+                and then Other.Boid (2).Flight = Flock.Boids.Newtonian);
+      end;
    end Test_Builds;
 
    -------------------

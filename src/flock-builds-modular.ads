@@ -172,6 +172,16 @@ package Flock.Builds.Modular is
    --  The same ship with its tanks filled up to Share, and those of the
    --  fighters that it carries as well
 
+   function With_Conditions
+     (Build      : Modular_Build;
+      Conditions : Condition_Array)
+      return Modular_Build
+   with Pre => Conditions'First = 1
+     and then Conditions'Length = Build.Parts'Length;
+   --  The same ship with parts that are this well, as Part_Conditions has
+   --  them. So it can take the damage of one battle to the next. A fuel tank
+   --  that is broken is empty.
+
    function With_Shields (Build : Modular_Build) return Modular_Build
    with Pre => Count (Build.Parts, Shield_Generator) = 0;
    --  The same ship with a shield generator that suits its size. This has
