@@ -126,9 +126,12 @@ package body Flock.Builds.Modular is
    function Weight (Part : Part_Type) return Non_Negative_Real
    is (Part.Mass + (if Part.Kind = Fuel_Tank then Part.Fuel else 0.0));
 
-   function Inertia (Build : Modular_Build) return Vector_3;
+   function Inertia
+     (Build : Modular_Build;
+      Mass  : Positive_Real)
+      return Vector_3;
    --  Moments of inertia about each axis through the centre of mass, in
-   --  t m^2
+   --  t m^2. Mass is that of Build.
 
    function Entry_Point
      (Part             : Part_Type;
@@ -167,6 +170,24 @@ package body Flock.Builds.Modular is
       Place     : Vector_3);
    --  Damage the parts that one ray meets
 
+   --------------
+   -- Can_Stop --
+   --------------
+
+   overriding function Can_Stop
+     (Build : Modular_Build;
+      Hit   : Hit_Type)
+      return Boolean
+   is (for some Part of Build.Parts =>
+         Works (Part)
+         and then
+           ((Part.Kind = Shield_Generator
+             and then Flock.Builds.Shields.Can_Stop (Part.Shield, Hit))
+            or else
+              (Part.Kind = Band_Drive
+               and then Build.Has_Bands
+               and then Flock.Builds.Bands.Can_Stop (Part.Bands, Hit))));
+
    ---------------
    -- Condition --
    ---------------
@@ -193,12 +214,16 @@ package body Flock.Builds.Modular is
    overriding function Computers
      (Build : Modular_Build)
       return Flock.Computers.Unit_Array
-   is ([for Part of Build.Parts when Part.Kind = Computer =>
-          (Program => Part.Program,
-           Speed   =>
-             Part.Speed * Build.Power * Health (Part) / Real (Part.Copies),
-           Health  => Health (Part),
-           Copies  => Part.Copies)]);
+   is
+      Power : constant Share_Type := Build.Power;
+   begin
+      return [for Part of Build.Parts when Part.Kind = Computer =>
+                (Program => Part.Program,
+                 Speed   =>
+                   Part.Speed * Power * Health (Part) / Real (Part.Copies),
+                 Health  => Health (Part),
+                 Copies  => Part.Copies)];
+   end Computers;
 
    -----------
    -- Count --
@@ -430,15 +455,30 @@ package body Flock.Builds.Modular is
        and then Build.Power > 0.0);
 
    -------------
+   -- Has_ECM --
+   -------------
+
+   overriding function Has_ECM
+     (Build : Modular_Build;
+      Id    : Boid_Id)
+      return Boolean
+   is (for some Part of Build.Parts =>
+         Part.Kind = ECM and then Works (Part));
+
+   -------------
    -- Inertia --
    -------------
 
-   function Inertia (Build : Modular_Build) return Vector_3 is
+   function Inertia
+     (Build : Modular_Build;
+      Mass  : Positive_Real)
+      return Vector_3
+   is
       Centre : Vector_3 := Zero;
       Total  : Vector_3 := Zero;
    begin
       for Part of Build.Parts loop
-         Centre := @ + Part.Position * (Weight (Part) / Build.Mass);
+         Centre := @ + Part.Position * (Weight (Part) / Mass);
       end loop;
 
       for Part of Build.Parts loop
@@ -689,7 +729,8 @@ package body Flock.Builds.Modular is
 
       Power    : constant Share_Type := Build.Power;
       Has_Fuel : constant Boolean := Build.Fuel > 0.0;
-      Moments  : constant Vector_3 := Inertia (Build);
+      Mass     : constant Positive_Real := Build.Mass;
+      Moments  : constant Vector_3 := Inertia (Build, Mass);
       Thrust   : Non_Negative_Real := 0.0;
       Torque   : Non_Negative_Real := 0.0;
       Reach    : Non_Negative_Real := 0.0;
@@ -779,8 +820,8 @@ package body Flock.Builds.Modular is
                Laser.Overlap := Along_Hull;
             end loop;
          end if;
-         Result.Mass := Build.Mass;
-         Result.Acceleration := Thrust / Build.Mass;
+         Result.Mass := Mass;
+         Result.Acceleration := Thrust / Mass;
          Result.Max_Speed :=
            Flock.Ships.Braking_Speed (Result.Acceleration);
          Result.Roll_Acceleration := Turning (Moments.X);

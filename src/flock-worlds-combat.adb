@@ -758,6 +758,15 @@ package body Flock.Worlds.Combat is
       begin
          if not World.Builds.Contains (Boid.Id) then
             return Damage (Index).Is_Empty;
+         elsif Damage (Index).Is_Empty then
+            --  This is the usual case, and a copy of the ship takes time
+            if Is_Armed (World, Boid) then
+               World.Builds (Boid.Id).Recover (Time_Step);
+               Flock.Boids.Update_Ship (Boid, World.Builds (Boid.Id));
+               Boid.Missiles :=
+                 Natural'Min (@, World.Builds (Boid.Id).Missiles);
+            end if;
+            return True;
          end if;
 
          declare
@@ -765,14 +774,12 @@ package body Flock.Worlds.Combat is
                       World.Builds.Element (Boid.Id);
             Before : constant Natural := Build.Explosions'Length;
          begin
-            if not Damage (Index).Is_Empty then
-               Build.Take_Damage
-                 ([for I in 1 .. Damage (Index).Last_Index =>
-                     Damage (Index) (I)]);
-               if Build.Is_Destroyed then
-                  Show_Explosions (Boid, Build, Before);
-                  return False;
-               end if;
+            Build.Take_Damage
+              ([for I in 1 .. Damage (Index).Last_Index =>
+                  Damage (Index) (I)]);
+            if Build.Is_Destroyed then
+               Show_Explosions (Boid, Build, Before);
+               return False;
             end if;
 
             --  Damage to ships that do not fight only counts if it destroys

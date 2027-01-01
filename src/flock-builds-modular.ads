@@ -240,16 +240,7 @@ package Flock.Builds.Modular is
    overriding function Can_Stop
      (Build : Modular_Build;
       Hit   : Hit_Type)
-      return Boolean
-   is (for some Part of Parts (Build) =>
-         Works (Part)
-         and then
-           ((Part.Kind = Shield_Generator
-             and then Flock.Builds.Shields.Can_Stop (Part.Shield, Hit))
-            or else
-              (Part.Kind = Band_Drive
-               and then Has_Bands (Build)
-               and then Flock.Builds.Bands.Can_Stop (Part.Bands, Hit))));
+      return Boolean;
 
    overriding procedure Take_Damage
      (Build : in out Modular_Build;
@@ -327,9 +318,7 @@ package Flock.Builds.Modular is
    overriding function Has_ECM
      (Build : Modular_Build;
       Id    : Boid_Id)
-      return Boolean
-   is (for some Part of Parts (Build) =>
-         Part.Kind = ECM and then Works (Part));
+      return Boolean;
 
    overriding function Computers
      (Build : Modular_Build)
@@ -345,7 +334,13 @@ package Flock.Builds.Modular is
 
 private
 
-   package Part_Vectors is new Ada.Containers.Vectors (Positive, Part_Type);
+   package Part_Vectors is
+      pragma Suppress (Tampering_Check);
+      --  Loops over the parts of a ship run many times in each step, and
+      --  are a lot faster without this. They never add or remove parts.
+      package Vectors is new Ada.Containers.Vectors (Positive, Part_Type);
+      subtype Vector is Vectors.Vector;
+   end Part_Vectors;
 
    package Real_Vectors is new Ada.Containers.Vectors (Positive, Real);
 

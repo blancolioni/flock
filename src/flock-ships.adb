@@ -147,6 +147,8 @@ package body Flock.Ships is
 
       type Real_Pair is array (1 .. 2) of Real;
 
+      Sideways : constant Vector_3 := Right (Attitude);
+
       function Bearing (Angle : Real) return Natural;
       --  How many turrets bear after rolling through Angle
 
@@ -158,7 +160,7 @@ package body Flock.Ships is
          Rolled : constant Attitude_Type :=
                     (Attitude with delta
                        Up => Attitude.Up * Real_Functions.Cos (Angle)
-                         + Right (Attitude) * Real_Functions.Sin (Angle));
+                         + Sideways * Real_Functions.Sin (Angle));
       begin
          return Count : Natural := 0 do
             for I in 1 .. Ship.Weapon_Count loop
@@ -169,10 +171,16 @@ package body Flock.Ships is
          end return;
       end Bearing;
 
-      Most : Natural := Bearing (0.0);
+      Turrets : constant Natural :=
+                  [for I in 1 .. Ship.Weapon_Count =>
+                     (if Ship.Weapons (I).Turret then 1 else 0)]
+                  'Reduce ("+", 0);
+      Most    : Natural := Bearing (0.0);
    begin
       return Best : Real := 0.0 do
          for I in 1 .. 36 loop
+            --  It cannot get better than this
+            exit when Most = Turrets;
             for Angle of Real_Pair'(Real (I) * Step, -Real (I) * Step) loop
                if Bearing (Angle) > Most then
                   Most := Bearing (Angle);
