@@ -104,21 +104,27 @@ package body Shipyard.Components is
                [Pulse_Laser   => (2.0, 15.0, 2.5, 8.0),
                 Turret_Laser  => (4.0, 30.0, 4.0, 15.0),
                 Barbette      => (10.0, 80.0, 10.0, 45.0),
-                Point_Defence => (2.0, 15.0, 2.0, 10.0)];
+                Point_Defence => (1.0, 6.0, 1.0, 6.0)];
+
+   Poor_Aim : constant := 0.03;
+   --  The chance that a large gun hits a missile
+   Quick_Aim : constant := 0.04;
+   --  The same for point defence, which makes up for it with many shots
 
    Lasers : constant array (Weapon_Model) of Flock.Ships.Laser_Type :=
               [Pulse_Laser   =>
                  (Reach => 150.0, Damage => 10.0, Interval => 0.2,
-                  others => <>),
+                  Missile_Aim => Poor_Aim, others => <>),
                Turret_Laser  =>
                  (Reach => 150.0, Damage => 10.0, Interval => 0.5,
-                  Turret => True, others => <>),
+                  Turret => True, Missile_Aim => Poor_Aim, others => <>),
                Barbette      =>
                  (Reach => 150.0, Damage => 50.0, Interval => 1.0,
-                  Turret => True, others => <>),
+                  Turret => True, Missile_Aim => Poor_Aim, others => <>),
                Point_Defence =>
-                 (Reach => 70.0, Damage => 5.0, Interval => 0.5,
-                  Turret => True, Point_Defence => True, others => <>)];
+                 (Reach => 50.0, Damage => 5.0, Interval => 0.1,
+                  Turret => True, Point_Defence => True,
+                  Missile_Aim => Quick_Aim, others => <>)];
 
    One_Missile : constant Model_Type := (1.0, 8.0, 0.0, 2.0);
    ECM_Suite   : constant Model_Type := (3.0, 25.0, 3.0, 15.0);

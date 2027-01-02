@@ -201,6 +201,16 @@ package body Shipyard.Designs is
       return Total (Design, Output_Of'Access);
    end Power_Output;
 
+   --------------------
+   -- Point_Defences --
+   --------------------
+
+   function Point_Defences (Design : Ship_Design) return Natural
+   is ([for Item of Design.Items =>
+          (if Item.Component.Kind = Weapon
+             and then Shipyard.Components.Laser (Item.Component).Point_Defence
+           then 1 else 0)]'Reduce ("+", 0));
+
    --------------
    -- Problems --
    --------------
@@ -228,7 +238,11 @@ package body Shipyard.Designs is
                                 (Shipyard.Components.Size (Item.Component))),
          Too_Many_Computers =>
            Design.Count (Computer) > Flock.Computers.Max_Computers,
-         Too_Many_Weapons => Design.Count (Weapon) > Design.Hardpoints,
+         Too_Many_Weapons =>
+           Design.Point_Defences > Design.Hardpoints
+             or else Design.Count (Weapon) - Design.Point_Defences
+                     > Design.Hardpoints
+             or else Design.Count (Weapon) > Flock.Ships.Max_Weapons,
          Too_Many_Shields => Design.Count (Shield_Generator) > 1,
          Too_Many_ECMs    => Design.Count (ECM) > 1,
          No_Drive         => Design.Count (Drive) = 0,

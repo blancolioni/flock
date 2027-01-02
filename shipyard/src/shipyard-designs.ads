@@ -123,7 +123,10 @@ package Shipyard.Designs is
 
    function Hardpoints (Design : Ship_Design) return Positive;
    --  How many weapons the hulls can carry. Even the smallest ship can have
-   --  one.
+   --  one. Each has room for a weapon for point defence as well.
+
+   function Point_Defences (Design : Ship_Design) return Natural;
+   --  How many of its weapons are for that
 
    function Count
      (Design : Ship_Design;

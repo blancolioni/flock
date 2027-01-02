@@ -147,7 +147,7 @@ These have a mass of their own:
 | `weapon` | `pulse-laser` | 2 | 15 | 2.5 | 8 | 10 damage every 0.2 s, straight ahead |
 | | `turret-laser` | 4 | 30 | 4 | 15 | 10 damage every 0.5 s |
 | | `barbette` | 10 | 80 | 10 | 45 | 50 damage every second |
-| | `point-defence` | 2 | 15 | 2 | 10 | 5 damage every 0.5 s, only at missiles |
+| | `point-defence` | 1 | 6 | 1 | 6 | 10 shots a second, only at missiles, and only up to 50 m |
 | `missile-rack` | | 1 each | 8 each | | 2 each | As many as `missiles` says |
 | `ecm` | | 3 | 25 | 3 | 15 | Against missiles |
 
@@ -156,6 +156,11 @@ All weapons but the pulse laser are turrets, and need a `mount`: `up`, `down`, `
 
 - A ship has one bridge, at most 8 computers, one shield generator and one ECM.
 - A ship has one hardpoint, and one more for each full 300 m³ of room, up to 32. Each weapon takes one.
+  A weapon for point defence does not, but there can be only one of these for each hardpoint. A ship has at most
+  32 weapons in all.
+- The other weapons are too slow for missiles. They do not aim at them, and if one happens to be in the way of a shot,
+  that hits it in 3 of 100 cases. Each shot of point defence hits in 4 of 100 cases. A missile needs less than two
+  seconds for the last 50 m, so a few weapons stop most single missiles, but not all of many at once. ECM helps.
 - Armour goes all around its hull. What counts is its thickness: with a mass of *m* tonnes on a
   surface of *A* m², it stops 1 - exp(-*m* / 0.06 *A*) of a hit. A small ship needs less of it, and
   a compact hull less than a dispersed one.

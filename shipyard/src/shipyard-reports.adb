@@ -142,8 +142,11 @@ package body Shipyard.Reports is
       Put_Line ("  size          " & Image (Size.X) & " x " & Image (Size.Y)
                 & " x " & Image (Size.Z) & " m");
       Put_Line ("  weapons       " & Ada.Strings.Fixed.Trim
-                    (Design.Count (Weapon)'Image, Ada.Strings.Both)
-                & " on" & Design.Hardpoints'Image & " hardpoints");
+                    (Natural'Image
+                       (Design.Count (Weapon) - Design.Point_Defences),
+                     Ada.Strings.Both)
+                & " on" & Design.Hardpoints'Image & " hardpoints, and"
+                & Design.Point_Defences'Image & " for point defence");
       Put_Line ("  acceleration  "
                 & Image (Ship.Acceleration * Flock.Ships.Scale) & " m/s2, or "
                 & Image (Ship.Acceleration, 2) & " in flock");

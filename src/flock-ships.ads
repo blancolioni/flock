@@ -84,10 +84,19 @@ package Flock.Ships is
          Point_Defence : Boolean      := False;
          --  Whether it only fires at missiles. The other weapons of the ship
          --  leave those to it.
+         Missile_Aim   : Real range 0.0 .. 1.0 := 1.0;
+         --  The chance that a shot hits a missile that it points at. Large
+         --  guns are too slow to follow one.
          Breaks_Walls  : Boolean      := False;
          --  Whether it is a lance: it only fires at the walls of ships with
          --  bands, and empties the one that it hits
       end record;
+
+   Good_Aim : constant := 0.5;
+
+   function Follows_Missiles (Laser : Laser_Type) return Boolean
+   is (Laser.Point_Defence or else Laser.Missile_Aim >= Good_Aim);
+   --  Whether it is worth it to fire Laser at missiles
 
    Max_Weapons : constant := 32;
 

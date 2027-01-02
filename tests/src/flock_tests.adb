@@ -7096,6 +7096,13 @@ procedure Flock_Tests is
       --  team 2 at Distance along +X that has none. Facing is 1.0 if that
       --  one flies away, and -1.0 if it comes closer.
 
+      function Gunboat
+        (Aim           : Real;
+         Point_Defence : Boolean := False)
+         return World_Type;
+      --  The same after 9 seconds, where the target has a turret that hits
+      --  missiles with this chance
+
       function Hurt_Cobra (Energy : Real) return World_Type;
       --  The same, where the target has ECM and little energy left. It flies
       --  past, so that its own laser does not point at the missile.
@@ -7107,6 +7114,40 @@ procedure Flock_Tests is
 
       function Damage_At (Gap : Real) return Real
       is (Flock.Missiles.Damage (Gap, Closing => 0.0));
+
+      -------------
+      -- Gunboat --
+      -------------
+
+      function Gunboat
+        (Aim           : Real;
+         Point_Defence : Boolean := False)
+         return World_Type
+      is
+         use Flock.Builds.Modular;
+         Small : constant Vector_3 := (0.1, 0.1, 0.1);
+         Parts : constant Part_Array :=
+                   [(Kind => Hull, Mass => 100.0, Extent => (1.0, 1.0, 1.0),
+                     Strength => 1.0E6, others => <>),
+                    (Kind => Power_Plant, Mass => 1.0, Output => 1.0,
+                     Extent => Small, Strength => 1.0E6, others => <>),
+                    (Kind => Weapon, Mass => 1.0, Extent => Small,
+                     Strength => 1.0E6,
+                     Laser => (Reach         => 60.0,
+                               Damage        => 1.0,
+                               Interval      => 0.1,
+                               Turret        => True,
+                               Point_Defence => Point_Defence,
+                               Missile_Aim   => Aim,
+                               others        => <>),
+                     others => <>)];
+      begin
+         return World : World_Type := New_World do
+            World.Set_Ship
+              (2, Create (Flock.Ships.Kind_Light_Fighter, Parts));
+            Pass_Time (World, 90);
+         end return;
+      end Gunboat;
 
       ----------------
       -- Hurt_Cobra --
@@ -7214,6 +7255,22 @@ procedure Flock_Tests is
              World.Missile_Counts.Launched > 0
              and then World.Missile_Counts.Hit = 0
              and then World.Missile_Counts.Shot_Down > 0);
+
+      World := Gunboat (Aim => 1.0);
+      Check ("missiles: so does one on a modular ship",
+             World.Missile_Counts.Hit = 0
+             and then World.Missile_Counts.Shot_Down > 0);
+      World := Gunboat (Aim => 0.0);
+      Check ("missiles: but not if it is too slow to follow them",
+             World.Missile_Counts.Hit > 0
+             and then World.Missile_Counts.Shot_Down = 0);
+      World := Gunboat (Aim => 0.4, Point_Defence => True);
+      Check ("missiles: many shots make up for poor aim",
+             World.Missile_Counts.Hit = 0
+             and then World.Missile_Counts.Shot_Down > 0);
+      World := Gunboat (Aim => 0.0, Point_Defence => True);
+      Check ("missiles: even point defence can miss",
+             World.Missile_Counts.Hit > 0);
 
       --  A ship that retreats does not shoot, so only ECM can save it
       World := Hurt_Cobra (Energy => 58.0);

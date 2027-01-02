@@ -814,6 +814,18 @@ procedure Shipyard_Tests is
                                Too_Many_Weapons)
              and then Has (Fighter ([1 .. 3 => Weapon (Pulse_Laser)]),
                            Too_Many_Weapons));
+      Check ("point defence does not need those of other weapons",
+             not Has (Fighter ([1 .. 2 => Weapon (Pulse_Laser)]
+                               & [1 .. 2 => Weapon (Point_Defence)]),
+                      Too_Many_Weapons)
+             and then Has (Fighter ([1 .. 3 => Weapon (Point_Defence)]),
+                           Too_Many_Weapons)
+             and then Fighter ([Weapon (Pulse_Laser), Weapon (Point_Defence)])
+                        .Point_Defences = 1);
+      Check ("only point defence follows missiles",
+             (for all Model in Weapon_Model =>
+                Flock.Ships.Follows_Missiles (Laser (Weapon (Model)))
+                = (Model = Point_Defence)));
       Check ("one shield generator and one ECM",
              Has (Fighter ([1 .. 2 => Shield_Generator (0.5)]),
                   Too_Many_Shields)

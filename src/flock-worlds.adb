@@ -176,6 +176,8 @@ package body Flock.Worlds is
           (for some I in 1 .. Boid.Ship.Weapon_Count =>
                Norm (Offset) <= Boid.Ship.Weapons (I).Reach
                and then
+                 Flock.Ships.Follows_Missiles (Boid.Ship.Weapons (I))
+               and then
                  (Flock.Ships.Turret_Covers
                     (Boid.Ship.Weapons (I), Boid.Attitude,
                      Normalise (Offset))

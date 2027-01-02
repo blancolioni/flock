@@ -16,6 +16,8 @@ package body Flock.Worlds.Combat is
    package Real_Functions is
      new Ada.Numerics.Generic_Elementary_Functions (Real);
 
+   Missile_Seed : constant Hash := 16#3A5C_91E7_0B2D_64F8#;
+
    Near_Enough : constant := 1.5;
    --  A pilot fires if the laser would pass within this many radii of the
    --  centre of the target. Some shots therefore miss.
@@ -1182,6 +1184,7 @@ package body Flock.Worlds.Combat is
                   else Boid.Position);
       Beam   : Vector_3 := Zero;
       --  Where the shot starts, and its direction
+      Shots  : Natural := 0;
 
       function Can_Fire
         (Position : Vector_3;
@@ -1236,6 +1239,16 @@ package body Flock.Worlds.Combat is
       function Fires_At_Missile return Boolean;
       --  Point defence takes the nearest missile that it can hit, whoever
       --  that chases
+
+      function Hits_Missile (Id : Positive) return Boolean
+      is (Laser.Missile_Aim = 1.0
+          or else Chance
+                    ((Hash (World.Step_Count) * 2 ** 32
+                      + Hash (Number) * 2 ** 24
+                      + Hash (Boid.Id) * 2 ** 12
+                      + Hash (Id)) xor Missile_Seed)
+                  < 1.0 - (1.0 - Laser.Missile_Aim) ** Shots);
+      --  Whether the beam does not just miss it
 
       function Fires_At_Wall return Boolean;
       --  A lance takes the nearest wall that is worth it
@@ -1418,7 +1431,6 @@ package body Flock.Worlds.Combat is
       end Fires_At_Wall;
 
       Wait  : Real := Real'Max (0.0, Reload - Time_Step);
-      Shots : Natural := 0;
       Reach : Real := Laser.Reach;
       Hit   : Natural := 0;
       Down  : Natural := 0;
@@ -1449,6 +1461,7 @@ package body Flock.Worlds.Combat is
       elsif not Fires_At (World.Find (Order.Target))
         and then not (Threat > 0
               and then not Has_Point_Defence
+              and then Flock.Ships.Follows_Missiles (Laser)
               and then Can_Fire (World.Missiles (Threat).Position,
                                  Flock.Missiles.Radius))
         and then not (Flock.Ships.Is_Large (Boid.Ship)
@@ -1487,6 +1500,7 @@ package body Flock.Worlds.Combat is
       for I in 1 .. World.Missiles.Last_Index loop
          if Distance_To
               (World.Missiles (I).Position, Flock.Missiles.Radius) < Reach
+           and then Hits_Missile (World.Missiles (I).Id)
          then
             Down := I;
             Reach :=
