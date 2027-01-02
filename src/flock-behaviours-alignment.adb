@@ -38,7 +38,8 @@ package body Flock.Behaviours.Alignment is
       end Add;
 
    begin
-      World.For_Each_Teammate (Boid, Behaviour.Radius, Add'Access);
+      World.For_Each_Teammate
+        (Boid, Behaviour.Radius, Add'Access, Same_Wing => True);
       return (if Count = 0 then Zero
               else Total / Real (Count)
                    * (Boid.Mass / Behaviour.Response_Time));

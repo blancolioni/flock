@@ -50,7 +50,7 @@ package body Flock.Neighbours is
         (I    : Positive;
          Boid : Flock.Boids.Boid_Type)
          return Spot_Type
-      is (I, Boid.Position, Boid.Id, Boid.Team);
+      is (I, Boid.Position, Boid.Id, Boid.Team, Boid.Wing);
    begin
       Index.Spots.Replace_Element
         ([for I in 1 .. Boids.Last_Index => New_Spot (I, Boids (I))]);

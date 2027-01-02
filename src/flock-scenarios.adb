@@ -83,6 +83,15 @@ package body Flock.Scenarios is
    --  Let boids fly to their haven with little fuel. This does nothing for
    --  those that have not planned to.
 
+   procedure Board_All
+     (World  : in out Flock.Worlds.World_Type;
+      Flight : not null access
+        function (Team : Team_Id) return Flock.Boids.Flight_Model;
+      Board  : not null access
+        procedure (Team : Team_Id; Flight : Flock.Boids.Ship_Flight));
+   --  Call Board for each team that gets ships, and move apart those that
+   --  would overlap
+
    ----------------------
    -- Add_Random_Boids --
    ----------------------
@@ -250,6 +259,38 @@ package body Flock.Scenarios is
          World.Set_Senses (Natural_Senses);
       end return;
    end Battle;
+
+   ---------------
+   -- Board_All --
+   ---------------
+
+   procedure Board_All
+     (World  : in out Flock.Worlds.World_Type;
+      Flight : not null access
+        function (Team : Team_Id) return Flock.Boids.Flight_Model;
+      Board  : not null access
+        procedure (Team : Team_Id; Flight : Flock.Boids.Ship_Flight))
+   is
+      use type Flock.Boids.Flight_Model;
+      Last          : Team_Id := 1;
+      Any_Ships     : Boolean := False;
+      Any_Newtonian : Boolean := False;
+   begin
+      for Boid of World.Boids loop
+         Last := Team_Id'Max (@, Boid.Team);
+      end loop;
+      for Team in 1 .. Last loop
+         if Flight (Team) in Flock.Boids.Ship_Flight then
+            Board (Team, Flight (Team));
+            Any_Ships := True;
+            Any_Newtonian := @ or else Flight (Team) = Flock.Boids.Newtonian;
+         end if;
+      end loop;
+      if Any_Ships then
+         World.Move_Apart (Gap => (if Any_Newtonian then 8.0 else 4.0));
+         --  Ships that may have to turn around first need more room
+      end if;
+   end Board_All;
 
    ------------------------
    -- Carried_Behaviours --
@@ -1060,25 +1101,61 @@ package body Flock.Scenarios is
       Ship   : not null access
         function (Team : Team_Id) return Flock.Builds.Build_Interface'Class)
    is
-      use type Flock.Boids.Flight_Model;
-      Last          : Team_Id := 1;
-      Any_Ships     : Boolean := False;
-      Any_Newtonian : Boolean := False;
+      procedure Board
+        (Team   : Team_Id;
+         Flight : Flock.Boids.Ship_Flight);
+
+      -----------
+      -- Board --
+      -----------
+
+      procedure Board
+        (Team   : Team_Id;
+         Flight : Flock.Boids.Ship_Flight)
+      is
+      begin
+         World.Set_Ship (Team, Ship (Team), Flight);
+      end Board;
+
    begin
-      for Boid of World.Boids loop
-         Last := Team_Id'Max (@, Boid.Team);
-      end loop;
-      for Team in 1 .. Last loop
-         if Flight (Team) in Flock.Boids.Ship_Flight then
-            World.Set_Ship (Team, Ship (Team), Flight (Team));
-            Any_Ships := True;
-            Any_Newtonian := @ or else Flight (Team) = Flock.Boids.Newtonian;
-         end if;
-      end loop;
-      if Any_Ships then
-         World.Move_Apart (Gap => (if Any_Newtonian then 8.0 else 4.0));
-         --  Ships that may have to turn around first need more room
-      end if;
+      Board_All (World, Flight, Board'Access);
+   end Set_All_Ships;
+
+   -------------------
+   -- Set_All_Ships --
+   -------------------
+
+   procedure Set_All_Ships
+     (World  : in out Flock.Worlds.World_Type;
+      Flight : not null access
+        function (Team : Team_Id) return Flock.Boids.Flight_Model;
+      Ship   : not null access
+        function (Team   : Team_Id;
+                  Member : Positive)
+                  return Flock.Builds.Build_Interface'Class)
+   is
+      procedure Board
+        (Team   : Team_Id;
+         Flight : Flock.Boids.Ship_Flight);
+
+      -----------
+      -- Board --
+      -----------
+
+      procedure Board
+        (Team   : Team_Id;
+         Flight : Flock.Boids.Ship_Flight)
+      is
+         function Ship_Of
+           (Member : Positive)
+            return Flock.Builds.Build_Interface'Class
+         is (Ship (Team, Member));
+      begin
+         World.Set_Ships (Team, Ship_Of'Access, Flight);
+      end Board;
+
+   begin
+      Board_All (World, Flight, Board'Access);
    end Set_All_Ships;
 
    --------------------

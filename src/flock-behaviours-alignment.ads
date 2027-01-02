@@ -7,6 +7,7 @@ package Flock.Behaviours.Alignment is
       end record;
    --  Match the mean velocity of teammates within Radius that the boid pays
    --  attention to, closing the difference over about Response_Time seconds.
+   --  Ships only do this with those of their own wing.
 
    overriding function Force
      (Behaviour : Alignment_Behaviour;

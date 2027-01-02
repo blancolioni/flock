@@ -253,6 +253,11 @@ they drift, and nobody attacks them. `--no-thargons` keeps them aboard, and
 evenly. There are as many teams as the longest of these lists, unless `--teams`
 says otherwise. If `--ships` lists fewer ships, the last one is used again.
 
+A program that uses flock can also give each ship of a team a design of its own, with
+`Flock.Worlds.Set_Ships` or `Flock.Scenarios.Set_All_Ships`. The pilots of such a team take into
+account what all the others attack, but only ships of the same design stay together and match their
+course. A [computer](#ship-computers) that chooses the target of its ship has to do the first itself.
+
 With `--planet`, a planet with gravity and an atmosphere takes the place of the
 rocks. The teams start on different sides of it and head for a point above one of
 its poles. It blocks sight and lasers. Ships fly with Newtonian flight, because
@@ -437,7 +442,7 @@ fighters each:
 - It takes 15 seconds to refuel and rearm a fighter, and up to 45 more to repair it. Then it can
   go out again. The carrier has enough fuel, missiles and spare parts for all of them.
 - Fighters that are aboard are lost with their carrier. Those that are out look for another
-  carrier of their team with room, or fight on without one.
+  carrier of their team and design with room, or fight on without one.
 - A hangar that is broken cannot launch fighters or take them.
 
 A battle stops soon after the last enemy is gone, so fighters may still be out then. In a convoy
@@ -946,7 +951,7 @@ obstacles, and other boids that come too close, all around.
 One JSON document, with one frame per line:
 
     {"format": "flock-2", "units": "SI", "time_step": ...,
-     "teams": [{"team", "ship"}],
+     "teams": [{"team", "ship", "others": [{"id", "ship"}]}],
      "designs": [{"ship", "parts": [{"kind", "position", "extent"}]}],
      "obstacles": [{"id", "radius", "mu",
                     "atmosphere": {"surface_density", "scale_height",
@@ -983,7 +988,8 @@ is from 0 to 1, and is left out for calm boids.
 `arrived` lists those of the traders that have arrived, in a convoy. `escaped` lists the ships that have got away from
 a battle, and is only there with `--break-off`.
 
-Only a battle or convoy has `teams`, with the ship of each team, `destroyed`, with the ids
+Only a battle or convoy has `teams`, with the ship of each team. If a team has ships of several
+designs, that is the one of its first ship, and `others` lists the ships with another one. It also has `destroyed`, with the ids
 of the ships destroyed so far, and these fields of a boid: `energy`, as a share
 of its maximum, `fuel`, as a share of what its tanks can hold and left out if they are full or it needs none,
 `missiles`, how many it still has, `target`, the id of the ship that it attacks, and `shot`, if it

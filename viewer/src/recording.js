@@ -56,6 +56,11 @@ export function parseRecording(text) {
 
   // Which ship each team flies, if the file says so
   const ships = new Map((data.teams ?? []).map((t) => [t.team, t.ship]));
+  const launched = new Set(shipOf.keys()); // thargons, and the fighters of a carrier
+  // A team can have ships of several designs
+  for (const { id, ship } of (data.teams ?? []).flatMap((t) => t.others ?? [])) {
+    if (!shipOf.has(id)) shipOf.set(id, ship);
+  }
   const names = nameShips(
     boids.map(({ id }) => shipOf.get(id) ?? ships.get(teamOf.get(id))),
   );
@@ -70,7 +75,8 @@ export function parseRecording(text) {
     boids: boids.map((track, index) => ({
       ...track,
       name: names[index],
-      ship: shipOf.get(track.id), // only if it differs from its team's
+      ship: shipOf.get(track.id), // only if it differs from the first of its team
+      launched: launched.has(track.id),
       team: teamOf.get(track.id),
       radius: radiusOf.get(track.id), // only ships have one
       ups: track.ups ?? findUps(track),
@@ -121,6 +127,15 @@ export function parseRecording(text) {
   );
   recording.bounds = findBounds(recording);
   return recording;
+}
+
+// The designs that a team flies, and those that its ships launch
+export function teamDesigns({ boids, ships }, team) {
+  const designs = (launched) => [...new Set(
+    boids.filter((b) => b.team === team && b.launched === launched)
+      .map((b) => b.ship ?? ships.get(team)),
+  )];
+  return { flown: designs(false), launched: designs(true) };
 }
 
 // One track per id: its state in every frame, NaN where it is absent. Boids that

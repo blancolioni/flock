@@ -175,6 +175,7 @@ package body Flock.Worlds.Launching is
       Ship   : Flock.Boids.Boid_Type :=
                  (Id        => Id,
                   Team      => Mother.Team,
+                  Wing      => Mother.Wing,
                   Mass      => Mother.Mass,
                   Drag_Area => Mother.Drag_Area,
                   Senses    => Mother.Senses,
@@ -305,8 +306,8 @@ package body Flock.Worlds.Launching is
       function Other_Home
         (Boid : Flock.Boids.Boid_Type)
          return Boid_Id'Base;
-      --  The nearest carrier of its team with room, or its old home if there
-      --  is none
+      --  The nearest carrier of its wing with room, or its old home if there
+      --  is none. Carriers of another design can have other fighters.
 
       ----------------
       -- Other_Home --
@@ -321,6 +322,7 @@ package body Flock.Worlds.Launching is
          return Id : Boid_Id'Base := Boid.Home do
             for Other of World.Boids loop
                if Other.Team = Boid.Team
+                 and then Other.Wing = Boid.Wing
                  and then Has_Hangar (World, Other.Id)
                  and then Norm (Other.Position - Boid.Position) < Nearest
                  and then Room (World, Other.Id) > 0

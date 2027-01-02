@@ -55,6 +55,9 @@ package Flock.Boids is
       record
          Id         : Boid_Id;
          Team       : Team_Id           := 1;
+         Wing       : Natural           := 0;
+         --  The ships of a team with the same design have the same one, and
+         --  fly together. What a ship launches is in the wing of that ship.
          Mass       : Positive_Real     := 1.0;
          Max_Thrust : Non_Negative_Real := 0.0;
          Radius     : Non_Negative_Real := 0.0;

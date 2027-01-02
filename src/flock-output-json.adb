@@ -248,7 +248,7 @@ package body Flock.Output.Json is
    function Ships_To_Json
      (World : Flock.Worlds.World_Type'Class)
       return String;
-   --  The ship of each team
+   --  The ship of each team, and which of its boids have another design
 
    function To_Json (Ids : Flock.Worlds.Boid_Id_Vectors.Vector) return String;
 
@@ -530,6 +530,38 @@ package body Flock.Output.Json is
       use Ada.Strings.Unbounded;
       Result : Unbounded_String;
       Seen   : Team_Sets.Set;
+
+      function Others_To_Json (First : Flock.Boids.Boid_Type) return String;
+      --  The ships in its team of another design than First, if any
+
+      --------------------
+      -- Others_To_Json --
+      --------------------
+
+      function Others_To_Json (First : Flock.Boids.Boid_Type) return String is
+         List : Unbounded_String;
+      begin
+         if not World.Has_Build (First.Id) then
+            return "";
+         end if;
+         for Boid of World.Boids loop
+            if Boid.Team = First.Team
+              and then Boid.Home = 0
+              and then not Flock.Ships.Is_Drone (Boid.Ship)
+              and then World.Has_Build (Boid.Id)
+              and then World.Build (Boid.Id).Name
+                       /= World.Build (First.Id).Name
+            then
+               Append (List,
+                       (if List = "" then ", ""others"": [" else ", ")
+                       & "{""id"": " & Trim (Boid.Id'Image)
+                       & ", ""ship"": """ & World.Build (Boid.Id).Name
+                       & """}");
+            end if;
+         end loop;
+         return To_String (List) & (if List = "" then "" else "]");
+      end Others_To_Json;
+
    begin
       for Boid of World.Boids loop
          if not Seen.Contains (Boid.Team) then
@@ -538,7 +570,7 @@ package body Flock.Output.Json is
                     & "{""team"": " & Trim (Boid.Team'Image)
                     & ", ""ship"": """ & (if World.Has_Build (Boid.Id)
                        then World.Build (Boid.Id).Name else "none")
-                    & """}");
+                    & """" & Others_To_Json (Boid) & "}");
             Seen.Insert (Boid.Team);
          end if;
       end loop;

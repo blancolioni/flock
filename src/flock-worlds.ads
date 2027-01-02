@@ -57,6 +57,16 @@ package Flock.Worlds is
    --  ship does not start out falling, because it takes too long to turn
    --  around and stop.
 
+   procedure Set_Ships
+     (World  : in out World_Type;
+      Team   : Team_Id;
+      Ship   : not null access
+        function (Member : Positive) return Flock.Builds.Build_Interface'Class;
+      Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic);
+   --  The same, with a build for each boid of Team. Member counts them from
+   --  one, in the order of Boids. They can have different designs. Those
+   --  with the same one make up a wing, which flies together.
+
    procedure Change_Ship
      (World : in out World_Type;
       Id    : Boid_Id;
@@ -64,7 +74,7 @@ package Flock.Worlds is
    with Pre'Class => World.Has_Build (Id);
    --  Give one boid another ship than the rest of its team, such as one that
    --  is damaged. It should be of much the same size, as the boid stays where
-   --  it is.
+   --  it is. With another design, it also goes to another wing.
 
    type Hunter_Type is
       record
@@ -420,15 +430,17 @@ package Flock.Worlds is
    --  Offset is the vector from Boid to Neighbour, and Distance its norm.
 
    procedure For_Each_Teammate
-     (World   : World_Type;
-      Boid    : Flock.Boids.Boid_Type;
-      Radius  : Non_Negative_Real;
-      Process : not null access
+     (World     : World_Type;
+      Boid      : Flock.Boids.Boid_Type;
+      Radius    : Non_Negative_Real;
+      Process   : not null access
         procedure (Neighbour : Flock.Boids.Boid_Type;
                    Offset    : Flock.Vectors.Vector_3;
-                   Distance  : Non_Negative_Real));
+                   Distance  : Non_Negative_Real);
+      Same_Wing : Boolean := False);
    --  The same, but only for the teammates that Boid can see and pays
-   --  attention to, according to its senses
+   --  attention to, according to its senses. If Same_Wing is True, it does
+   --  not pay attention to ships of other wings.
 
    function Obstacles
      (World : World_Type)

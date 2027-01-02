@@ -275,9 +275,39 @@ package body Flock.Worlds is
       Id    : Boid_Id;
       Build : Flock.Builds.Build_Interface'Class)
    is
+      function New_Wing (Team : Team_Id) return Positive;
+      --  That of its teammates with the same design, or one of its own
+
+      --------------
+      -- New_Wing --
+      --------------
+
+      function New_Wing (Team : Team_Id) return Positive is
+         Last : Natural := 0;
+      begin
+         for Other of World.Boids loop
+            if Other.Team = Team then
+               if Other.Id /= Id
+                 and then Other.Home = 0
+                 and then World.Has_Build (Other.Id)
+                 and then World.Builds (Other.Id).Name = Build.Name
+               then
+                  return Other.Wing;
+               end if;
+               Last := Natural'Max (@, Other.Wing);
+            end if;
+         end loop;
+         return Last + 1;
+      end New_Wing;
+
+      Changes : constant Boolean :=
+                  World.Builds (Id).Name /= Build.Name;
    begin
       for Boid of World.Boids loop
          if Boid.Id = Id then
+            if Changes then
+               Boid.Wing := New_Wing (Boid.Team);
+            end if;
             Flock.Boids.Board (Boid, Build, Boid.Flight);
             World.Builds.Include (Id, Build);
             Fill_Decks (World, Id, Build);
@@ -496,13 +526,14 @@ package body Flock.Worlds is
    -----------------------
 
    procedure For_Each_Teammate
-     (World   : World_Type;
-      Boid    : Flock.Boids.Boid_Type;
-      Radius  : Non_Negative_Real;
-      Process : not null access
+     (World     : World_Type;
+      Boid      : Flock.Boids.Boid_Type;
+      Radius    : Non_Negative_Real;
+      Process   : not null access
         procedure (Neighbour : Flock.Boids.Boid_Type;
                    Offset    : Flock.Vectors.Vector_3;
-                   Distance  : Non_Negative_Real))
+                   Distance  : Non_Negative_Real);
+      Same_Wing : Boolean := False)
    is
       use Flock.Vectors;
 
@@ -582,6 +613,7 @@ package body Flock.Worlds is
             begin
                if Spot.Team = Boid.Team
                  and then Spot.Id /= Boid.Id
+                 and then (not Same_Wing or else Spot.Wing = Boid.Wing)
                  and then Distance <= Radius
                then
                   Look (Spot.Index, Offset, Distance);
@@ -938,28 +970,76 @@ package body Flock.Worlds is
       Build  : Flock.Builds.Build_Interface'Class;
       Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
    is
+      function Same_Build
+        (Unused_Member : Positive)
+         return Flock.Builds.Build_Interface'Class
+      is (Build);
+   begin
+      World.Set_Ships (Team, Same_Build'Access, Flight);
+   end Set_Ship;
+
+   ---------------
+   -- Set_Ships --
+   ---------------
+
+   procedure Set_Ships
+     (World  : in out World_Type;
+      Team   : Team_Id;
+      Ship   : not null access
+        function (Member : Positive) return Flock.Builds.Build_Interface'Class;
+      Flight : Flock.Boids.Ship_Flight := Flock.Boids.Classic)
+   is
+      package Wing_Maps is
+        new Ada.Containers.Indefinite_Ordered_Maps (String, Positive);
+
+      procedure Board
+        (Boid  : in out Flock.Boids.Boid_Type;
+         Build : Flock.Builds.Build_Interface'Class);
+
+      Wings  : Wing_Maps.Map;
+      --  By the name of the design
+      Member : Natural := 0;
+
+      -----------
+      -- Board --
+      -----------
+
+      procedure Board
+        (Boid  : in out Flock.Boids.Boid_Type;
+         Build : Flock.Builds.Build_Interface'Class)
+      is
+         Name : constant String := Build.Name;
+      begin
+         if not Wings.Contains (Name) then
+            Wings.Insert (Name, Natural (Wings.Length) + 1);
+         end if;
+         Boid.Wing := Wings (Name);
+         if Flock.Ships.Is_Large (Build.Performance) then
+            declare
+               use Flock.Vectors;
+               Down : constant Vector_3 :=
+                        Normalise (World.Gravity_At (Boid.Position));
+            begin
+               Boid.Velocity :=
+                 @ - Down * Real'Max (0.0, Dot (Boid.Velocity, Down));
+            end;
+         end if;
+         Flock.Boids.Board (Boid, Build, Flight);
+         World.Builds.Include (Boid.Id, Build);
+         Fill_Decks (World, Boid.Id, Build);
+         Fit_Computers (World, Boid.Id, Build);
+         World.Largest := Real'Max (@, Boid.Radius);
+      end Board;
+
    begin
       for Boid of World.Boids loop
          if Boid.Team = Team then
-            if Flock.Ships.Is_Large (Build.Performance) then
-               declare
-                  use Flock.Vectors;
-                  Down : constant Vector_3 :=
-                           Normalise (World.Gravity_At (Boid.Position));
-               begin
-                  Boid.Velocity :=
-                    @ - Down * Real'Max (0.0, Dot (Boid.Velocity, Down));
-               end;
-            end if;
-            Flock.Boids.Board (Boid, Build, Flight);
-            World.Builds.Include (Boid.Id, Build);
-            Fill_Decks (World, Boid.Id, Build);
-            Fit_Computers (World, Boid.Id, Build);
-            World.Largest := Real'Max (@, Boid.Radius);
+            Member := @ + 1;
+            Board (Boid, Ship (Member));
          end if;
       end loop;
       Hitch_Pods (World, Team);
-   end Set_Ship;
+   end Set_Ships;
 
    ----------
    -- Step --

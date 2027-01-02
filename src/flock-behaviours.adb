@@ -102,6 +102,20 @@ package body Flock.Behaviours is
    end Set_Drones;
 
    --------------
+   -- Set_Kind --
+   --------------
+
+   procedure Set_Kind
+     (Teams : in out Team_Behaviours;
+      Team  : Team_Id;
+      Kind  : Flock.Ships.Ship_Kind;
+      List  : Behaviour_List'Class)
+   is
+   begin
+      Teams.Kinds.Include ((Team, Kind), Behaviour_List (List));
+   end Set_Kind;
+
+   --------------
    -- Set_Team --
    --------------
 
@@ -173,6 +187,11 @@ package body Flock.Behaviours is
               .Total_Force (Boid, Gravity, World)
        elsif Boid.Home > 0 and then Teams.Carried.Contains (Boid.Team)
        then Teams.Carried.Constant_Reference (Boid.Team)
+              .Total_Force (Boid, Gravity, World)
+       elsif Boid.Flight in Flock.Boids.Ship_Flight
+         and then Boid.Home = 0
+         and then Teams.Kinds.Contains ((Boid.Team, Boid.Ship.Kind))
+       then Teams.Kinds.Constant_Reference ((Boid.Team, Boid.Ship.Kind))
               .Total_Force (Boid, Gravity, World)
        elsif Teams.Lists.Contains (Boid.Team)
        then Teams.Lists.Constant_Reference (Boid.Team)

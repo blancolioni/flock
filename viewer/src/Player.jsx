@@ -1,8 +1,8 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Cockpit, FollowDisplay } from './Cockpit.jsx';
 import { LOOKS } from './cockpit.js';
 import { teamColours } from './colours.js';
-import { brokenParts, frameAt, stepAt, strengthName } from './recording.js';
+import { brokenParts, frameAt, stepAt, strengthName, teamDesigns } from './recording.js';
 import { FlockScene } from './scene.js';
 import { shipName } from './ships.js';
 
@@ -57,10 +57,12 @@ export default function Player({ recording, name, sides = {} }) {
   const present = boids.filter(
     (b) => frame >= b.first && frame <= b.last && !aboard.includes(b.id),
   );
-  const left = (team, ship) =>
-    present.filter((b) => b.team === team && b.ship === ship && !isDead(b, frame)).length;
-  const launched = (team) => // thargons, or the fighters of a carrier
-    [...new Set(boids.filter((b) => b.team === team && b.ship).map((b) => b.ship))];
+  const left = (team, launched, design) => // of all designs if there is none
+    present.filter((b) => b.team === team && b.launched === launched && !isDead(b, frame)
+      && (design === undefined || (b.ship ?? recording.ships.get(team)) === design)).length;
+  const designs = useMemo(
+    () => new Map(teams.map((team) => [team, teamDesigns(recording, team)])), [recording, teams],
+  );
   const followed = attached === null ? null : boids[attached];
   const broken = followed && present.includes(followed)
     ? brokenParts(recording, followed, frame) : [];
@@ -106,14 +108,19 @@ export default function Player({ recording, name, sides = {} }) {
             />
             <span>
               {sides[team]?.name ?? `Team ${team}`}
-              <small>{shipName(team, recording.ships.get(team))}</small>
+              {designs.get(team).flown.map((ship) => (
+                <small key={ship ?? 'none'}>
+                  {shipName(team, ship)}
+                  {destroyed && designs.get(team).flown.length > 1 && `: ${left(team, false, ship)}`}
+                </small>
+              ))}
             </span>
             {destroyed ? (
               <span className="reached">
-                {left(team)} left
-                {launched(team).map((ship) => (
+                {left(team, false)} left
+                {designs.get(team).launched.map((ship) => (
                   <small key={ship}>
-                    + {left(team, ship)} {ship.replaceAll('_', ' ')}s
+                    + {left(team, true, ship)} {ship.replaceAll('_', ' ')}s
                   </small>
                 ))}
               </span>

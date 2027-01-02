@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   brokenParts, findBolts, findExplosions, frameAt, parseRecording, sampleTrack, stepAt, strengthName,
+  teamDesigns,
 } from '../src/recording.js';
 
 const boid = (id, position, velocity, team = 1) => ({ id, team, position, velocity });
@@ -40,6 +41,28 @@ test('names ships after what their team flies', () => {
     r.boids.map((b) => b.name),
     ['Light fighter 1', 'Light fighter 2', 'Thargoid 1', 'Thargon 1'],
   );
+});
+
+test('reads a team with ships of several designs', () => {
+  const still = (id, team) => boid(id, [0, 0, 0], [0, 0, 0], team);
+  const r = parseRecording(JSON.stringify({
+    ...JSON.parse(file([
+      { boids: [still(1, 1), still(2, 1), still(3, 1), still(4, 2)] },
+      { boids: [still(1, 1), still(2, 1), still(4, 2), { ...still(5, 1), ship: 'scout' }] },
+    ])),
+    teams: [
+      { team: 1, ship: 'carrier', others: [{ id: 2, ship: 'scout' }, { id: 3, ship: 'trader' }] },
+      { team: 2, ship: 'viper' },
+    ],
+  }));
+  assert.deepEqual(
+    r.boids.map((b) => b.name), ['Carrier 1', 'Scout 1', 'Trader 1', 'Viper 1', 'Scout 2'],
+  );
+  assert.deepEqual(r.boids.map((b) => b.launched), [false, false, false, false, true]);
+  assert.deepEqual(
+    teamDesigns(r, 1), { flown: ['carrier', 'scout', 'trader'], launched: ['scout'] },
+  );
+  assert.deepEqual(teamDesigns(r, 2), { flown: ['viper'], launched: [] });
 });
 
 test('bounds cover all frames and whole obstacles', () => {

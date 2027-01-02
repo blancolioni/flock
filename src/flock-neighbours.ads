@@ -15,6 +15,7 @@ package Flock.Neighbours is
          Position : Flock.Vectors.Vector_3;
          Id       : Boid_Id;
          Team     : Team_Id;
+         Wing     : Natural;
       end record;
 
    type Spot_Array is array (Positive range <>) of Spot_Type;

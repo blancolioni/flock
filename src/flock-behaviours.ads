@@ -9,6 +9,8 @@ private with Ada.Containers.Vectors;
 
 package Flock.Behaviours is
 
+   use type Flock.Ships.Ship_Kind;
+
    type Behaviour_Interface is interface;
 
    function Force
@@ -99,6 +101,15 @@ package Flock.Behaviours is
       List  : Behaviour_List'Class);
    --  Give Team its own list, in place of any earlier one
 
+   procedure Set_Kind
+     (Teams : in out Team_Behaviours;
+      Team  : Team_Id;
+      Kind  : Flock.Ships.Ship_Kind;
+      List  : Behaviour_List'Class);
+   --  Give the ships of Team of this kind their own list, for a team with
+   --  ships of several kinds. Thargons and fighters that have a list, as
+   --  below, keep that.
+
    procedure Set_Drones
      (Teams : in out Team_Behaviours;
       Team  : Team_Id;
@@ -151,9 +162,23 @@ private
    package Team_Maps is
      new Ada.Containers.Ordered_Maps (Team_Id, Behaviour_List);
 
+   type Kind_Key is
+      record
+         Team : Team_Id;
+         Kind : Flock.Ships.Ship_Kind;
+      end record;
+
+   function "<" (Left, Right : Kind_Key) return Boolean
+   is (Left.Team < Right.Team
+       or else (Left.Team = Right.Team and then Left.Kind < Right.Kind));
+
+   package Kind_Maps is
+     new Ada.Containers.Ordered_Maps (Kind_Key, Behaviour_List);
+
    type Team_Behaviours is tagged
       record
          Lists   : Team_Maps.Map;
+         Kinds   : Kind_Maps.Map;
          Drones  : Team_Maps.Map;
          Carried : Team_Maps.Map;
       end record;

@@ -43,6 +43,17 @@ package Flock.Scenarios is
         function (Team : Team_Id) return Flock.Builds.Build_Interface'Class);
    --  The same, with a choice of ship for each team
 
+   procedure Set_All_Ships
+     (World  : in out Flock.Worlds.World_Type;
+      Flight : not null access
+        function (Team : Team_Id) return Flock.Boids.Flight_Model;
+      Ship   : not null access
+        function (Team   : Team_Id;
+                  Member : Positive)
+                  return Flock.Builds.Build_Interface'Class);
+   --  The same, with a choice for each ship of a team, as for
+   --  Flock.Worlds.Set_Ships
+
    type Character_Type is
       record
          Gap        : Positive_Real     := 10.0;

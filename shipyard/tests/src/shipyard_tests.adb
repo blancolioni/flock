@@ -256,8 +256,40 @@ procedure Shipyard_Tests is
          end return;
       end Fight;
 
+      function Member_Ship
+        (Team   : Flock.Team_Id;
+         Member : Positive)
+         return Flock.Builds.Build_Interface'Class
+      is (Shipyard.Builds.To_Build
+            (Designs (if Member = 1 then Team else 2),
+             (Weapons => (if Member = 3 then 2.0 else 1.0), others => 1.0)));
+      --  A corvette and interceptors against interceptors. The third ship of
+      --  each has better weapons.
+
+      Mixed : Shipyard.Battles.Battle_Type :=
+                Shipyard.Battles.Create
+                  ([3, 3], Member_Ship'Access, Seed => 7);
+
+      function Damage (Index : Positive) return Real
+      is (Mixed.World.Boid (Index).Ship.Weapons (1).Damage);
+
       First : constant Result_Type := Fight;
    begin
+      Check ("a team can have ships of several designs",
+             Mixed.World.Build (1).Name = "corvette"
+             and then Mixed.World.Build (2).Name = "interceptor"
+             and then Mixed.World.Build (4).Name = "interceptor"
+             and then Mixed.World.Boid (1).Wing /= Mixed.World.Boid (2).Wing);
+      Check ("ships of one design can have their own technology",
+             Close (Damage (3), 2.0 * Damage (2))
+             and then Mixed.World.Boid (2).Wing = Mixed.World.Boid (3).Wing);
+      for Step in 1 .. 300 loop
+         Flock.Simulation.Step
+           (Mixed.World, Mixed.Teams, Shipyard.Battles.Time_Step);
+      end loop;
+      Check ("a mixed team fights",
+             (for some Boid of Mixed.World.Boids =>
+                Boid.Team = 1 and then Boid.Last_Shot > 0.0));
       Check ("computers steer all ships that have power and computers",
              Always_Steered);
       Check ("no program fails", Failures = 0);

@@ -150,6 +150,7 @@ procedure Flock_Tests is
    procedure Test_Battle_With_Missiles;
    procedure Test_Battle_With_Thargons;
    procedure Test_Teams_That_Differ;
+   procedure Test_Mixed_Teams;
    procedure Test_Ship_Sizes;
    procedure Test_Ship_Characters;
    procedure Test_Ship_Flock;
@@ -787,6 +788,248 @@ procedure Flock_Tests is
                 and then Other.Boid (2).Flight = Flock.Boids.Newtonian);
       end;
    end Test_Builds;
+
+   ----------------------
+   -- Test_Mixed_Teams --
+   ----------------------
+
+   procedure Test_Mixed_Teams is
+      use Flock.Builds.Modular;
+      use Flock.Ships;
+
+      Scout  : constant Modular_Build := Design (Kind_Scout);
+      Trader : constant Modular_Build := Design (Kind_Trader);
+      Worn   : constant Modular_Build :=
+                 Scout.With_Conditions
+                   ([for Part of Scout.Parts => 0.5]);
+
+      function Ship
+        (Member : Positive)
+         return Flock.Builds.Build_Interface'Class
+      is (case Member is
+             when 1      => Scout,
+             when 2      => Trader,
+             when others => Worn);
+
+      function Pilot
+        (Member : Positive)
+         return Flock.Builds.Build_Interface'Class
+      is (if Member = 1 then Elite.Cobra_Mark_III else Elite.Viper);
+
+      function Carrier (Name : String) return Modular_Build
+      is (Create
+            (Kind_Capital_Ship,
+             [(Kind => Hull, Mass => 1_000.0, Extent => (20.0, 2.0, 2.0),
+               Strength => 1.0E6, others => <>),
+              (Kind => Sensors, Mass => 1.0, Sight => 200.0,
+               Extent => (0.1, 0.1, 0.1), Strength => 1.0E6, others => <>),
+              (Kind => Hangar, Mass => 10.0, Fighters => 1,
+               Carries => Kind_Light_Fighter, Extent => (4.0, 1.0, 1.0),
+               Strength => 1.0E6, others => <>)],
+             Name));
+
+      World : Flock.Worlds.World_Type := Empty_World;
+   begin
+      World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+      World.Add_Boid (New_Boid (2, (0.0, 0.0, 30.0), (3.0, 0.0, 0.0)));
+      World.Add_Boid (New_Boid (3, (0.0, 0.0, -30.0), (1.0, 2.0, 0.0)));
+      World.Add_Boid (New_Boid (4, (0.0, 0.0, 300.0), Team => 2));
+      World.Set_Ships (1, Ship'Access, Flock.Boids.Newtonian);
+      World.Set_Ship (2, Scout, Flock.Boids.Newtonian);
+
+      Check ("mixed teams: each ship has its own design",
+             World.Boid (1).Ship.Kind = Kind_Scout
+             and then World.Boid (2).Ship.Kind = Kind_Trader
+             and then World.Boid (2).Ship.Mass = Trader.Mass
+             and then World.Build (2).Name = "trader");
+      Check ("mixed teams: ships of a design can differ",
+             World.Boid (1).Condition = 1.0
+             and then World.Boid (3).Condition = 0.5
+             and then World.Boid (3).Ship.Acceleration
+                      < World.Boid (1).Ship.Acceleration);
+      Check ("mixed teams: the ships of each design are a wing",
+             World.Boid (1).Wing = World.Boid (3).Wing
+             and then World.Boid (1).Wing /= World.Boid (2).Wing);
+
+      declare
+         use Flock.Behaviours.Alignment;
+         use Flock.Behaviours.Cohesion;
+
+         Align  : constant Alignment_Behaviour :=
+                    (Radius => 50.0, Response_Time => 1.0);
+         Gather : constant Cohesion_Behaviour :=
+                    (Radius => 50.0, Response_Time => 1.0);
+         First  : constant Flock.Boids.Boid_Type := World.Boid (1);
+      begin
+         Check ("mixed teams: a ship only aligns with its own design",
+                Close (Align.Force (First, Zero, World),
+                       First.Mass * (World.Boid (3).Velocity
+                                     - First.Velocity),
+                       1.0E-9)
+                and then Align.Force (World.Boid (2), Zero, World) = Zero);
+         Check ("mixed teams: and only stays with its own design",
+                Gather.Force (First, Zero, World).Z < 0.0
+                and then Gather.Force (World.Boid (2), Zero, World) = Zero);
+      end;
+
+      declare
+         Teams : Flock.Behaviours.Team_Behaviours;
+         Align : Flock.Behaviours.Behaviour_List;
+         Part  : Flock.Behaviours.Behaviour_List;
+
+         function Push (Index : Positive) return Vector_3
+         is (Teams.Total_Force (World.Boid (Index), Zero, World));
+      begin
+         Align.Append
+           (Flock.Behaviours.Alignment.Alignment_Behaviour'
+              (Radius => 50.0, Response_Time => 1.0),
+            Weight => 1.0);
+         Part.Append
+           (Flock.Behaviours.Separation.Separation_Behaviour'
+              (Radius => 50.0, others => <>),
+            Weight => 1.0);
+         Teams.Set_Team (1, Align);
+         Check ("mixed teams: a team can have one list for all its ships",
+                Push (1).Y > 0.0 and then Push (2) = Zero);
+         Teams.Set_Kind (1, Kind_Trader, Part);
+         Check ("mixed teams: each kind of ship can behave in its own way",
+                Push (1).Y > 0.0
+                and then Push (2).Z > 0.0
+                and then Push (4) = Zero);
+      end;
+
+      declare
+         Other : Flock.Worlds.World_Type := World;
+      begin
+         Other.Change_Ship (2, Worn);
+         Check ("mixed teams: a ship of another design changes wings",
+                Other.Boid (2).Wing = Other.Boid (1).Wing);
+         Other.Change_Ship (1, Trader);
+         Check ("mixed teams: also to a wing of its own",
+                Other.Boid (1).Wing /= Other.Boid (2).Wing
+                and then Other.Boid (1).Wing > 0);
+         Other := World;
+         Other.Change_Ship (1, Worn);
+         Check ("mixed teams: one that is only damaged does not",
+                Other.Boid (1).Wing = World.Boid (1).Wing);
+      end;
+
+      declare
+         function Target_With (Share : Positive_Real) return Boid_Id'Base;
+         --  That of a Viper. A Cobra of its team attacks boid 3, which is
+         --  a little closer than boid 4.
+
+         -----------------
+         -- Target_With --
+         -----------------
+
+         function Target_With (Share : Positive_Real) return Boid_Id'Base is
+            Fight : Flock.Worlds.World_Type := Empty_World;
+            Cobra : Flock.Boids.Boid_Type := New_Boid (1, Zero);
+         begin
+            Cobra.Target := 3;
+            Fight.Add_Boid (Cobra);
+            Fight.Add_Boid (New_Boid (2, (0.0, 0.0, 10.0)));
+            Fight.Add_Boid (New_Boid (3, (100.0, 0.0, 4.0), Team => 2));
+            Fight.Add_Boid (New_Boid (4, (100.0, 0.0, -15.0), Team => 2));
+            Fight.Set_Ships (1, Pilot'Access);
+            Fight.Set_Ship (2, Elite.Viper);
+            Fight.Set_Fighters (1, (Share => Share, others => <>));
+            Fight.Set_Fighters (2);
+            Fight.Step ([1 .. Fight.Boid_Count => Zero], 0.1);
+            return Fight.Boid (2).Target;
+         end Target_With;
+      begin
+         Check ("mixed teams: ships of all designs divide the targets",
+                Target_With (1.0) = 3 and then Target_With (1.3) = 4);
+      end;
+
+      declare
+         function Carrier_Of
+           (Member : Positive)
+            return Flock.Builds.Build_Interface'Class
+         is (Carrier (if Member = 1 then "alpha" else "beta"));
+
+         Fleet : Flock.Worlds.World_Type := Empty_World;
+         Teams : Flock.Behaviours.Team_Behaviours;
+         Count : Natural := 0;
+         --  Fighters that are out
+
+         function New_Home (Wing : Positive) return Boid_Id'Base;
+         --  Where a fighter of a lost carrier of this wing goes. It is
+         --  closer to the second carrier.
+
+         --------------
+         -- New_Home --
+         --------------
+
+         function New_Home (Wing : Positive) return Boid_Id'Base is
+            After : Flock.Worlds.World_Type := Fleet;
+            Lost  : Flock.Boids.Boid_Type := New_Boid (99, (0.0, -40.0, 50.0));
+            Build : constant Modular_Build := Design (Kind_Light_Fighter);
+         begin
+            Flock.Boids.Board (Lost, Build, Flock.Boids.Newtonian);
+            Lost.Home := 98;
+            Lost.Wing := Wing;
+            After.Add_Boid (Lost, Build);
+            Flock.Simulation.Step (After, Teams, Time_Step => 0.1);
+            return After.Boid (After.Find (99)).Home;
+         end New_Home;
+      begin
+         Fleet.Add_Boid (New_Boid (1, Zero));
+         Fleet.Add_Boid (New_Boid (2, (0.0, 0.0, 60.0)));
+         Fleet.Add_Boid (New_Boid (3, (0.0, 90.0, 30.0), Team => 2));
+         Fleet.Set_Ships (1, Carrier_Of'Access, Flock.Boids.Newtonian);
+         Fleet.Set_Ship (2, Scout, Flock.Boids.Newtonian);
+         Fleet.Set_Fighters (1);
+         Fleet.Set_Fighters (2);
+         while Fleet.Time < 1.0 loop
+            Flock.Simulation.Step (Fleet, Teams, Time_Step => 0.1);
+         end loop;
+         for Boid of Fleet.Boids loop
+            if Boid.Home > 0 then
+               Count := @ + 1;
+               Check ("mixed teams: a fighter is in the wing of its carrier",
+                      Boid.Wing
+                        = Fleet.Boid (Fleet.Find (Boid.Home)).Wing);
+               Fleet.Add_Obstacle
+                 ((Id       => Obstacle_Id (Count),
+                   Position => Boid.Position,
+                   Radius   => 0.2,
+                   others   => <>));
+               --  This destroys it, so that there is room aboard
+            end if;
+         end loop;
+         Flock.Simulation.Step (Fleet, Teams, Time_Step => 0.1);
+         Check ("mixed teams: fighters only land on carriers of their wing",
+                Count = 2
+                and then Fleet.Boid_Count = 3
+                and then New_Home (Fleet.Boid (1).Wing) = 1
+                and then New_Home (Fleet.Boid (2).Wing) = 2);
+      end;
+
+      declare
+         Writer : Flock.Output.Json.Json_Writer;
+         Path   : constant String := "mixed_teams_test.json";
+         File   : Ada.Text_IO.File_Type;
+      begin
+         World.Set_Fighters (1);
+         World.Set_Fighters (2);
+         Writer.Create (Path);
+         Writer.Start_Run (World, 0.1);
+         Writer.Write_Frame (World);
+         Writer.Finish_Run;
+         Ada.Text_IO.Open (File, Ada.Text_IO.In_File, Path);
+         Check ("mixed teams: a file says which ships have another design",
+                Ada.Strings.Fixed.Index
+                  (Ada.Text_IO.Get_Line (File),
+                   "[{""team"": 1, ""ship"": ""scout"", "
+                   & """others"": [{""id"": 2, ""ship"": ""trader""}]}, "
+                   & "{""team"": 2, ""ship"": ""scout""}]") > 0);
+         Ada.Text_IO.Close (File);
+         Ada.Directories.Delete_File (Path);
+      end;
+   end Test_Mixed_Teams;
 
    -------------------
    -- Test_Carriers --
@@ -10695,6 +10938,9 @@ begin
    end if;
    if Chosen ("battle_with_missiles") then
       Test_Battle_With_Missiles;
+   end if;
+   if Chosen ("mixed_teams") then
+      Test_Mixed_Teams;
    end if;
    if Chosen ("teams_that_differ") then
       Test_Teams_That_Differ;
