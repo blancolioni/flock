@@ -115,6 +115,11 @@ package Fragile_Builds is
       return Boolean
    is (False);
 
+   overriding function Jamming
+     (Build : Fragile_Build)
+      return Flock.Builds.Jamming_Type
+   is (others => <>);
+
    overriding function Computers
      (Build : Fragile_Build)
       return Flock.Computers.Unit_Array

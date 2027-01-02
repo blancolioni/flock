@@ -168,6 +168,19 @@ package Flock.Builds is
       is abstract;
    --  Whether the ship has ECM if this boid flies it. ECM destroys missiles.
 
+   type Jamming_Type is
+      record
+         Near, Far      : Flock.Ships.Condition_Type := 1.0;
+         --  The chance that ECM destroys a missile next to the ship, and one
+         --  as far away as it reaches. In between it drops evenly.
+         Spares_Friends : Boolean := False;
+         --  Whether missiles of its own side are safe from it
+      end record;
+
+   function Jamming (Build : Build_Interface) return Jamming_Type
+      is abstract;
+   --  How well the ECM of the ship works, if it has any
+
    function Computers
      (Build : Build_Interface)
       return Flock.Computers.Unit_Array

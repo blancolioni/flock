@@ -229,12 +229,14 @@ shoot at it if it is in front of them.
 - `--missiles=save` keeps missiles for enemies that flee, instead of the default
   `early`, and `none` leaves them out. A list gives each team its own.
 - `--no-missiles` leaves them out for everyone.
-- `--ecm` lets ships use ECM when a missile chases them. It destroys every missile
-  within 150 m, friend or enemy, and works once every 2 seconds. Each use costs 50
+- `--ecm` lets ships use ECM when a missile chases them. On ships from Oolite it destroys
+  every missile within 150 m, friend or enemy. It works once every 2 seconds. Each use costs 50
   energy, as it does for the player in Oolite, and a ship needs more than that left.
   A pilot who can shoot at the missile tries that first, and uses ECM once it is
   within 30 m. As in Oolite, all ships from there have ECM except most
-  Cobras: only 3 in 20 do. [Your own designs](#your-own-designs) can have it too.
+  Cobras: only 3 in 20 do. [Your own designs](#your-own-designs) can have it too. Theirs
+  spares the missiles of its own side, but can miss the others: it destroys 9 in 10 of those
+  next to the ship, and the further away they are the fewer, down to 3 in 10 at 150 m.
 
 Each Thargoid carries five thargons, small robot ships. It launches one every 1.5
 seconds once it has a target. Thargons attack whatever is nearest, each for
@@ -605,7 +607,7 @@ Some have more, which cannot be left out unless the table says so:
 | `hangar` | `fighters`, `carries` | How many fighters it holds, and which: `light-fighter` or `scout`. All hangars of a ship carry the same. Its mass includes them |
 | `computer` | `speed`, `program` | Milliseconds of its own time that the [computer](#ship-computers) gets in each second, and the file with its program, from the directory of the design |
 | | `copies` | From 1 to 8 [copies of its tables](#copies-of-the-tables), default 1 |
-| `ecm` | `energy`, `recharge` | The energy that it can hold, and what it gains per second. It takes 50 to use ECM once. The team also needs `--ecm` |
+| `ecm` | `energy`, `recharge` | The energy that it can hold, and what it gains per second. It takes 50 to use ECM once. The team also needs `--ecm`. It spares friends, and [can miss](#battles) |
 
 A ship can have any number of most parts, but at most 32 weapons, one shield generator, one ecm and 8 computers.
 On a ship with bands, a turret only fires out of the face that it is mounted on, so those with `up`

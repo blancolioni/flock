@@ -161,6 +161,7 @@ All weapons but the pulse laser are turrets, and need a `mount`: `up`, `down`, `
 - The other weapons are too slow for missiles. They do not aim at them, and if one happens to be in the way of a shot,
   that hits it in 3 of 100 cases. Each shot of point defence hits in 4 of 100 cases. A missile needs less than two
   seconds for the last 50 m, so a few weapons stop most single missiles, but not all of many at once. ECM helps.
+  It spares the missiles of its own side, and destroys 9 in 10 of the others next to the ship, but only 3 in 10 at 150 m.
 - Armour goes all around its hull. What counts is its thickness: with a mass of *m* tonnes on a
   surface of *A* m², it stops 1 - exp(-*m* / 0.06 *A*) of a hit. A small ship needs less of it, and
   a compact hull less than a dispersed one.

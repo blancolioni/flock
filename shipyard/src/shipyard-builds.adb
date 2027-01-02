@@ -189,7 +189,7 @@ package body Shipyard.Builds is
             when ECM              =>
               (Modular.ECM, Mass, Place, Extent, Needs, Strength, 0.0,
                Store => ECM_Store, Energy => ECM_Store,
-               Charging => ECM_Rate));
+               Charging => ECM_Rate, others => <>));
    end To_Part;
 
 end Shipyard.Builds;

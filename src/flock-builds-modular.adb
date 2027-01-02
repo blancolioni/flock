@@ -496,6 +496,20 @@ package body Flock.Builds.Modular is
       return Total;
    end Inertia;
 
+   -------------
+   -- Jamming --
+   -------------
+
+   overriding function Jamming (Build : Modular_Build) return Jamming_Type is
+   begin
+      for Part of Build.Parts loop
+         if Part.Kind = ECM then
+            return Part.Jams;
+         end if;
+      end loop;
+      return Usual_Jamming;
+   end Jamming;
+
    ------------------
    -- Is_Destroyed --
    ------------------

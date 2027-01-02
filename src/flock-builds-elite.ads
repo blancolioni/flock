@@ -135,6 +135,10 @@ package Flock.Builds.Elite is
       Id    : Boid_Id)
       return Boolean;
 
+   overriding function Jamming (Build : Elite_Build) return Jamming_Type
+   is (Near => 1.0, Far => 1.0, Spares_Friends => False);
+   --  As in Oolite, it destroys all missiles in reach
+
    overriding function Computers
      (Build : Elite_Build)
       return Flock.Computers.Unit_Array

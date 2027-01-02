@@ -6,6 +6,7 @@ with Flock.Worlds.Combat;
 package body Flock.Worlds.Missile_Combat is
 
    use Flock.Vectors;
+   use type Combat.Hash;
    use type Flock.Computers.Order_Type;
 
    package Real_Functions is
@@ -49,6 +50,8 @@ package body Flock.Worlds.Missile_Combat is
    --  and one after any other
 
    ECM_Interval : constant := 2.0;
+
+   ECM_Seed : constant Combat.Hash := 16#71D9_0E4B_A836_52CF#;
 
    Last_Resort  : constant := 30.0;
    --  A pilot who can shoot at a missile only uses ECM when it is this
@@ -475,6 +478,53 @@ package body Flock.Worlds.Missile_Combat is
      (World     : in out World_Type'Class;
       Time_Step : Positive_Real)
    is
+      procedure Destroy_Missiles (Boid : Flock.Boids.Boid_Type);
+      --  Boid uses its ECM. The further away a missile is, the better its
+      --  chance to get through.
+
+      ----------------------
+      -- Destroy_Missiles --
+      ----------------------
+
+      procedure Destroy_Missiles (Boid : Flock.Boids.Boid_Type) is
+         Jams : constant Flock.Builds.Jamming_Type :=
+                  World.Builds (Boid.Id).Jamming;
+
+         function Is_Jammed
+           (Missile : Flock.Missiles.Missile_Type)
+            return Boolean;
+
+         ---------------
+         -- Is_Jammed --
+         ---------------
+
+         function Is_Jammed
+           (Missile : Flock.Missiles.Missile_Type)
+            return Boolean
+         is
+            Share : constant Real :=
+                      Norm (Missile.Position - Boid.Position) / ECM_Radius;
+         begin
+            return Share <= 1.0
+              and then not (Jams.Spares_Friends
+                            and then World.Are_Friends
+                                       (Missile.Team, Boid.Team))
+              and then Combat.Chance
+                         ((Combat.Hash (World.Step_Count) * 2 ** 32
+                           + Combat.Hash (Boid.Id) * 2 ** 16
+                           + Combat.Hash (Missile.Id)) xor ECM_Seed)
+                       < Jams.Near + Share * (Jams.Far - Jams.Near);
+         end Is_Jammed;
+
+      begin
+         for I in reverse 1 .. World.Missiles.Last_Index loop
+            if Is_Jammed (World.Missiles (I)) then
+               Remove (World, I, Puff);
+               World.Missile_Counts.Jammed := @ + 1;
+            end if;
+         end loop;
+      end Destroy_Missiles;
+
    begin
       for Boid of World.Boids loop
          if World.Is_Fighter (Boid.Team)
@@ -493,9 +543,7 @@ package body Flock.Worlds.Missile_Combat is
                     when Flock.Computers.Yes           => True,
                     when Flock.Computers.No            => False)
             then
-               Remove_Near
-                 (World, Boid.Position, ECM_Radius,
-                  World.Missile_Counts.Jammed);
+               Destroy_Missiles (Boid);
                World.Blasts.Append
                  (Blast_Type'(Pulse, World.Time, Boid.Position, ECM_Radius,
                               others => <>));

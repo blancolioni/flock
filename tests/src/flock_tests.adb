@@ -3646,6 +3646,182 @@ procedure Flock_Tests is
                 Left (Flown (Jams, Uses => False)) = 120.0
                 and then Flown (With_ECM (Now, Broken)).Boid (1).ECM_In
                          = 0.0);
+
+         declare
+            use Flock.Worlds;
+            use type Flock.Builds.Jamming_Type;
+
+            function Jammer_With
+              (Jams    : Flock.Builds.Jamming_Type;
+               Store   : Real := 1.0E6;
+               Program : Program_Type := Code ([Stay]))
+               return Modular_Build;
+            --  A scout without guns that work, and with this much energy for
+            --  its ECM. The pilot uses it, unless the Program does.
+
+            function Attack
+              (Target   : Modular_Build;
+               Distance : Real := 200.0;
+               Id       : Boid_Id := 2)
+               return Missile_Counts_Type;
+            --  A Cobra launches missiles at this ship
+
+            function Attack_Past
+              (Friend : Modular_Build)
+               return Missile_Counts_Type;
+            --  A Cobra launches missiles at another. Friend is next to the
+            --  line between them, in another team on the side of the first.
+
+            function Share_Jammed
+              (Jams : Flock.Builds.Jamming_Type)
+               return Real;
+            --  Of many missiles, for ECM that is used once. They are about
+            --  as far away as a pilot can notice them, or 100 m.
+
+            ------------
+            -- Attack --
+            ------------
+
+            function Attack
+              (Target   : Modular_Build;
+               Distance : Real := 200.0;
+               Id       : Boid_Id := 2)
+               return Missile_Counts_Type
+            is
+               World : World_Type := Empty_World;
+            begin
+               World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+               World.Add_Boid
+                 (New_Boid (Id, (Distance, 0.0, 0.0), (1.0, 0.0, 0.0), 2));
+               World.Set_Ship (1, Flock.Builds.Elite.Cobra_Mark_III);
+               World.Set_Ship (2, Target);
+               World.Set_Fighters (1, (Missiles => Fire_Early, others => <>));
+               World.Set_Fighters (2, (ECM => True, others => <>));
+               for Step in 1 .. 85 loop
+                  World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+               end loop;
+               return World.Missile_Counts;
+            end Attack;
+
+            -----------------
+            -- Attack_Past --
+            -----------------
+
+            function Attack_Past
+              (Friend : Modular_Build)
+               return Missile_Counts_Type
+            is
+               World : World_Type := Empty_World;
+            begin
+               World.Add_Boid (New_Boid (1, Zero, (1.0, 0.0, 0.0)));
+               World.Add_Boid
+                 (New_Boid (2, (200.0, 0.0, 0.0), (1.0, 0.0, 0.0), 2));
+               World.Add_Boid
+                 (New_Boid (3, (100.0, 60.0, 0.0), (1.0, 0.0, 0.0), 3));
+               World.Set_Ship (1, Flock.Builds.Elite.Cobra_Mark_III);
+               World.Set_Ship (2, Flock.Builds.Elite.Cobra_Mark_III);
+               World.Set_Ship (3, Friend);
+               World.Set_Fighters
+                 (1, (Missiles => Fire_Early, Side => 1, others => <>));
+               World.Set_Fighters (2, (Side => 2, others => <>));
+               World.Set_Fighters
+                 (3, (ECM => True, Side => 1, others => <>));
+               for Step in 1 .. 110 loop
+                  World.Step ([1 .. World.Boid_Count => Zero], 0.1);
+               end loop;
+               return World.Missile_Counts;
+            end Attack_Past;
+
+            -----------------
+            -- Jammer_With --
+            -----------------
+
+            function Jammer_With
+              (Jams    : Flock.Builds.Jamming_Type;
+               Store   : Real := 1.0E6;
+               Program : Program_Type := Code ([Stay]))
+               return Modular_Build
+            is
+               Parts : Part_Array :=
+                         With_ECM
+                           (Program,
+                            (Jammer with delta Store | Energy => Store,
+                                               Charging       => 0.0,
+                                               Jams           => Jams)).Parts;
+            begin
+               for Part of Parts loop
+                  if Part.Kind = Weapon then
+                     Part.Worn := Part.Strength;
+                  end if;
+               end loop;
+               return Create (Flock.Ships.Kind_Scout, Parts);
+            end Jammer_With;
+
+            ------------------
+            -- Share_Jammed --
+            ------------------
+
+            function Share_Jammed
+              (Jams : Flock.Builds.Jamming_Type)
+               return Real
+            is
+               Ship     : constant Modular_Build := Jammer_With (Jams, 60.0);
+               Launched : Natural := 0;
+               Jammed   : Natural := 0;
+            begin
+               for I in 1 .. 200 loop
+                  declare
+                     Counts : constant Missile_Counts_Type :=
+                                Attack (Ship, 180.0 + Real (I) / 5.0,
+                                        Id => Boid_Id (I + 1));
+                  begin
+                     Launched := @ + Natural'Min (Counts.Launched, 1);
+                     Jammed := @ + Counts.Jammed;
+                  end;
+               end loop;
+               return (if Launched < 200 then -1.0
+                       else Real (Jammed) / Real (Launched));
+            end Share_Jammed;
+
+            All_Of_Them : constant Flock.Builds.Jamming_Type :=
+                            (1.0, 1.0, Spares_Friends => False);
+            Of_Enemies  : constant Flock.Builds.Jamming_Type :=
+                            (1.0, 1.0, Spares_Friends => True);
+            None        : constant Flock.Builds.Jamming_Type :=
+                            (0.0, 0.0, Spares_Friends => True);
+         begin
+            Check ("missiles: ECM that always works stops all of them",
+                   Attack (Jammer_With (Of_Enemies)).Jammed > 0
+                   and then Attack (Jammer_With (Of_Enemies)).Hit = 0);
+            Check ("missiles: ECM that never works stops none",
+                   Attack (Jammer_With (None)).Jammed = 0
+                   and then Attack (Jammer_With (None)).Hit > 0);
+            Check ("missiles: ECM can spare those of another team on its side",
+                   Attack_Past (Jammer_With (Of_Enemies, Program => Now))
+                   .Jammed = 0
+                   and then Attack_Past
+                              (Jammer_With (Of_Enemies, Program => Now))
+                            .Shot_Down > 0);
+            --  The target does that
+            Check ("missiles: or destroy them too",
+                   Attack_Past (Jammer_With (All_Of_Them, Program => Now))
+                   .Jammed > 0
+                   and then Attack_Past
+                              (Jammer_With (All_Of_Them, Program => Now))
+                            .Shot_Down = 0);
+            Check ("missiles: ECM works as often as its chance says",
+                   Share_Jammed ((0.5, 0.5, True)) in 0.4 .. 0.6
+                   and then Share_Jammed ((0.2, 0.2, True)) in 0.1 .. 0.3);
+            Check ("missiles: and less often far away",
+                   Share_Jammed ((1.0, 0.0, True)) in 0.2 .. 0.5);
+            Check ("missiles: the same happens again with the same seed",
+                   Share_Jammed ((0.5, 0.5, True))
+                   = Share_Jammed ((0.5, 0.5, True)));
+            Check ("missiles: ships from Oolite keep the old ECM",
+                   Flock.Builds.Elite.Viper.Jamming = All_Of_Them
+                   and then Jams.Jamming = Usual_Jamming
+                   and then Usual_Jamming.Spares_Friends);
+         end;
       end;
 
       declare

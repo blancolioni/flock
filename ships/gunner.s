@@ -1,9 +1,9 @@
 ; Use ECM at the last moment, and fire all guns at one target. The pilot does
 ; the rest.
 ;
-; ECM destroys the missiles of friends too, and its energy is soon gone. A
-; pilot uses it for each missile that the guns cannot hit. This waits until one
-; is about to hit, so that it takes more of them at once, and fewer of ours.
+; ECM works best close to the ship, and its energy is soon gone. A pilot uses it
+; for each missile that the guns cannot hit. This waits until one is about to
+; hit, so that it is less likely to miss, and takes more of them at once.
 ;
 ; Without this, each gun of a large ship fires at the enemy that is nearest to
 ; it. A gun that cannot hit the target of the ship still does.

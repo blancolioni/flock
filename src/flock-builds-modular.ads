@@ -26,6 +26,10 @@ package Flock.Builds.Modular is
    subtype Modular_Kind is Flock.Ships.Ship_Kind
      range Flock.Ships.Kind_Light_Fighter .. Flock.Ships.Kind_Trader;
 
+   Usual_Jamming : constant Jamming_Type :=
+                     (Near => 0.9, Far => 0.3, Spares_Friends => True);
+   --  What ECM that is a part of a ship does
+
    type Part_Type (Kind : Part_Kind := Hull) is
       record
          Mass     : Non_Negative_Real := 0.0;
@@ -103,6 +107,7 @@ package Flock.Builds.Modular is
                Charging   : Non_Negative_Real;
                --  How much energy it can hold, what it has now, and what it
                --  gains in a second
+               Jams       : Jamming_Type := Usual_Jamming;
          end case;
       end record;
 
@@ -329,6 +334,8 @@ package Flock.Builds.Modular is
      (Build : Modular_Build;
       Id    : Boid_Id)
       return Boolean;
+
+   overriding function Jamming (Build : Modular_Build) return Jamming_Type;
 
    overriding function Computers
      (Build : Modular_Build)
